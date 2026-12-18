@@ -1,0 +1,802 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Sparkles,
+  RotateCcw,
+  Lock,
+  Music,
+  Volume2,
+  Play,
+  Square,
+  Sliders,
+  ShieldCheck,
+  Wand2,
+  Eye,
+  EyeOff,
+  AlertCircle,
+} from 'lucide-react';
+import type {
+  AnimationStyle,
+  EmotionAnalysis,
+  MusicTrackId,
+  OccasionType,
+  PurposeType,
+  RelationshipType,
+  SystemCapabilities,
+  UILanguage,
+  VideoFormat,
+  VideoInputPayload,
+  VideoQuality,
+} from '../../shared/types';
+import { getI18n } from '../../shared/i18n';
+import { analyzeMessage, getAudioPreviewUrl } from '../api/client';
+
+const RELATIONSHIPS: RelationshipType[] = [
+  'Lover / Partner',
+  'Husband / Wife',
+  'Boyfriend / Girlfriend',
+  'Best friend',
+  'Friend',
+  'Mother / Father',
+  'Brother / Sister',
+  'Son / Daughter',
+  'Relative',
+  'Colleague',
+  'Teacher',
+  'Someone special',
+  'Custom',
+];
+
+const PURPOSES: PurposeType[] = [
+  'Birthday wish',
+  'Love confession',
+  'Missing someone',
+  'Apology',
+  'Thank you',
+  'Anniversary',
+  'Motivation',
+  'Farewell',
+  'Expressing feelings',
+  'Friendship',
+  'Custom',
+];
+
+const OCCASIONS: OccasionType[] = [
+  'Birthday',
+  'Anniversary',
+  'Valentine / Romantic Moment',
+  'Just Because / Random Day',
+  'Long Distance / Missing You',
+  'Apology / Reconciliation',
+  'Gratitude / Appreciation',
+  'Graduation / Milestone',
+  'Farewell / New Chapter',
+  'Friendship Day',
+  'Mother’s / Father’s Day',
+  'Festival / Celebration',
+  'Custom',
+];
+
+const MUSIC_OPTIONS: Array<MusicTrackId | 'auto'> = [
+  'auto',
+  'moonlit_piano',
+  'velvet_romance',
+  'golden_dawn_acoustic',
+  'rain_ocean_sanctuary',
+  'starlight_celebration',
+  'sacred_dusk_violin',
+  'none',
+];
+
+const STYLE_OPTIONS: Array<AnimationStyle | 'auto'> = [
+  'auto',
+  'cinematic_watercolor',
+  'studio_dusk',
+  'celestial_glow',
+  'minimalist_gold',
+  'luminous_vector',
+];
+
+interface CreateStudioProps {
+  uiLanguage: UILanguage;
+  capabilities: SystemCapabilities | null;
+  isAuthenticated: boolean;
+  onRequireAuth: () => void;
+  onSubmitGeneration: (input: VideoInputPayload, sharePassword: string) => Promise<void>;
+  resetSignal: number;
+}
+
+function generatePassphrase(): string {
+  const words = ['star', 'bloom', 'moon', 'glow', 'heart', 'wave', 'dawn', 'echo', 'amber', 'rain'];
+  const a = words[Math.floor(Math.random() * words.length)];
+  const b = words[Math.floor(Math.random() * words.length)];
+  const num = Math.floor(10 + Math.random() * 89);
+  return `${a}-${b}-${num}`;
+}
+
+export const CreateStudio: React.FC<CreateStudioProps> = ({
+  uiLanguage,
+  capabilities,
+  isAuthenticated,
+  onRequireAuth,
+  onSubmitGeneration,
+  resetSignal,
+}) => {
+  const t = getI18n(uiLanguage);
+
+  // Fresh state—never auto-reused across new creations!
+  const [originalMessage, setOriginalMessage] = useState('');
+  const [recipientName, setRecipientName] = useState('');
+  const [relationshipCategory, setRelationshipCategory] = useState<RelationshipType>('Lover / Partner');
+  const [customRelationship, setCustomRelationship] = useState('');
+  const [purposeCategory, setPurposeCategory] = useState<PurposeType>('Expressing feelings');
+  const [customPurpose, setCustomPurpose] = useState('');
+  const [occasionCategory, setOccasionCategory] = useState<OccasionType>('Just Because / Random Day');
+  const [customOccasion, setCustomOccasion] = useState('');
+
+  // Optional personalization
+  const [showOptional, setShowOptional] = useState(false);
+  const [recipientAge, setRecipientAge] = useState('');
+  const [recipientGender, setRecipientGender] = useState<'unspecified' | 'female' | 'male' | 'non_binary'>('unspecified');
+  const [appearanceOrCharacter, setAppearanceOrCharacter] = useState('');
+  const [preferredVisualStyle, setPreferredVisualStyle] = useState<AnimationStyle | 'auto'>('auto');
+  const [extraPersonalContext, setExtraPersonalContext] = useState('');
+
+  // Cinema & audio settings
+  const [format, setFormat] = useState<VideoFormat | 'auto'>('auto');
+  const [quality, setQuality] = useState<VideoQuality | 'auto'>('auto');
+  const [durationMode, setDurationMode] = useState<'auto' | 'manual'>('auto');
+  const [manualDuration, setManualDuration] = useState(20);
+  const [musicTrack, setMusicTrack] = useState<MusicTrackId | 'auto'>('auto');
+  const [musicVolume, setMusicVolume] = useState(0.75);
+  const [includeSfx, setIncludeSfx] = useState(true);
+
+  // Share password
+  const [sharePassword, setSharePassword] = useState('');
+  const [showSharePw, setShowSharePw] = useState(false);
+
+  // Live emotional reading preview
+  const [previewAnalysis, setPreviewAnalysis] = useState<EmotionAnalysis | null>(null);
+  const [analyzingPreview, setAnalyzingPreview] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Audio preview player
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playingAudio, setPlayingAudio] = useState(false);
+
+  const resetFreshForm = () => {
+    setOriginalMessage('');
+    setRecipientName('');
+    setRelationshipCategory('Lover / Partner');
+    setCustomRelationship('');
+    setPurposeCategory('Expressing feelings');
+    setCustomPurpose('');
+    setOccasionCategory('Just Because / Random Day');
+    setCustomOccasion('');
+    setRecipientAge('');
+    setRecipientGender('unspecified');
+    setAppearanceOrCharacter('');
+    setPreferredVisualStyle('auto');
+    setExtraPersonalContext('');
+    setFormat('auto');
+    setQuality('auto');
+    setDurationMode('auto');
+    setManualDuration(20);
+    setMusicTrack('auto');
+    setMusicVolume(0.75);
+    setIncludeSfx(true);
+    setSharePassword('');
+    setPreviewAnalysis(null);
+    setError(null);
+    stopAudioPreview();
+  };
+
+  useEffect(() => {
+    if (resetSignal > 0) {
+      resetFreshForm();
+    }
+  }, [resetSignal]);
+
+  const stopAudioPreview = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = '';
+    }
+    setPlayingAudio(false);
+  };
+
+  const buildInputPayload = (): VideoInputPayload => {
+    const resolvedRelationship =
+      relationshipCategory === 'Custom' ? customRelationship.trim() : relationshipCategory;
+    const resolvedPurpose = purposeCategory === 'Custom' ? customPurpose.trim() : purposeCategory;
+    const resolvedOccasion = occasionCategory === 'Custom' ? customOccasion.trim() : occasionCategory;
+
+    return {
+      originalMessage, // Passed 100% verbatim—never trimmed or modified!
+      recipientName: recipientName.trim(),
+      relationship: resolvedRelationship,
+      relationshipCategory,
+      purpose: resolvedPurpose,
+      purposeCategory,
+      occasion: resolvedOccasion,
+      occasionCategory,
+      optional: {
+        recipientAge: recipientAge.trim() || undefined,
+        recipientGender,
+        appearanceOrCharacter: appearanceOrCharacter.trim() || undefined,
+        preferredVisualStyle,
+        extraPersonalContext: extraPersonalContext.trim() || undefined,
+      },
+      uiLanguage,
+      format,
+      quality,
+      durationSeconds: durationMode === 'manual' ? manualDuration : 'auto',
+      musicTrack,
+      musicVolume,
+      includeSfx,
+    };
+  };
+
+  const handleToggleAudioPreview = () => {
+    if (playingAudio) {
+      stopAudioPreview();
+      return;
+    }
+    const targetTrack: MusicTrackId =
+      musicTrack !== 'auto'
+        ? musicTrack
+        : previewAnalysis?.recommendedMusic || 'moonlit_piano';
+    if (targetTrack === 'none') return;
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+      audioRef.current.onended = () => setPlayingAudio(false);
+    }
+    audioRef.current.src = getAudioPreviewUrl(targetTrack, musicVolume);
+    audioRef.current.play().catch(() => setPlayingAudio(false));
+    setPlayingAudio(true);
+  };
+
+  const handleAnalyzePreview = async () => {
+    if (!isAuthenticated) {
+      onRequireAuth();
+      return;
+    }
+    setError(null);
+    const payload = buildInputPayload();
+    if (!payload.originalMessage.trim() || !payload.recipientName || !payload.relationship) {
+      setError(t.create.requiredError);
+      return;
+    }
+    setAnalyzingPreview(true);
+    try {
+      const res = await analyzeMessage(payload);
+      setPreviewAnalysis(res.analysis);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Analysis failed');
+    } finally {
+      setAnalyzingPreview(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAuthenticated) {
+      onRequireAuth();
+      return;
+    }
+    setError(null);
+    stopAudioPreview();
+
+    const payload = buildInputPayload();
+    if (
+      payload.originalMessage.trim().length === 0 ||
+      !payload.recipientName ||
+      !payload.relationship ||
+      !payload.purpose ||
+      !payload.occasion ||
+      sharePassword.length < 4
+    ) {
+      setError(t.create.requiredError);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onSubmitGeneration(payload, sharePassword);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to start generation');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const lineCount = originalMessage.length > 0 ? originalMessage.split('\n').length : 0;
+  const charCount = Array.from(originalMessage).length;
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      {/* Hero Banner */}
+      <div className="mb-8 rounded-3xl border border-white/10 bg-gradient-to-br from-[#191227] via-[#110d1b] to-[#1a1019] p-6 shadow-2xl sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-medium text-amber-200">
+            <Sparkles className="h-3.5 w-3.5" />
+            {t.create.freshStartBadge}
+          </span>
+          <button
+            type="button"
+            onClick={resetFreshForm}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-stone-300 transition hover:bg-white/10 hover:text-white"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            {t.create.newFreshBtn}
+          </button>
+        </div>
+
+        <h1 className="mt-4 font-display text-3xl font-bold leading-tight text-white sm:text-4xl">
+          {t.create.heroTitle}
+        </h1>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-stone-300">
+          {t.create.heroSubtitle}
+        </p>
+      </div>
+
+      {error && (
+        <div className="mb-6 flex items-center gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* SECTION 1: REQUIRED MESSAGE & BOND */}
+        <section className="rounded-3xl border border-white/10 bg-[#120f1c]/90 p-5 shadow-xl sm:p-7">
+          <h2 className="font-display text-xl font-semibold text-amber-200">{t.create.stepRequired}</h2>
+
+          <div className="mt-4">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <label className="text-sm font-medium text-white">{t.create.originalMessageLabel}</label>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30">
+                <ShieldCheck className="h-3 w-3" />
+                {charCount} chars · {lineCount} lines
+              </span>
+            </div>
+
+            <textarea
+              rows={5}
+              required
+              value={originalMessage}
+              onChange={(e) => setOriginalMessage(e.target.value)}
+              placeholder={t.create.originalMessagePlaceholder}
+              className="w-full rounded-2xl border border-white/15 bg-black/40 p-4 text-base leading-relaxed text-stone-50 outline-none transition placeholder:text-stone-500 focus:border-amber-400/70"
+            />
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-emerald-300/90">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>{t.create.originalMessageRuleNote}</span>
+            </p>
+          </div>
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">
+                {t.create.recipientNameLabel} *
+              </label>
+              <input
+                type="text"
+                required
+                value={recipientName}
+                onChange={(e) => setRecipientName(e.target.value)}
+                placeholder={t.create.recipientNamePlaceholder}
+                className="w-full min-w-0 rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">
+                {t.create.relationshipLabel} *
+              </label>
+              <select
+                value={relationshipCategory}
+                onChange={(e) => setRelationshipCategory(e.target.value as RelationshipType)}
+                className="w-full min-w-0 rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+              >
+                {RELATIONSHIPS.map((r) => (
+                  <option key={r} value={r}>
+                    {t.relationships[r]}
+                  </option>
+                ))}
+              </select>
+              {relationshipCategory === 'Custom' && (
+                <input
+                  type="text"
+                  required
+                  value={customRelationship}
+                  onChange={(e) => setCustomRelationship(e.target.value)}
+                  placeholder={t.create.customRelationshipPlaceholder}
+                  className="mt-2 w-full rounded-xl border border-amber-400/40 bg-black/40 px-3.5 py-2 text-sm text-white outline-none"
+                />
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">
+                {t.create.purposeLabel} *
+              </label>
+              <select
+                value={purposeCategory}
+                onChange={(e) => setPurposeCategory(e.target.value as PurposeType)}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+              >
+                {PURPOSES.map((p) => (
+                  <option key={p} value={p}>
+                    {t.purposes[p]}
+                  </option>
+                ))}
+              </select>
+              {purposeCategory === 'Custom' && (
+                <input
+                  type="text"
+                  required
+                  value={customPurpose}
+                  onChange={(e) => setCustomPurpose(e.target.value)}
+                  placeholder={t.create.customPurposePlaceholder}
+                  className="mt-2 w-full rounded-xl border border-amber-400/40 bg-black/40 px-3.5 py-2 text-sm text-white outline-none"
+                />
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">
+                {t.create.occasionLabel} *
+              </label>
+              <select
+                value={occasionCategory}
+                onChange={(e) => setOccasionCategory(e.target.value as OccasionType)}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+              >
+                {OCCASIONS.map((o) => (
+                  <option key={o} value={o}>
+                    {t.occasions[o]}
+                  </option>
+                ))}
+              </select>
+              {occasionCategory === 'Custom' && (
+                <input
+                  type="text"
+                  required
+                  value={customOccasion}
+                  onChange={(e) => setCustomOccasion(e.target.value)}
+                  placeholder={t.create.customOccasionPlaceholder}
+                  className="mt-2 w-full rounded-xl border border-amber-400/40 bg-black/40 px-3.5 py-2 text-sm text-white outline-none"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Preview AI Emotion Reading Button */}
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+            <button
+              type="button"
+              onClick={handleAnalyzePreview}
+              disabled={analyzingPreview}
+              className="inline-flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-400/10 px-4 py-2 text-xs font-medium text-amber-200 transition hover:bg-amber-400/20 disabled:opacity-50"
+            >
+              <Wand2 className="h-3.5 w-3.5" />
+              <span>{analyzingPreview ? t.create.analyzingLabel : 'Preview AI Emotional Direction'}</span>
+            </button>
+            {previewAnalysis && (
+              <span className="text-xs text-stone-400">
+                {t.emotions[previewAnalysis.primaryEmotion]} · {t.environments[previewAnalysis.recommendedEnvironment]}
+              </span>
+            )}
+          </div>
+
+          {previewAnalysis && (
+            <div className="mt-4 rounded-2xl border border-amber-400/25 bg-black/35 p-4 text-xs leading-relaxed text-stone-200">
+              <div className="flex flex-wrap items-center gap-2 font-semibold text-amber-200">
+                <span>{t.emotions[previewAnalysis.primaryEmotion]}</span>
+                {previewAnalysis.secondaryEmotion && (
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-stone-300">
+                    + {t.emotions[previewAnalysis.secondaryEmotion]}
+                  </span>
+                )}
+                <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] text-amber-200">
+                  Intensity {Math.round(previewAnalysis.intensity * 100)}%
+                </span>
+              </div>
+              <p className="mt-1.5 text-stone-300">
+                {uiLanguage === 'ta' ? previewAnalysis.contextSummaryTa : previewAnalysis.contextSummaryEn}
+              </p>
+              <div className="mt-2 rounded-xl bg-white/5 p-2.5 text-[11px] text-stone-300">
+                <span className="font-semibold text-amber-200">Separate AI Closing Line Preview: </span>
+                {uiLanguage === 'ta' ? previewAnalysis.closingLineTa : previewAnalysis.closingLineEn}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* SECTION 2: OPTIONAL PERSONALIZATION */}
+        <section className="rounded-3xl border border-white/10 bg-[#120f1c]/90 p-5 shadow-xl sm:p-7">
+          <button
+            type="button"
+            onClick={() => setShowOptional(!showOptional)}
+            className="flex w-full items-center justify-between text-left"
+          >
+            <div>
+              <h2 className="font-display text-xl font-semibold text-amber-200">{t.create.stepOptional}</h2>
+              <p className="mt-0.5 text-xs text-stone-400">{t.create.optionalSubheading}</p>
+            </div>
+            <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-stone-300">
+              {showOptional ? 'Hide' : 'Expand'}
+            </span>
+          </button>
+
+          {showOptional && (
+            <div className="mt-5 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.ageLabel}</label>
+                <input
+                  type="text"
+                  value={recipientAge}
+                  onChange={(e) => setRecipientAge(e.target.value)}
+                  placeholder={t.create.agePlaceholder}
+                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.genderLabel}</label>
+                <select
+                  value={recipientGender}
+                  onChange={(e) => setRecipientGender(e.target.value as typeof recipientGender)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                >
+                  <option value="unspecified">{t.create.genderOptions.unspecified}</option>
+                  <option value="female">{t.create.genderOptions.female}</option>
+                  <option value="male">{t.create.genderOptions.male}</option>
+                  <option value="non_binary">{t.create.genderOptions.non_binary}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.preferredStyleLabel}</label>
+                <select
+                  value={preferredVisualStyle}
+                  onChange={(e) => setPreferredVisualStyle(e.target.value as AnimationStyle | 'auto')}
+                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                >
+                  <option value="auto">{t.create.autoRecommended}</option>
+                  {STYLE_OPTIONS.filter((s) => s !== 'auto').map((s) => (
+                    <option key={s} value={s}>
+                      {t.styles[s as AnimationStyle]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.appearanceLabel}</label>
+                <input
+                  type="text"
+                  value={appearanceOrCharacter}
+                  onChange={(e) => setAppearanceOrCharacter(e.target.value)}
+                  placeholder={t.create.appearancePlaceholder}
+                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.extraContextLabel}</label>
+                <input
+                  type="text"
+                  value={extraPersonalContext}
+                  onChange={(e) => setExtraPersonalContext(e.target.value)}
+                  placeholder={t.create.extraContextPlaceholder}
+                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                />
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* SECTION 3: CINEMA SETTINGS, MUSIC & SHARE PASSWORD */}
+        <section className="rounded-3xl border border-white/10 bg-[#120f1c]/90 p-5 shadow-xl sm:p-7">
+          <div className="mb-5 flex items-center gap-2">
+            <Sliders className="h-5 w-5 text-amber-300" />
+            <h2 className="font-display text-xl font-semibold text-amber-200">{t.create.stepSettings}</h2>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-3">
+            {/* Aspect Ratio */}
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.formatLabel}</label>
+              <select
+                value={format}
+                onChange={(e) => setFormat(e.target.value as VideoFormat | 'auto')}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+              >
+                <option value="auto">{t.create.autoRecommended}</option>
+                <option value="9:16">Vertical 9:16 (Mobile / Reels)</option>
+                <option value="16:9">Landscape 16:9 (Cinema)</option>
+                <option value="1:1">Square 1:1</option>
+              </select>
+            </div>
+
+            {/* Quality */}
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.qualityLabel}</label>
+              <select
+                value={quality}
+                onChange={(e) => setQuality(e.target.value as VideoQuality | 'auto')}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+              >
+                <option value="auto">{t.create.autoRecommended} (1080p)</option>
+                <option value="720p">720p HD (Faster render)</option>
+                <option value="1080p">1080p Full HD</option>
+                {capabilities?.supportedQualities.find((q) => q.quality === '4k')?.available ? (
+                  <option value="4k">4K Ultra HD (Local high-RAM, slower)</option>
+                ) : (
+                  <option value="4k" disabled>
+                    4K (Unavailable on current hardware/RAM)
+                  </option>
+                )}
+              </select>
+            </div>
+
+            {/* Duration */}
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.durationLabel}</label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDurationMode('auto')}
+                  className={`flex-1 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                    durationMode === 'auto'
+                      ? 'border-amber-400/60 bg-amber-400/15 text-amber-200'
+                      : 'border-white/15 bg-black/30 text-stone-300'
+                  }`}
+                >
+                  {t.create.autoRecommended}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDurationMode('manual')}
+                  className={`flex-1 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                    durationMode === 'manual'
+                      ? 'border-amber-400/60 bg-amber-400/15 text-amber-200'
+                      : 'border-white/15 bg-black/30 text-stone-300'
+                  }`}
+                >
+                  Manual ({manualDuration}s)
+                </button>
+              </div>
+              {durationMode === 'manual' && (
+                <input
+                  type="range"
+                  min={10}
+                  max={60}
+                  value={manualDuration}
+                  onChange={(e) => setManualDuration(Number(e.target.value))}
+                  className="mt-2 w-full accent-amber-400"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Music & Volume */}
+          <div className="mt-5 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
+            <div className="min-w-0">
+              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-stone-300">
+                <Music className="h-3.5 w-3.5 text-amber-300" />
+                <span>{t.create.musicLabel}</span>
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <select
+                  value={musicTrack}
+                  onChange={(e) => {
+                    stopAudioPreview();
+                    setMusicTrack(e.target.value as MusicTrackId | 'auto');
+                  }}
+                  className="w-full min-w-0 flex-1 rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                >
+                  {MUSIC_OPTIONS.map((m) => (
+                    <option key={m} value={m}>
+                      {m === 'auto' ? t.create.autoRecommended : t.musicTracks[m]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={musicTrack === 'none'}
+                  onClick={handleToggleAudioPreview}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-stone-200 transition hover:bg-white/10 disabled:opacity-40"
+                >
+                  {playingAudio ? <Square className="h-3.5 w-3.5 text-rose-300" /> : <Play className="h-3.5 w-3.5 text-amber-300" />}
+                  <span>{playingAudio ? t.workspace.stopAudioBtn : t.workspace.testAudioBtn}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between gap-2">
+              <div>
+                <div className="mb-1 flex items-center justify-between text-xs text-stone-300">
+                  <span className="flex items-center gap-1.5">
+                    <Volume2 className="h-3.5 w-3.5 text-amber-300" />
+                    {t.create.volumeLabel}
+                  </span>
+                  <span>{Math.round(musicVolume * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(musicVolume * 100)}
+                  onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
+                  className="w-full accent-amber-400"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-stone-300">
+                <input
+                  type="checkbox"
+                  checked={includeSfx}
+                  onChange={(e) => setIncludeSfx(e.target.checked)}
+                  className="h-4 w-4 rounded accent-amber-400"
+                />
+                <span>{t.create.sfxLabel}</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Share Password */}
+          <div className="mt-5 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
+                <Lock className="h-3.5 w-3.5" />
+                <span>{t.create.sharePasswordLabel}</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setSharePassword(generatePassphrase());
+                  setShowSharePw(true);
+                }}
+                className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-[11px] font-medium text-amber-200 transition hover:bg-amber-400/25"
+              >
+                {t.create.generateSharePassBtn}
+              </button>
+            </div>
+            <div className="relative">
+              <input
+                type={showSharePw ? 'text' : 'password'}
+                required
+                minLength={4}
+                value={sharePassword}
+                onChange={(e) => setSharePassword(e.target.value)}
+                placeholder="e.g., moon-bloom-42"
+                className="w-full rounded-xl border border-white/15 bg-black/40 py-2.5 pl-3.5 pr-10 font-mono text-sm text-white outline-none focus:border-amber-400/70"
+              />
+              <button
+                type="button"
+                onClick={() => setShowSharePw(!showSharePw)}
+                className="absolute right-3 top-2.5 text-stone-400 hover:text-white"
+              >
+                {showSharePw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-stone-400">{t.create.sharePasswordHint}</p>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-500 to-rose-500 px-7 py-3.5 text-sm font-bold text-stone-950 shadow-xl shadow-amber-500/25 transition hover:brightness-105 disabled:opacity-50 sm:w-auto"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>{submitting ? t.create.analyzingLabel : t.create.analyzeAndCreateBtn}</span>
+            </button>
+          </div>
+        </section>
+      </form>
+    </div>
+  );
+};

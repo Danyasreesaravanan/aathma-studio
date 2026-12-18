@@ -1,0 +1,884 @@
+import type {
+  AnimationStyle,
+  ColorPaletteId,
+  EmotionCategory,
+  LightingMood,
+  MusicTrackId,
+  OccasionType,
+  PurposeType,
+  RelationshipType,
+  UILanguage,
+  VisualEnvironment,
+} from './types';
+
+export interface I18nStrings {
+  appName: string;
+  appTagline: string;
+  nav: {
+    create: string;
+    library: string;
+    transparency: string;
+    signIn: string;
+    signOut: string;
+    installApp: string;
+    languageLabel: string;
+  };
+  auth: {
+    title: string;
+    subtitle: string;
+    emailLabel: string;
+    passwordLabel: string;
+    nameLabel: string;
+    signInBtn: string;
+    registerBtn: string;
+    switchToRegister: string;
+    switchToLogin: string;
+    hostBadge: string;
+    requiredNotice: string;
+    guestQuickDemoNote: string;
+  };
+  create: {
+    heroTitle: string;
+    heroSubtitle: string;
+    freshStartBadge: string;
+    newFreshBtn: string;
+    stepRequired: string;
+    stepOptional: string;
+    stepSettings: string;
+    originalMessageLabel: string;
+    originalMessagePlaceholder: string;
+    originalMessageRuleNote: string;
+    recipientNameLabel: string;
+    recipientNamePlaceholder: string;
+    relationshipLabel: string;
+    customRelationshipPlaceholder: string;
+    purposeLabel: string;
+    customPurposePlaceholder: string;
+    occasionLabel: string;
+    customOccasionPlaceholder: string;
+    optionalHeading: string;
+    optionalSubheading: string;
+    ageLabel: string;
+    agePlaceholder: string;
+    genderLabel: string;
+    genderOptions: {
+      unspecified: string;
+      female: string;
+      male: string;
+      non_binary: string;
+    };
+    appearanceLabel: string;
+    appearancePlaceholder: string;
+    preferredStyleLabel: string;
+    extraContextLabel: string;
+    extraContextPlaceholder: string;
+    settingsHeading: string;
+    formatLabel: string;
+    qualityLabel: string;
+    durationLabel: string;
+    musicLabel: string;
+    volumeLabel: string;
+    sfxLabel: string;
+    autoRecommended: string;
+    secondsSuffix: string;
+    sharePasswordLabel: string;
+    sharePasswordHint: string;
+    generateSharePassBtn: string;
+    analyzeAndCreateBtn: string;
+    analyzingLabel: string;
+    requiredError: string;
+  };
+  progress: {
+    title: string;
+    subtitle: string;
+    originalLockedBadge: string;
+    cancelOrBack: string;
+    retryBtn: string;
+    failedTitle: string;
+    stages: {
+      queued: string;
+      analyzing: string;
+      synthesizing_audio: string;
+      rendering_frames: string;
+      encoding_video: string;
+      verifying_integrity: string;
+      uploading: string;
+      completed: string;
+      failed: string;
+    };
+  };
+  workspace: {
+    previewHeading: string;
+    integrityVerified: string;
+    integrityDetail: string;
+    emotionProfileHeading: string;
+    detectedEmotionLabel: string;
+    relationshipDynamicLabel: string;
+    intensityLabel: string;
+    arcLabel: string;
+    aiClosingNoteTitle: string;
+    versionSelectorLabel: string;
+    fullRegenBtn: string;
+    selectiveEditHeading: string;
+    applySelectiveBtn: string;
+    musicOnlyBtn: string;
+    shareUrlBtn: string;
+    downloadVideoBtn: string;
+    openLibraryBtn: string;
+    createAnotherBtn: string;
+    environmentLabel: string;
+    animationStyleLabel: string;
+    paletteLabel: string;
+    lightingLabel: string;
+    musicTrackLabel: string;
+    testAudioBtn: string;
+    stopAudioBtn: string;
+  };
+  shareModal: {
+    title: string;
+    subtitle: string;
+    urlLabel: string;
+    copyUrlBtn: string;
+    copied: string;
+    passwordLabel: string;
+    copyPasswordBtn: string;
+    copyBundleBtn: string;
+    resetPasswordHeading: string;
+    newPasswordPlaceholder: string;
+    updatePasswordBtn: string;
+    passwordUpdated: string;
+    plaintextSecurityNote: string;
+    localModeWarningTitle: string;
+    localModeWarningBody: string;
+    remoteModeActiveTitle: string;
+    remoteModeActiveBody: string;
+    longTermDisclosureBtn: string;
+  };
+  library: {
+    title: string;
+    subtitle: string;
+    emptyTitle: string;
+    emptyBody: string;
+    createFirstBtn: string;
+    openWorkspaceBtn: string;
+    shareBtn: string;
+    downloadBtn: string;
+    removeFromLibraryBtn: string;
+    removeConfirmTitle: string;
+    removeConfirmBody: string;
+    confirmRemoveBtn: string;
+    cancelBtn: string;
+    removedNotice: string;
+    latestBadge: string;
+    versionsCount: string;
+    shareActiveBadge: string;
+  };
+  recipient: {
+    gateTitle: string;
+    gateSubtitle: string;
+    passwordPlaceholder: string;
+    unlockBtn: string;
+    wrongPasswordError: string;
+    notFoundTitle: string;
+    notFoundBody: string;
+    welcomeForLabel: string;
+    openSurpriseBtn: string;
+    autoplayBlockedHint: string;
+    playNowBtn: string;
+    controls: {
+      play: string;
+      pause: string;
+      replay: string;
+      mute: string;
+      unmute: string;
+      fullscreen: string;
+      exitFullscreen: string;
+      download: string;
+    };
+    originalMessageBadge: string;
+    privacyFooter: string;
+  };
+  transparency: {
+    title: string;
+    subtitle: string;
+    closeBtn: string;
+    zeroBudgetTitle: string;
+    zeroBudgetItems: Array<{ label: string; detail: string }>;
+    capabilitiesTitle: string;
+    limitationsTitle: string;
+    storageHostingTitle: string;
+  };
+  emotions: Record<EmotionCategory, string>;
+  relationships: Record<RelationshipType, string>;
+  purposes: Record<PurposeType, string>;
+  occasions: Record<OccasionType, string>;
+  environments: Record<VisualEnvironment, string>;
+  styles: Record<AnimationStyle, string>;
+  palettes: Record<ColorPaletteId, string>;
+  lightings: Record<LightingMood, string>;
+  musicTracks: Record<MusicTrackId, string>;
+}
+
+const EN: I18nStrings = {
+  appName: 'Aathma Studio',
+  appTagline: 'Emotional Animated Message Cinema',
+  nav: {
+    create: 'Create Video',
+    library: 'My Videos Library',
+    transparency: '₹0 Architecture & Hosting',
+    signIn: 'Host Sign In',
+    signOut: 'Sign Out',
+    installApp: 'Install App',
+    languageLabel: 'Language',
+  },
+  auth: {
+    title: 'Host Studio Access',
+    subtitle: 'Sign in or create a free local/cloud host account to protect your library and shared video links.',
+    emailLabel: 'Email Address',
+    passwordLabel: 'Host Password (min 6 chars)',
+    nameLabel: 'Your Name',
+    signInBtn: 'Sign In to Studio',
+    registerBtn: 'Create Free Host Account',
+    switchToRegister: 'New here? Create a host account',
+    switchToLogin: 'Already have an account? Sign in',
+    hostBadge: 'Host Authenticated',
+    requiredNotice: 'Host authentication keeps your private library protected while recipient links remain independently password-gated.',
+    guestQuickDemoNote: 'Credentials are hashed with scrypt on the server and stored in your database.',
+  },
+  create: {
+    heroTitle: 'Turn your exact words into living emotional cinema.',
+    heroSubtitle:
+      'Every comma, emoji, Tamil character, and line break in your message stays 100% untouched—wrapped inside custom-animated scenes, lighting, and original music shaped by your bond.',
+    freshStartBadge: 'Fresh Blank Canvas',
+    newFreshBtn: 'Reset Fresh Input',
+    stepRequired: '1. Your Message & Bond',
+    stepOptional: '2. Optional Personalization',
+    stepSettings: '3. Format, Music & Share Security',
+    originalMessageLabel: 'Your Original Message (Never Altered)',
+    originalMessagePlaceholder:
+      'Write exactly what your heart wants to say in English, தமிழ், or Tanglish...\nLine breaks, punctuation, and emojis ✨❤️ will remain 100% untouched.',
+    originalMessageRuleNote:
+      'Non-negotiable rule: We never rewrite, correct, translate, or alter a single character of your message.',
+    recipientNameLabel: 'Recipient Name',
+    recipientNamePlaceholder: 'e.g., Ananya, Amma, Karthik',
+    relationshipLabel: 'Your Relationship',
+    customRelationshipPlaceholder: 'Describe your relationship (e.g., Childhood Mentor)',
+    purposeLabel: 'Reason / Purpose',
+    customPurposePlaceholder: 'Describe the reason for this message',
+    occasionLabel: 'Occasion',
+    customOccasionPlaceholder: 'Enter custom occasion',
+    optionalHeading: 'Optional Personal Details',
+    optionalSubheading:
+      'Leave blank if unknown—our director will choose tasteful artistic silhouettes without inventing personal facts.',
+    ageLabel: 'Recipient Age / Stage (Optional)',
+    agePlaceholder: 'e.g., 24, teenager, elder',
+    genderLabel: 'Gender (Optional)',
+    genderOptions: {
+      unspecified: 'Not specified / Keep universal',
+      female: 'Female',
+      male: 'Male',
+      non_binary: 'Non-binary / Expressive',
+    },
+    appearanceLabel: 'Appearance or Character Details (Optional)',
+    appearancePlaceholder: 'e.g., long braided hair, wears glasses, loves stargazing & rain',
+    preferredStyleLabel: 'Preferred Visual Style (Optional)',
+    extraContextLabel: 'Other Personal Context (Optional)',
+    extraContextPlaceholder: 'e.g., we spent college evenings walking by Marina beach',
+    settingsHeading: 'Cinema Format, Music & Recipient Lock',
+    formatLabel: 'Aspect Ratio',
+    qualityLabel: 'Video Quality',
+    durationLabel: 'Duration',
+    musicLabel: 'Background Music',
+    volumeLabel: 'Music Volume',
+    sfxLabel: 'Include subtle emotional sound effects',
+    autoRecommended: 'AI Recommended',
+    secondsSuffix: 'sec',
+    sharePasswordLabel: 'Recipient Share Password (Required)',
+    sharePasswordHint: 'Hashed immediately with scrypt. Share this password with your recipient alongside the URL.',
+    generateSharePassBtn: 'Generate Strong Passphrase',
+    analyzeAndCreateBtn: 'Create Animated Video',
+    analyzingLabel: 'Understanding Emotional Context & Composing...',
+    requiredError: 'Please enter your original message, recipient name, relationship, purpose, occasion, and a recipient share password (min 4 chars).',
+  },
+  progress: {
+    title: 'Directing & Rendering Your Animated Video',
+    subtitle: 'Real frame-by-frame animation, stereo music synthesis, MP4 encoding, and original-text verification.',
+    originalLockedBadge: 'Original Message Hash Locked',
+    cancelOrBack: 'Back to Studio',
+    retryBtn: 'Retry Render',
+    failedTitle: 'Video Generation Failed',
+    stages: {
+      queued: 'Queued for rendering...',
+      analyzing: 'Understanding emotional context, arc & visual choreography...',
+      synthesizing_audio: 'Synthesizing original stereo soundtrack & ambient SFX...',
+      rendering_frames: 'Rendering animated scenes, characters & kinetic typography...',
+      encoding_video: 'Encoding H.264 MP4 video & thumbnail...',
+      verifying_integrity: 'Verifying 100% original message preservation...',
+      uploading: 'Saving encrypted share metadata & persistent video...',
+      completed: 'Cinematic video ready!',
+      failed: 'Render failed',
+    },
+  },
+  workspace: {
+    previewHeading: 'Video Preview & Direction Studio',
+    integrityVerified: '100% Original Message Verified',
+    integrityDetail: 'SHA-256 and character-by-character verification passed across all animated sentences and the ending tribute.',
+    emotionProfileHeading: 'Emotional & Contextual Reading',
+    detectedEmotionLabel: 'Detected Emotion',
+    relationshipDynamicLabel: 'Relationship Dynamic',
+    intensityLabel: 'Emotional Intensity',
+    arcLabel: 'Visual Arc',
+    aiClosingNoteTitle: 'Separate AI Closing Line (Never merged into your message)',
+    versionSelectorLabel: 'Saved Versions',
+    fullRegenBtn: 'Full Regeneration (New Choreography)',
+    selectiveEditHeading: 'Selective Regeneration & Editing',
+    applySelectiveBtn: 'Render Selective Update',
+    musicOnlyBtn: 'Update Music Only',
+    shareUrlBtn: 'Share Link & Password',
+    downloadVideoBtn: 'Download MP4',
+    openLibraryBtn: 'Go to My Videos Library',
+    createAnotherBtn: 'New Video (Fresh Input)',
+    environmentLabel: 'Animated Environment',
+    animationStyleLabel: 'Animation Style',
+    paletteLabel: 'Color Palette',
+    lightingLabel: 'Lighting Mood',
+    musicTrackLabel: 'Soundtrack',
+    testAudioBtn: 'Preview Soundtrack',
+    stopAudioBtn: 'Stop Preview',
+  },
+  shareModal: {
+    title: 'Private Shareable Link & Password',
+    subtitle: 'Your video has a unique URL protected by a secure password gate. No automatic expiry is set.',
+    urlLabel: 'Unique Shareable URL',
+    copyUrlBtn: 'Copy Link',
+    copied: 'Copied!',
+    passwordLabel: 'Recipient Password (entered for this link)',
+    copyPasswordBtn: 'Copy Password',
+    copyBundleBtn: 'Copy Invitation Message (URL + Password)',
+    resetPasswordHeading: 'Reset Recipient Password',
+    newPasswordPlaceholder: 'Enter new password (min 4 chars)',
+    updatePasswordBtn: 'Update Password',
+    passwordUpdated: 'Recipient password hashed & updated!',
+    plaintextSecurityNote:
+      'Security: Passwords are NEVER stored in plain text on the server—only salted scrypt hashes are persisted. If you lose the password later, reset it here.',
+    localModeWarningTitle: 'Local Server Mode Notice',
+    localModeWarningBody:
+      'This app is currently running on a local/non-public address. For recipients to open the URL when your laptop is switched off, deploy this project to a remote host + persistent object storage (see ₹0 Hosting Guide).',
+    remoteModeActiveTitle: 'Remote Persistent Mode Active',
+    remoteModeActiveBody:
+      'Hosted remotely with persistent storage. Recipients can open this link anytime independently of your laptop or phone.',
+    longTermDisclosureBtn: 'View Long-Term Hosting & ₹0 Limits Disclosure',
+  },
+  library: {
+    title: 'My Videos Library',
+    subtitle: 'All completed animated videos ordered newest first. Removing a video here hides it from your library without breaking any shared recipient URL.',
+    emptyTitle: 'Your cinema library is empty',
+    emptyBody: 'Create your first emotionally animated message video to see previews, downloads, and private share links here.',
+    createFirstBtn: 'Create Your First Video',
+    openWorkspaceBtn: 'Open & Edit',
+    shareBtn: 'Share URL',
+    downloadBtn: 'Download MP4',
+    removeFromLibraryBtn: 'Remove from Library',
+    removeConfirmTitle: 'Remove from My Videos Library?',
+    removeConfirmBody:
+      'This hides the video from your Library screen only. The shared video file remains safely stored and the recipient URL + password will continue working.',
+    confirmRemoveBtn: 'Remove from Library View',
+    cancelBtn: 'Cancel',
+    removedNotice: 'Removed from library view. Shared recipient URL remains active.',
+    latestBadge: 'Latest',
+    versionsCount: 'versions',
+    shareActiveBadge: 'Protected Link Active',
+  },
+  recipient: {
+    gateTitle: 'A Private Animated Surprise Awaits',
+    gateSubtitle: 'Enter the password shared with you to unlock this personal video experience.',
+    passwordPlaceholder: 'Enter recipient password',
+    unlockBtn: 'Unlock Surprise',
+    wrongPasswordError: 'Incorrect password. Please check with the sender and try again.',
+    notFoundTitle: 'Video Not Found',
+    notFoundBody: 'This surprise link does not exist or has been revoked.',
+    welcomeForLabel: 'Crafted especially for',
+    openSurpriseBtn: 'Open Your Surprise',
+    autoplayBlockedHint: 'Tap Play below to start your cinematic experience with sound.',
+    playNowBtn: 'Play With Sound',
+    controls: {
+      play: 'Play',
+      pause: 'Pause',
+      replay: 'Replay',
+      mute: 'Mute',
+      unmute: 'Unmute',
+      fullscreen: 'Fullscreen',
+      exitFullscreen: 'Exit Fullscreen',
+      download: 'Download Video',
+    },
+    originalMessageBadge: 'Sender’s Exact Original Words',
+    privacyFooter: 'Protected Private Viewing • Encrypted Password Access',
+  },
+  transparency: {
+    title: '₹0 Zero-Budget Architecture & Honest Disclosures',
+    subtitle: 'Complete transparency on how this platform runs at ₹0 without paid APIs, fake previews, or hidden traps.',
+    closeBtn: 'Close',
+    zeroBudgetTitle: 'How Everything Runs at ₹0',
+    zeroBudgetItems: [
+      {
+        label: 'Animated Video Rendering',
+        detail:
+          'Deterministic Canvas2D animation rendered frame-by-frame in headless Chromium and encoded via FFmpeg (H.264 + AAC). Zero paid video diffusion APIs (Sora/Runway/Veo) are used.',
+      },
+      {
+        label: 'Emotion & Context AI',
+        detail:
+          'Built-in multilingual contextual emotion & narrative engine supporting English, Tamil, and Tanglish offline at ₹0, with optional local Ollama support.',
+      },
+      {
+        label: 'Music & Sound Effects',
+        detail:
+          '100% original stereo 44.1kHz WAV soundtracks & ambient soundscapes synthesized mathematically via DSP—completely royalty-free.',
+      },
+      {
+        label: 'Original Message Preservation',
+        detail:
+          'Guaranteed lossless segmentation and SHA-256 verification ensuring the original text is never modified.',
+      },
+    ],
+    capabilitiesTitle: 'Supported Formats & Hardware Honesty',
+    limitationsTitle: 'Trade-offs & What Requires Paid/GPU Infrastructure',
+    storageHostingTitle: 'Long-Term URL Availability & Free-Tier Trade-offs',
+  },
+  emotions: {
+    love_romance: 'Love & Romance',
+    missing_someone: 'Missing Someone',
+    happiness: 'Happiness',
+    sadness: 'Sadness',
+    loneliness: 'Loneliness',
+    heartbreak: 'Heartbreak',
+    anger: 'Anger / Hurt',
+    gratitude: 'Gratitude',
+    apology: 'Apology',
+    forgiveness: 'Forgiveness',
+    hope: 'Hope',
+    motivation: 'Motivation',
+    nostalgia: 'Nostalgia',
+    friendship: 'Friendship',
+    peace: 'Peace & Calm',
+    celebration: 'Celebration',
+    mixed_emotions: 'Mixed Emotions',
+  },
+  relationships: {
+    'Lover / Partner': 'Lover / Partner',
+    'Husband / Wife': 'Husband / Wife',
+    'Boyfriend / Girlfriend': 'Boyfriend / Girlfriend',
+    'Best friend': 'Best friend',
+    Friend: 'Friend',
+    'Mother / Father': 'Mother / Father',
+    'Brother / Sister': 'Brother / Sister',
+    'Son / Daughter': 'Son / Daughter',
+    Relative: 'Relative',
+    Colleague: 'Colleague',
+    Teacher: 'Teacher',
+    'Someone special': 'Someone special',
+    Custom: 'Custom relationship',
+  },
+  purposes: {
+    'Birthday wish': 'Birthday wish',
+    'Love confession': 'Love confession',
+    'Missing someone': 'Missing someone',
+    Apology: 'Apology',
+    'Thank you': 'Thank you',
+    Anniversary: 'Anniversary',
+    Motivation: 'Motivation',
+    Farewell: 'Farewell',
+    'Expressing feelings': 'Expressing feelings',
+    Friendship: 'Friendship',
+    Custom: 'Custom purpose',
+  },
+  occasions: {
+    Birthday: 'Birthday',
+    Anniversary: 'Anniversary',
+    'Valentine / Romantic Moment': 'Valentine / Romantic Moment',
+    'Just Because / Random Day': 'Just Because / Random Day',
+    'Long Distance / Missing You': 'Long Distance / Missing You',
+    'Apology / Reconciliation': 'Apology / Reconciliation',
+    'Gratitude / Appreciation': 'Gratitude / Appreciation',
+    'Graduation / Milestone': 'Graduation / Milestone',
+    'Farewell / New Chapter': 'Farewell / New Chapter',
+    'Friendship Day': 'Friendship Day',
+    'Mother’s / Father’s Day': 'Mother’s / Father’s Day',
+    'Festival / Celebration': 'Festival / Celebration',
+    Custom: 'Custom occasion',
+  },
+  environments: {
+    starry_shoreline: 'Moonlit Starry Shoreline',
+    lantern_dusk: 'Floating Sky Lanterns at Dusk',
+    cherry_blossom_breeze: 'Drifting Blossom Breeze',
+    rainy_window: 'Warm Rainy Window & Reflections',
+    golden_meadow: 'Golden Hour Horizon Meadow',
+    aurora_summit: 'Celestial Aurora Night Sky',
+    festive_sparkle: 'Festive Golden Sparklers & Bokeh',
+  },
+  styles: {
+    cinematic_watercolor: 'Cinematic Watercolor Glow',
+    studio_dusk: 'Studio Dusk Animation',
+    celestial_glow: 'Celestial Ethereal Light',
+    minimalist_gold: 'Minimalist Ink & Gold',
+    luminous_vector: 'Luminous Painted Motion',
+  },
+  palettes: {
+    rose_amber: 'Rose & Warm Amber',
+    midnight_sapphire: 'Midnight Sapphire & Silver',
+    emerald_mist: 'Emerald Forest Mist',
+    golden_honey: 'Golden Sunbeam Honey',
+    violet_twilight: 'Violet Dusk Twilight',
+    crimson_sunset: 'Crimson Horizon Sunset',
+  },
+  lightings: {
+    candlelight_warm: 'Candlelight Warmth',
+    moonlit_silver: 'Moonlit Silver Rim',
+    golden_hour: 'Golden Hour Rays',
+    soft_rain_overcast: 'Soft Rain Reflections',
+    festive_radiant: 'Festive Radiant Bloom',
+  },
+  musicTracks: {
+    moonlit_piano: 'Moonlit Felt Piano (Emotional)',
+    velvet_romance: 'Velvet Romance Strings & Keys',
+    golden_dawn_acoustic: 'Golden Dawn Acoustic & Chimes',
+    rain_ocean_sanctuary: 'Rain & Ocean Sanctuary Ambience',
+    starlight_celebration: 'Starlight Celebration Melody',
+    sacred_dusk_violin: 'Sacred Dusk Violin & Pad',
+    none: 'No Music (Silent Visual Experience)',
+  },
+};
+
+const TA: I18nStrings = {
+  appName: 'ஆத்மா ஸ்டுடியோ',
+  appTagline: 'உணர்வுப்பூர்வ அனிமேஷன் செய்தித் திரையரங்கம்',
+  nav: {
+    create: 'வீடியோ உருவாக்கு',
+    library: 'என் வீடியோக்கள்',
+    transparency: '₹0 கட்டமைப்பு & சேமிப்பு',
+    signIn: 'உள்நுழைக',
+    signOut: 'வெளியேறு',
+    installApp: 'செயலியை நிறுவு',
+    languageLabel: 'மொழி',
+  },
+  auth: {
+    title: 'உரிமையாளர் ஸ்டுடியோ அணுகல்',
+    subtitle: 'உங்கள் வீடியோ நூலகத்தையும் பகிரப்பட்ட இணைப்புகளையும் பாதுகாக்க இலவச கணக்கில் உள்நுழையவும்.',
+    emailLabel: 'மின்னஞ்சல் முகவரி',
+    passwordLabel: 'கடவுச்சொல் (குறைந்தது 6 எழுத்துகள்)',
+    nameLabel: 'உங்கள் பெயர்',
+    signInBtn: 'உள்நுழைக',
+    registerBtn: 'இலவச கணக்கு உருவாக்கு',
+    switchToRegister: 'புதியவரா? புதிய கணக்கு உருவாக்கவும்',
+    switchToLogin: 'ஏற்கனவே கணக்கு உள்ளதா? உள்நுழைக',
+    hostBadge: 'உரிமையாளர் சரிபார்க்கப்பட்டார்',
+    requiredNotice: 'உங்கள் நூலகம் பாதுகாப்பாக இருக்கும்; பெறுநர் இணைப்புகள் தனித்தனி கடவுச்சொல்லால் பாதுகாக்கப்படும்.',
+    guestQuickDemoNote: 'கடவுச்சொற்கள் சர்வரில் scrypt மூலம் பாதுகாப்பாக ஹாஷ் செய்யப்படுகின்றன.',
+  },
+  create: {
+    heroTitle: 'உங்கள் அசல் வார்த்தைகளை உயிரோட்டமான உணர்வுத் திரைப்படமாக மாற்றுங்கள்.',
+    heroSubtitle:
+      'உங்கள் செய்தியின் ஒவ்வொரு எழுத்து, தமிழ் வார்த்தை, இமோஜி மற்றும் வரி இடைவெளியும் 100% மாற்றமின்றி பாதுகாக்கப்படும்—உங்கள் உறவின் உணர்வுக்கேற்ப அனிமேஷன் காட்சிகளும் இசையும் உருவாகும்.',
+    freshStartBadge: 'புதிய ஆரம்பம்',
+    newFreshBtn: 'புதிதாகத் தொடங்கு',
+    stepRequired: '1. உங்கள் செய்தி & உறவு விவரம்',
+    stepOptional: '2. விருப்பத் தனிப்பயனாக்கம்',
+    stepSettings: '3. வடிவம், இசை & பகிர்வு கடவுச்சொல்',
+    originalMessageLabel: 'உங்கள் அசல் செய்தி (ஒரு எழுத்து கூட மாற்றப்படாது)',
+    originalMessagePlaceholder:
+      'தமிழ், ஆங்கிலம் அல்லது Tanglish-ல் உங்கள் மனதில் உள்ளதை அப்படியே எழுதுங்கள்...\nவரி இடைவெளி, நிறுத்தற்குறிகள் மற்றும் எமோஜிகள் ✨❤️ 100% அப்படியே இருக்கும்.',
+    originalMessageRuleNote:
+      'மாற்ற முடியாத விதி: உங்கள் செய்தியின் எந்த வார்த்தையும், எழுத்தும், மொழியும் ஒருபோதும் மாற்றப்படாது.',
+    recipientNameLabel: 'பெறுநர் பெயர்',
+    recipientNamePlaceholder: 'எ.கா., அனன்யா, அம்மா, கார்த்திக்',
+    relationshipLabel: 'உங்கள் உறவு',
+    customRelationshipPlaceholder: 'உறவைக் குறிப்பிடவும்',
+    purposeLabel: 'செய்தியின் நோக்கம் / காரணம்',
+    customPurposePlaceholder: 'நோக்கத்தைக் குறிப்பிடவும்',
+    occasionLabel: 'நிகழ்வு / தருணம்',
+    customOccasionPlaceholder: 'நிகழ்வை உள்ளிடவும்',
+    optionalHeading: 'விருப்பத் தகவல்கள் (கட்டாயமில்லை)',
+    optionalSubheading:
+      'தெரியாவிட்டால் காலியாக விடலாம்—AI இல்லாத தகவல்களைக் கற்பனை செய்யாமல் அழகான காட்சித் தேர்வுகளை எடுக்கும்.',
+    ageLabel: 'பெறுநர் வயது (விருப்பம்)',
+    agePlaceholder: 'எ.கா., 24, பெரியவர்',
+    genderLabel: 'பாலினம் (விருப்பம்)',
+    genderOptions: {
+      unspecified: 'குறிப்பிடவில்லை / பொதுவானது',
+      female: 'பெண்',
+      male: 'ஆண்',
+      non_binary: 'பிற',
+    },
+    appearanceLabel: 'தோற்றம் அல்லது குணநலன் குறிப்பு (விருப்பம்)',
+    appearancePlaceholder: 'எ.கா., நீண்ட கூந்தல், கண்ணாடி, மழையை விரும்புபவர்',
+    preferredStyleLabel: 'விருப்பமான காட்சி பாணி',
+    extraContextLabel: 'கூடுதல் தனிப்பட்ட பின்னணி (விருப்பம்)',
+    extraContextPlaceholder: 'எ.கா., கடற்கரையில் மாலை நேரத்தில் பேசிய நினைவுகள்',
+    settingsHeading: 'வீடியோ அளவு, இசை & பாதுகாப்பு',
+    formatLabel: 'திரை விகிதம்',
+    qualityLabel: 'வீடியோ தரம்',
+    durationLabel: 'கால அளவு',
+    musicLabel: 'பின்னணி இசை',
+    volumeLabel: 'இசை ஒலி அளவு',
+    sfxLabel: 'மென்மையான உணர்வு ஒலி விளைவுகளைச் சேர்க்கவும்',
+    autoRecommended: 'AI பரிந்துரை',
+    secondsSuffix: 'வினாடிகள்',
+    sharePasswordLabel: 'பெறுநர் திறக்கும் கடவுச்சொல் (கட்டாயம்)',
+    sharePasswordHint: 'இது பாதுகாப்பாக ஹாஷ் செய்யப்படும். இணைப்புடன் இந்தக் கடவுச்சொல்லையும் பெறுநருக்குப் பகிரவும்.',
+    generateSharePassBtn: 'வலுவான கடவுச்சொல் உருவாக்கு',
+    analyzeAndCreateBtn: 'அனிமேஷன் வீடியோவை உருவாக்கு',
+    analyzingLabel: 'உணர்வுகளையும் காட்சிகளையும் வடிவமைக்கிறது...',
+    requiredError: 'செய்தி, பெறுநர் பெயர், உறவு, நோக்கம், நிகழ்வு மற்றும் கடவுச்சொல் (குறைந்தது 4 எழுத்துகள்) அனைத்தையும் உள்ளிடவும்.',
+  },
+  progress: {
+    title: 'உங்கள் உணர்வு அனிமேஷன் வீடியோ உருவாகிறது',
+    subtitle: 'உண்மையான பிரேம்-பை-பிரேம் அனிமேஷன், இசை உருவாக்கம், MP4 பதிவு மற்றும் அசல் செய்தி சரிபார்ப்பு.',
+    originalLockedBadge: 'அசல் செய்தி SHA-256 மூலம் பூட்டப்பட்டது',
+    cancelOrBack: 'ஸ்டுடியோவுக்குத் திரும்பு',
+    retryBtn: 'மீண்டும் முயற்சி செய்',
+    failedTitle: 'வீடியோ உருவாக்கம் தோல்வியடைந்தது',
+    stages: {
+      queued: 'வரிசையில் காத்திருக்கிறது...',
+      analyzing: 'உணர்வுப் பின்னணியும் காட்சி இயக்கமும் பகுப்பாய்வு செய்யப்படுகின்றன...',
+      synthesizing_audio: 'அசல் பின்னணி இசையும் ஒலி விளைவுகளும் உருவாக்கப்படுகின்றன...',
+      rendering_frames: 'அனிமேஷன் காட்சிகள், கதாபாத்திரங்கள் மற்றும் எழுத்துகள் வரையப்படுகின்றன...',
+      encoding_video: 'H.264 MP4 வீடியோவாக மாற்றப்படுகிறது...',
+      verifying_integrity: 'அசல் செய்தி 100% மாற்றமின்றி உள்ளதா எனச் சரிபார்க்கப்படுகிறது...',
+      uploading: 'பாதுகாப்பான சேமிப்பகத்தில் சேமிக்கப்படுகிறது...',
+      completed: 'உங்கள் சினிமா வீடியோ தயார்!',
+      failed: 'உருவாக்கம் தோல்வியடைந்தது',
+    },
+  },
+  workspace: {
+    previewHeading: 'வீடியோ முன்னோட்டம் & திருத்த ஸ்டுடியோ',
+    integrityVerified: '100% அசல் செய்தி உறுதிசெய்யப்பட்டது',
+    integrityDetail: 'அனைத்து காட்சிகளிலும் இறுதிப் பகுதியிலும் உங்கள் செய்தி ஒரு எழுத்து கூட மாறாமல் உறுதிசெய்யப்பட்டது.',
+    emotionProfileHeading: 'உணர்வு & சூழல் புரிதல்',
+    detectedEmotionLabel: 'கண்டறியப்பட்ட உணர்வு',
+    relationshipDynamicLabel: 'உறவின் தன்மை',
+    intensityLabel: 'உணர்வு தீவிரம்',
+    arcLabel: 'காட்சிப் பயணம்',
+    aiClosingNoteTitle: 'தனி AI நிறைவு வரி (உங்கள் செய்தியுடன் கலக்கப்படாது)',
+    versionSelectorLabel: 'சேமிக்கப்பட்ட பதிப்புகள்',
+    fullRegenBtn: 'முழுமையாக மீண்டும் உருவாக்கு',
+    selectiveEditHeading: 'தேர்ந்தெடுத்த பகுதியை மட்டும் மாற்று',
+    applySelectiveBtn: 'தேர்ந்தெடுத்த மாற்றங்களை உருவாக்கு',
+    musicOnlyBtn: 'இசையை மட்டும் மாற்று',
+    shareUrlBtn: 'இணைப்பு & கடவுச்சொல் பகிர்',
+    downloadVideoBtn: 'MP4 பதிவிறக்கு',
+    openLibraryBtn: 'என் வீடியோக்கள் நூலகம்',
+    createAnotherBtn: 'புதிய வீடியோ உருவாக்கு',
+    environmentLabel: 'அனிமேஷன் சூழல்',
+    animationStyleLabel: 'அனிமேஷன் பாணி',
+    paletteLabel: 'வண்ணத் தொகுப்பு',
+    lightingLabel: 'ஒளி அமைப்பு',
+    musicTrackLabel: 'பின்னணி இசை',
+    testAudioBtn: 'இசையைக் கேள்',
+    stopAudioBtn: 'நிறுத்து',
+  },
+  shareModal: {
+    title: 'தனிப்பட்ட பகிர்வு இணைப்பு & கடவுச்சொல்',
+    subtitle: 'இந்த வீடியோவுக்குத் தனிப்பட்ட இணைப்பும் கடவுச்சொல் பாதுகாப்பும் உள்ளது. தானாகக் காலாவதியாகாது.',
+    urlLabel: 'தனிப்பட்ட பகிர்வு URL',
+    copyUrlBtn: 'இணைப்பை நகலெடு',
+    copied: 'நகலெடுக்கப்பட்டது!',
+    passwordLabel: 'பெறுநர் கடவுச்சொல்',
+    copyPasswordBtn: 'கடவுச்சொல்லை நகலெடு',
+    copyBundleBtn: 'முழு அழைப்புச் செய்தியை நகலெடு (URL + கடவுச்சொல்)',
+    resetPasswordHeading: 'பெறுநர் கடவுச்சொல்லை மாற்று',
+    newPasswordPlaceholder: 'புதிய கடவுச்சொல் (குறைந்தது 4 எழுத்துகள்)',
+    updatePasswordBtn: 'கடவுச்சொல்லைப் புதுப்பி',
+    passwordUpdated: 'புதிய கடவுச்சொல் பாதுகாப்பாகப் புதுப்பிக்கப்பட்டது!',
+    plaintextSecurityNote:
+      'பாதுகாப்பு: கடவுச்சொற்கள் ஒருபோதும் சாதாரண எழுத்தாகச் சேமிக்கப்படுவதில்லை (scrypt ஹாஷ் மட்டுமே). மறந்துவிட்டால் இங்கே புதியதை அமைக்கலாம்.',
+    localModeWarningTitle: 'உள்ளூர் கணினி நிலை அறிவிப்பு',
+    localModeWarningBody:
+      'இப்போது இது உள்ளூர் சர்வரில் இயங்குகிறது. உங்கள் கணினி அணைக்கப்பட்டாலும் இணைப்பு இயங்க, இதை இலவச தொலைநிலை ஹோஸ்டிங் + கிளவுட் சேமிப்பகத்தில் நிறுவவும்.',
+    remoteModeActiveTitle: 'தொலைநிலை நிரந்தர சேமிப்பு செயலில் உள்ளது',
+    remoteModeActiveBody:
+      'உங்கள் சாதனம் அணைக்கப்பட்டிருந்தாலும் பெறுநர்கள் எந்த நேரத்திலும் இந்த இணைப்பைத் திறந்து பார்க்கலாம்.',
+    longTermDisclosureBtn: 'நீண்டகால சேமிப்பு & ₹0 வரம்புகள் விவரம்',
+  },
+  library: {
+    title: 'என் வீடியோக்கள் நூலகம்',
+    subtitle: 'உருவாக்கப்பட்ட வீடியோக்கள் புதியதிலிருந்து பழைய வரிசையில். இங்கிருந்து நீக்கினாலும் பகிரப்பட்ட URL தொடர்ந்து வேலை செய்யும்.',
+    emptyTitle: 'உங்கள் வீடியோ நூலகம் காலியாக உள்ளது',
+    emptyBody: 'உங்கள் முதல் உணர்வுப்பூர்வ அனிமேஷன் வீடியோவை உருவாக்குங்கள்.',
+    createFirstBtn: 'முதல் வீடியோவை உருவாக்கு',
+    openWorkspaceBtn: 'திற & திருத்து',
+    shareBtn: 'பகிர் URL',
+    downloadBtn: 'பதிவிறக்கு MP4',
+    removeFromLibraryBtn: 'நூலகத்திலிருந்து நீக்கு',
+    removeConfirmTitle: 'நூலகக் காட்சியிலிருந்து நீக்கவா?',
+    removeConfirmBody:
+      'இது உங்கள் நூலகப் பட்டியலிலிருந்து மட்டுமே மறைக்கும். பகிரப்பட்ட வீடியோ கோப்பும் பெறுநர் URL-ம் கடவுச்சொல்லும் தொடர்ந்து செயல்படும்.',
+    confirmRemoveBtn: 'பட்டியலிலிருந்து நீக்கு',
+    cancelBtn: 'ரத்து செய்',
+    removedNotice: 'நூலகக் காட்சியிலிருந்து நீக்கப்பட்டது. பகிரப்பட்ட இணைப்பு தொடர்ந்து செயல்படுகிறது.',
+    latestBadge: 'புதியது',
+    versionsCount: 'பதிப்புகள்',
+    shareActiveBadge: 'பாதுகாக்கப்பட்ட இணைப்பு',
+  },
+  recipient: {
+    gateTitle: 'உங்களுக்கான ஒரு தனிப்பட்ட ஆச்சரியம் காத்திருக்கிறது',
+    gateSubtitle: 'இந்த உணர்வுப்பூர்வ வீடியோவைத் திறக்க உங்களுடன் பகிரப்பட்ட கடவுச்சொல்லை உள்ளிடவும்.',
+    passwordPlaceholder: 'கடவுச்சொல்லை உள்ளிடவும்',
+    unlockBtn: 'ஆச்சரியத்தைத் திற',
+    wrongPasswordError: 'கடவுச்சொல் தவறானது. அனுப்பியவரிடம் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.',
+    notFoundTitle: 'வீடியோ கிடைக்கவில்லை',
+    notFoundBody: 'இந்த இணைப்பு இல்லை அல்லது நீக்கப்பட்டுள்ளது.',
+    welcomeForLabel: 'அன்புடன் உருவாக்கப்பட்டது:',
+    openSurpriseBtn: 'உங்கள் ஆச்சரியத்தைத் திறக்கவும்',
+    autoplayBlockedHint: 'ஒலியுடன் காண கீழே உள்ள Play பொத்தானை அழுத்தவும்.',
+    playNowBtn: 'ஒலியுடன் இயக்கு',
+    controls: {
+      play: 'இயக்கு',
+      pause: 'இடைநிறுத்து',
+      replay: 'மீண்டும் பார்',
+      mute: 'ஒலியை நிறுத்து',
+      unmute: 'ஒலியை இயக்கு',
+      fullscreen: 'முழுத்திரை',
+      exitFullscreen: 'முழுத்திரை வெளியேறு',
+      download: 'வீடியோ பதிவிறக்கு',
+    },
+    originalMessageBadge: 'அனுப்பியவரின் அசல் வார்த்தைகள்',
+    privacyFooter: 'தனிப்பட்ட பாதுகாக்கப்பட்ட பார்வை • கடவுச்சொல் பாதுகாப்பு',
+  },
+  transparency: {
+    title: '₹0 இலவச கட்டமைப்பு & வெளிப்படையான தகவல்கள்',
+    subtitle: 'கட்டண APIகள் அல்லது போலி முன்னோட்டங்கள் இன்றி ₹0 பட்ஜெட்டில் எவ்வாறு இயங்குகிறது.',
+    closeBtn: 'மூடு',
+    zeroBudgetTitle: '₹0-ல் இயங்கும் தொழில்நுட்பம்',
+    zeroBudgetItems: [
+      {
+        label: 'அனிமேஷன் வீடியோ உருவாக்கம்',
+        detail:
+          'Headless Chromium + Canvas2D மூலம் ஒவ்வொரு பிரேமும் நேரடியாக அனிமேட் செய்யப்பட்டு FFmpeg மூலம் H.264 MP4 ஆக மாற்றப்படுகிறது.',
+      },
+      {
+        label: 'உணர்வுப் பகுப்பாய்வு AI',
+        detail:
+          'ஆங்கிலம், தமிழ் மற்றும் Tanglish-ஐ ₹0-ல் புரிந்துகொள்ளும் உள்ளமைக்கப்பட்ட உணர்வுப் பகுப்பாய்வு இயந்திரம் (விருப்பமான Ollama ஆதரவுடன்).',
+      },
+      {
+        label: 'இசை & ஒலி',
+        detail:
+          '100% பதிப்புரிமை இல்லாத அசல் ஸ்டீரியோ 44.1kHz இசை DSP மூலம் நேரடியாக உருவாக்கப்படுகிறது.',
+      },
+      {
+        label: 'அசல் செய்தி பாதுகாப்பு',
+        detail:
+          'SHA-256 மற்றும் எழுத்து வாரியான சரிபார்ப்பு மூலம் உங்கள் வார்த்தைகள் 100% பாதுகாக்கப்படுகின்றன.',
+      },
+    ],
+    capabilitiesTitle: 'ஆதரிக்கப்படும் வடிவங்கள் & வன்பொருள் உண்மைகள்',
+    limitationsTitle: '₹0 வரம்புகள் & வர்த்தக சமரசங்கள்',
+    storageHostingTitle: 'நீண்டகால URL கிடைக்கும் தன்மை & இலவச சேமிப்பக வரம்புகள்',
+  },
+  emotions: {
+    love_romance: 'காதல் & அன்பு',
+    missing_someone: 'பிரிவு & ஏக்கம்',
+    happiness: 'மகிழ்ச்சி',
+    sadness: 'வருத்தம்',
+    loneliness: 'தனிமை',
+    heartbreak: 'மனவலி',
+    anger: 'கோபம் / மனக்கசப்பு',
+    gratitude: 'நன்றி',
+    apology: 'மன்னிப்பு',
+    forgiveness: 'மன்னிக்கும் மனம்',
+    hope: 'நம்பிக்கை',
+    motivation: 'ஊக்கம்',
+    nostalgia: 'பசுமையான நினைவுகள்',
+    friendship: 'நட்பு',
+    peace: 'அமைதி',
+    celebration: 'கொண்டாட்டம்',
+    mixed_emotions: 'கலவையான உணர்வுகள்',
+  },
+  relationships: {
+    'Lover / Partner': 'காதலர் / துணை',
+    'Husband / Wife': 'கணவன் / மனைவி',
+    'Boyfriend / Girlfriend': 'காதலன் / காதலி',
+    'Best friend': 'உயிர் நண்பர்',
+    Friend: 'நண்பர்',
+    'Mother / Father': 'அம்மா / அப்பா',
+    'Brother / Sister': 'சகோதரன் / சகோதரி',
+    'Son / Daughter': 'மகன் / மகள்',
+    Relative: 'உறவினர்',
+    Colleague: 'சக பணியாளர்',
+    Teacher: 'ஆசிரியர் / குரு',
+    'Someone special': 'சிறப்பான ஒருவர்',
+    Custom: 'பிற உறவு',
+  },
+  purposes: {
+    'Birthday wish': 'பிறந்தநாள் வாழ்த்து',
+    'Love confession': 'காதல் வெளிப்பாடு',
+    'Missing someone': 'நினைவு & ஏக்கம்',
+    Apology: 'மன்னிப்பு கோரல்',
+    'Thank you': 'நன்றி தெரிவிப்பு',
+    Anniversary: 'ஆண்டுவிழா வாழ்த்து',
+    Motivation: 'உற்சாகம் & ஊக்கம்',
+    Farewell: 'பிரியாவிடை',
+    'Expressing feelings': 'உணர்வுகளைப் பகிர்தல்',
+    Friendship: 'நட்பு கொண்டாட்டம்',
+    Custom: 'பிற நோக்கம்',
+  },
+  occasions: {
+    Birthday: 'பிறந்தநாள்',
+    Anniversary: 'நினைவு நாள் / ஆண்டுவிழா',
+    'Valentine / Romantic Moment': 'காதல் தருணம்',
+    'Just Because / Random Day': 'ஒரு சாதாரண இனிய நாள்',
+    'Long Distance / Missing You': 'தூரத்தில் இருக்கும் நினைவு',
+    'Apology / Reconciliation': 'சமாதானம் / மன்னிப்பு',
+    'Gratitude / Appreciation': 'நன்றி & பாராட்டு',
+    'Graduation / Milestone': 'சாதனை / பட்டமளிப்பு',
+    'Farewell / New Chapter': 'பிரியாவிடை / புதிய பயணம்',
+    'Friendship Day': 'நண்பர்கள் தினம்',
+    'Mother’s / Father’s Day': 'அன்னையர் / தந்தையர் தினம்',
+    'Festival / Celebration': 'திருவிழா / கொண்டாட்டம்',
+    Custom: 'பிற நிகழ்வு',
+  },
+  environments: {
+    starry_shoreline: 'நிலவொளி கடற்கரை & நட்சத்திர வானம்',
+    lantern_dusk: 'மாலை வானில் மிதக்கும் தீபங்கள்',
+    cherry_blossom_breeze: 'தென்றலில் மிதக்கும் பூக்கள்',
+    rainy_window: 'மழைத்துளி ஜன்னலும் இளம் ஒளியும்',
+    golden_meadow: 'பொன்மாலைப் புல்வெளி அடிவானம்',
+    aurora_summit: 'வானவில் ஒளி (Aurora) இரவு வானம்',
+    festive_sparkle: 'கொண்டாட்ட ஒளிப்பொறிகள் & பொற்கதிர்கள்',
+  },
+  styles: {
+    cinematic_watercolor: 'சினிமா நீர்வண்ண ஓவியம்',
+    studio_dusk: 'ஸ்டுடியோ மாலை அனிமேஷன்',
+    celestial_glow: 'வான் ஒளிப் பிரகாசம்',
+    minimalist_gold: 'தங்க மை & நுணுக்க பாணி',
+    luminous_vector: 'ஒளிமய ஓவிய இயக்கம்',
+  },
+  palettes: {
+    rose_amber: 'ரோஜா & பொன் அம்பர்',
+    midnight_sapphire: 'நள்ளிரவு நீலம் & வெள்ளி',
+    emerald_mist: 'மரகதப் பனிப்பொழிவு',
+    golden_honey: 'தேன் பொன்வண்ணம்',
+    violet_twilight: 'ஊதா அந்தி வானம்',
+    crimson_sunset: 'செவ்வானம் சூரிய அஸ்தமனம்',
+  },
+  lightings: {
+    candlelight_warm: 'மெழுகுவர்த்தி இளம் வெப்ப ஒளி',
+    moonlit_silver: 'வெள்ளி நிலவொளி',
+    golden_hour: 'பொற்கால சூரியக் கதிர்கள்',
+    soft_rain_overcast: 'மென்மழைப் பிரதிபலிப்பு',
+    festive_radiant: 'கொண்டாட்ட ஒளி வெள்ளம்',
+  },
+  musicTracks: {
+    moonlit_piano: 'நிலவொளி பியானோ (உணர்வுப்பூர்வம்)',
+    velvet_romance: 'காதல் வயலின் & மென் இசை',
+    golden_dawn_acoustic: 'விடியற்காலை அக்யூஸ்டிக் & மணி இசை',
+    rain_ocean_sanctuary: 'மழை & கடல் அலை அமைதி இசை',
+    starlight_celebration: 'நட்சத்திரக் கொண்டாட்ட இசை',
+    sacred_dusk_violin: 'மாலை வயலின் & ஆழ்ந்த இசை',
+    none: 'இசை இல்லை (மௌனக் காட்சி)',
+  },
+};
+
+export function getI18n(lang: UILanguage): I18nStrings {
+  return lang === 'ta' ? TA : EN;
+}

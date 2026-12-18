@@ -1,0 +1,1161 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import express, { type Request, type Response } from 'express';
+import cookieParser from 'cookie-parser';
+import { config } from './config';
+import { db } from './db/database';
+import { storageProvider } from './storage/storageProvider';
+import {
+  generateShareSlug,
+  getShareCookieName,
+  hashPassword,
+  HOST_COOKIE_NAME,
+  isShareUnlockedForRequest,
+  requireHostAuth,
+  sha256Text,
+  signSessionToken,
+  verifyPassword,
+  verifySessionToken,
+  type AuthenticatedRequest,
+} from './auth/security';
+import { analyzeEmotionalContext, buildDefaultVisualSettings } from './ai/emotionAnalyzer';
+import { synthesizeSoundtrackWav } from './audio/synthesizer';
+import {
+  generateSafeStorageKeys,
+  muxClientVideoWithAudio,
+  remuxMusicOnlyVideo,
+  renderFullAnimatedVideo,
+} from './render/videoRenderer';
+import { segmentOriginalMessage } from '../shared/messageIntegrity';
+import { getDimensionsForFormatAndQuality } from '../shared/sceneRenderer';
+import type {
+  EmotionAnalysis,
+  MusicTrackId,
+  RenderJobStatus,
+  SceneVisualSettings,
+  SystemCapabilities,
+  UILanguage,
+  VideoInputPayload,
+} from '../shared/types';
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser());
+
+const isProd = config.nodeEnv === 'production';
+
+// Simple in-memory rate limiter for recipient share password attempts
+const unlockAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function checkUnlockRateLimit(key: string): boolean {
+  const now = Date.now();
+  const entry = unlockAttempts.get(key);
+  if (!entry || now > entry.resetAt) {
+    unlockAttempts.set(key, { count: 1, resetAt: now + 5 * 60 * 1000 });
+    return true;
+  }
+  if (entry.count >= 15) return false;
+  entry.count += 1;
+  return true;
+}
+
+async function checkOllamaAvailable(): Promise<boolean> {
+  if (!config.ollamaModel) return false;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 900);
+    const res = await fetch(`${config.ollamaUrl}/api/tags`, { signal: controller.signal });
+    clearTimeout(timer);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function getRequestPublicBaseUrl(req: Request): string | null {
+  if (config.publicBaseUrl) return config.publicBaseUrl;
+  const host = req.get('host');
+  if (!host) return null;
+  const isLocal = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(host);
+  if (isLocal) return null;
+  const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
+  return `${proto}://${host}`;
+}
+
+// Serialize DB job progress writes per jobId so async Postgres writes never reorder
+const jobQueue = new Map<string, Promise<void>>();
+
+function updateJob(hostUserId: string, jobId: string, videoId: string, patch: Partial<RenderJobStatus>): Promise<void> {
+  const prev = jobQueue.get(jobId) || Promise.resolve();
+  const next = prev
+    .catch(() => undefined)
+    .then(async () => {
+      const current = await db.getRenderJob(jobId);
+      await db.upsertRenderJob({
+        jobId,
+        videoId,
+        hostUserId,
+        status: patch.status ?? current?.status ?? 'queued',
+        progressPercent: patch.progressPercent ?? current?.progressPercent ?? 0,
+        stageLabel: patch.stageLabel ?? current?.stageLabel ?? '',
+        currentFrame: patch.currentFrame ?? current?.currentFrame,
+        totalFrames: patch.totalFrames ?? current?.totalFrames,
+        error: patch.error,
+        retryable: patch.retryable ?? true,
+        versionId: patch.versionId ?? current?.versionId,
+      });
+    });
+  jobQueue.set(jobId, next);
+  return next;
+}
+
+function sanitizeDownloadFilename(name: string): string {
+  const safe = name.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return safe || 'surprise-video';
+}
+
+async function streamStoredMp4(
+  req: Request,
+  res: Response,
+  storageKey: string,
+  downloadFilename?: string
+): Promise<void> {
+  const exists = await storageProvider.exists(storageKey);
+  if (!exists) {
+    res.status(404).json({ error: 'Video file not found in storage' });
+    return;
+  }
+
+  const rangeHeader = req.headers.range;
+  const obj = await storageProvider.getStream(storageKey, downloadFilename ? undefined : rangeHeader);
+
+  res.setHeader('Content-Type', 'video/mp4');
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'private, no-store');
+
+  if (downloadFilename) {
+    res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
+    res.setHeader('Content-Length', String(obj.totalSize));
+    res.status(200);
+  } else if (obj.isRange) {
+    res.setHeader('Content-Range', `bytes ${obj.start}-${obj.end}/${obj.totalSize}`);
+    res.setHeader('Content-Length', String(obj.contentLength));
+    res.status(206);
+  } else {
+    res.setHeader('Content-Length', String(obj.totalSize));
+    res.status(200);
+  }
+
+  obj.stream.on('error', () => {
+    if (!res.headersSent) res.status(500).end();
+    else res.end();
+  });
+  obj.stream.pipe(res);
+}
+
+// ---------------- HEALTH & CAPABILITIES ----------------
+
+app.get('/api/health', async (_req, res) => {
+  await db.ready();
+  res.json({
+    ok: true,
+    storageMode: storageProvider.mode,
+    databaseMode: db.mode,
+    ffmpegAvailable: Boolean(config.ffmpegPath),
+    chromiumAvailable: Boolean(config.chromiumPath),
+  });
+});
+
+app.get('/api/capabilities', async (req, res) => {
+  const totalRamGb = os.totalmem() / 1024 ** 3;
+  const ffmpegAvailable = Boolean(config.ffmpegPath);
+  const browserExecutableFound = Boolean(config.chromiumPath);
+  const serverRenderAvailable = ffmpegAvailable && browserExecutableFound && totalRamGb >= 1.5;
+  const ollamaAvailable = await checkOllamaAvailable();
+  const detectedBase = getRequestPublicBaseUrl(req);
+  const isRemoteHosted = Boolean(
+    detectedBase || process.env.RAILWAY_ENVIRONMENT || process.env.RENDER || process.env.SPACE_ID || process.env.SPACE_HOST
+  );
+
+  const canRenderVideo = ffmpegAvailable;
+  const canRender4K = serverRenderAvailable && totalRamGb >= 7.5;
+
+  const caps: SystemCapabilities = {
+    storageMode: storageProvider.mode,
+    databaseMode: db.mode,
+    isRemoteHosted,
+    publicBaseUrl: detectedBase,
+    supportedFormats: ['9:16', '16:9', '1:1'],
+    supportedQualities: [
+      {
+        quality: '720p',
+        available: canRenderVideo,
+        note: canRenderVideo
+          ? serverRenderAvailable
+            ? 'Fast HD rendering'
+            : 'HD rendering via browser WebCodecs + server FFmpeg audio muxing'
+          : 'Requires FFmpeg',
+      },
+      {
+        quality: '1080p',
+        available: canRenderVideo,
+        note: canRenderVideo
+          ? serverRenderAvailable
+            ? 'Full HD cinema rendering'
+            : 'Full HD rendering via browser WebCodecs + server FFmpeg audio muxing'
+          : 'Requires FFmpeg',
+      },
+      {
+        quality: '4k',
+        available: canRender4K,
+        note: canRender4K
+          ? `Available locally (${totalRamGb.toFixed(1)} GB RAM detected), slower CPU encoding`
+          : 'Unavailable: 4K rendering is disabled on low-RAM (<8 GB) or cloud free-tier environments to prevent OOM crashes',
+      },
+    ],
+    ffmpegAvailable,
+    browserExecutableFound,
+    serverRenderAvailable,
+    ollamaAvailable,
+    disclosures: [
+      '₹0 Budget Architecture: Uses headless Chromium Canvas2D animation + FFmpeg H.264/AAC encoding + mathematical DSP music synthesis. No paid AI video diffusion APIs (Runway, Sora, Veo) are called.',
+      'Long-Term Link Availability: This app never sets automatic expiration dates on share links. However, true multi-year availability requires deploying to a remote host + persistent database (e.g., Neon Postgres) + persistent object storage (such as Backblaze B2 10GB free, Railway Bucket, or a persistent Docker volume). Links served from localhost only work while your computer is switched on.',
+      'Free-Tier Infrastructure Limits: All ₹0 cloud providers enforce resource quotas (e.g., idle sleep after inactivity, 512MB–16GB RAM caps, monthly bandwidth/storage quotas like 10GB, or account inactivity rules). No ₹0 provider offers an unconditional lifetime SLA—always download backups of irreplaceable videos.',
+    ],
+  };
+
+  res.json(caps);
+});
+
+// ---------------- HOST AUTHENTICATION ----------------
+
+app.get('/api/auth/me', async (req, res) => {
+  const token = req.cookies?.[HOST_COOKIE_NAME] as string | undefined;
+  const verified = verifySessionToken(token);
+  if (!verified || verified.typ !== 'host') {
+    res.json({ user: null });
+    return;
+  }
+  const user = await db.findUserById(verified.sub);
+  if (!user) {
+    res.json({ user: null });
+    return;
+  }
+  res.json({ user: { id: user.id, email: user.email, name: user.name } });
+});
+
+app.post('/api/auth/register', async (req, res) => {
+  const { email, name, password } = req.body as { email?: string; name?: string; password?: string };
+  if (!email || !name || !password || !email.includes('@') || password.length < 6 || name.trim().length < 1) {
+    res.status(400).json({ error: 'Valid name, email, and password (min 6 characters) are required.' });
+    return;
+  }
+  if (await db.findUserByEmail(email)) {
+    res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+    return;
+  }
+  const user = await db.createUser(email, name, hashPassword(password));
+  const token = signSessionToken({ sub: user.id, typ: 'host' }, 60 * 60 * 24 * 30);
+  res.cookie(HOST_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isProd && req.secure,
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+    path: '/',
+  });
+  res.status(201).json({ user: { id: user.id, email: user.email, name: user.name } });
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const { email, password } = req.body as { email?: string; password?: string };
+  if (!email || !password) {
+    res.status(400).json({ error: 'Email and password are required.' });
+    return;
+  }
+  const user = await db.findUserByEmail(email);
+  if (!user || !verifyPassword(password, user.password_hash)) {
+    res.status(401).json({ error: 'Invalid email or password.' });
+    return;
+  }
+  const token = signSessionToken({ sub: user.id, typ: 'host' }, 60 * 60 * 24 * 30);
+  res.cookie(HOST_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isProd && req.secure,
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+    path: '/',
+  });
+  res.json({ user: { id: user.id, email: user.email, name: user.name } });
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  res.clearCookie(HOST_COOKIE_NAME, { path: '/' });
+  res.json({ ok: true });
+});
+
+// ---------------- AUDIO PREVIEW & EMOTION ANALYSIS ----------------
+
+app.get('/api/audio-preview', (req, res) => {
+  const track = (req.query.track as MusicTrackId) || 'moonlit_piano';
+  const volume = Math.max(0, Math.min(1, Number(req.query.volume ?? 0.75)));
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aathma-aud-'));
+  const wavPath = path.join(tempDir, 'preview.wav');
+  try {
+    synthesizeSoundtrackWav({
+      outputPath: wavPath,
+      trackId: track,
+      durationSeconds: 7,
+      volume,
+      includeSfx: false,
+      cueTimesSeconds: [],
+      endingStartSeconds: 6.5,
+      seed: 101,
+    });
+    const buf = fs.readFileSync(wavPath);
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Content-Length', String(buf.length));
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buf);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+app.post('/api/analyze', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const input = req.body as VideoInputPayload;
+  if (!input?.originalMessage || !input.recipientName?.trim() || !input.relationship?.trim()) {
+    res.status(400).json({ error: 'Original message, recipient name, and relationship are required.' });
+    return;
+  }
+  const analysis = await analyzeEmotionalContext(input);
+  const segments = segmentOriginalMessage(input.originalMessage);
+  res.json({
+    analysis,
+    segmentsCount: segments.length,
+    originalMessageSha256: sha256Text(input.originalMessage),
+  });
+});
+
+// ---------------- VIDEO CREATION & RENDER PIPELINE ----------------
+
+app.post('/api/videos/generate', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const body = req.body as { input?: VideoInputPayload; sharePassword?: string };
+  const input = body?.input;
+  const sharePassword = body?.sharePassword;
+
+  if (
+    !input ||
+    typeof input.originalMessage !== 'string' ||
+    input.originalMessage.trim().length === 0 ||
+    !input.recipientName?.trim() ||
+    !input.relationship?.trim() ||
+    !input.purpose?.trim() ||
+    !input.occasion?.trim()
+  ) {
+    res.status(400).json({
+      error: 'Original message, recipient name, relationship, purpose, and occasion are all required.',
+    });
+    return;
+  }
+
+  if (!sharePassword || sharePassword.length < 4) {
+    res.status(400).json({ error: 'A recipient share password (minimum 4 characters) is required.' });
+    return;
+  }
+
+  const hostUserId = req.hostUserId!;
+  const videoId = crypto.randomUUID();
+  const shareSlug = generateShareSlug();
+  const jobId = crypto.randomUUID();
+
+  // Preserve originalMessage 100% verbatim—never trim or alter!
+  const exactOriginalSha = sha256Text(input.originalMessage);
+  const sharePasswordHash = hashPassword(sharePassword);
+
+  await db.createVideoRecord({
+    id: videoId,
+    hostUserId,
+    shareSlug,
+    input,
+    originalMessageSha256: exactOriginalSha,
+    sharePasswordHash,
+  });
+
+  await updateJob(hostUserId, jobId, videoId, {
+    status: 'analyzing',
+    progressPercent: 8,
+    stageLabel: 'Understanding emotional context & narrative arc...',
+  });
+
+  res.status(202).json({ jobId, videoId, shareSlug });
+
+  // Run async rendering pipeline
+  (async () => {
+    let cleanupDir: string | null = null;
+    try {
+      const analysis = await analyzeEmotionalContext(input);
+      const settings = buildDefaultVisualSettings(input, analysis);
+
+      // Guard 4K on constrained environments
+      if (settings.quality === '4k' && os.totalmem() < 7.5 * 1024 ** 3) {
+        settings.quality = '1080p';
+      }
+
+      const rendered = await renderFullAnimatedVideo({
+        input,
+        analysis,
+        settings,
+        expectedSha256: exactOriginalSha,
+        onProgress: (patch) => {
+          void updateJob(hostUserId, jobId, videoId, patch);
+        },
+      });
+      cleanupDir = rendered.cleanupDir;
+
+      await updateJob(hostUserId, jobId, videoId, {
+        status: 'uploading',
+        progressPercent: 97,
+        stageLabel: 'Saving rendered MP4 video to persistent storage...',
+      });
+
+      const { videoKey, thumbKey } = generateSafeStorageKeys(videoId, 1);
+      await storageProvider.putFile(videoKey, rendered.localMp4Path, 'video/mp4');
+      await storageProvider.putFile(thumbKey, rendered.localThumbPath, 'image/jpeg');
+
+      const version = await db.addVideoVersion({
+        videoId,
+        versionNumber: 1,
+        versionLabel: 'v1 — Original Direction',
+        settings,
+        analysis,
+        integrity: rendered.integrity,
+        videoStorageKey: videoKey,
+        thumbStorageKey: thumbKey,
+        fileSizeBytes: rendered.fileSizeBytes,
+        durationSeconds: settings.durationSeconds,
+        width: rendered.width,
+        height: rendered.height,
+      });
+
+      await updateJob(hostUserId, jobId, videoId, {
+        status: 'completed',
+        progressPercent: 100,
+        stageLabel: 'Animated video ready!',
+        versionId: version.id,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unexpected video rendering error';
+      await updateJob(hostUserId, jobId, videoId, {
+        status: 'failed',
+        progressPercent: 0,
+        stageLabel: 'Generation failed',
+        error: message,
+        retryable: true,
+      });
+    } finally {
+      if (cleanupDir) {
+        fs.rmSync(cleanupDir, { recursive: true, force: true });
+      }
+      jobQueue.delete(jobId);
+    }
+  })();
+});
+
+app.get('/api/jobs/:jobId', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const job = await db.getRenderJob(String(req.params.jobId));
+  if (!job || job.hostUserId !== req.hostUserId) {
+    res.status(404).json({ error: 'Render job not found' });
+    return;
+  }
+  res.json(job);
+});
+
+// ---------------- LOW-RAM CLIENT WEBCODECS PREPARE & COMMIT ----------------
+
+interface StagedClientRender {
+  hostUserId: string;
+  videoId: string;
+  versionNumber: number;
+  versionLabel: string;
+  input: VideoInputPayload;
+  analysis: EmotionAnalysis;
+  settings: SceneVisualSettings;
+  expectedSha256: string;
+  thumbBuffer?: Buffer;
+  expiresAt: number;
+}
+
+const stagedClientRenders = new Map<string, StagedClientRender>();
+
+function sweepExpiredStagedRenders() {
+  const now = Date.now();
+  for (const [k, v] of stagedClientRenders.entries()) {
+    if (v.expiresAt < now) stagedClientRenders.delete(k);
+  }
+}
+
+app.post('/api/videos/prepare-client', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  sweepExpiredStagedRenders();
+  const body = req.body as { input?: VideoInputPayload; sharePassword?: string };
+  const input = body?.input;
+  const sharePassword = body?.sharePassword;
+
+  if (
+    !input ||
+    typeof input.originalMessage !== 'string' ||
+    input.originalMessage.trim().length === 0 ||
+    !input.recipientName?.trim() ||
+    !input.relationship?.trim() ||
+    !input.purpose?.trim() ||
+    !input.occasion?.trim()
+  ) {
+    res.status(400).json({
+      error: 'Original message, recipient name, relationship, purpose, and occasion are all required.',
+    });
+    return;
+  }
+  if (!sharePassword || sharePassword.length < 4) {
+    res.status(400).json({ error: 'A recipient share password (minimum 4 characters) is required.' });
+    return;
+  }
+
+  const hostUserId = req.hostUserId!;
+  const videoId = crypto.randomUUID();
+  const shareSlug = generateShareSlug();
+  const renderToken = crypto.randomUUID();
+
+  const exactOriginalSha = sha256Text(input.originalMessage);
+  const sharePasswordHash = hashPassword(sharePassword);
+
+  await db.createVideoRecord({
+    id: videoId,
+    hostUserId,
+    shareSlug,
+    input,
+    originalMessageSha256: exactOriginalSha,
+    sharePasswordHash,
+  });
+
+  const analysis = await analyzeEmotionalContext(input);
+  const settings = buildDefaultVisualSettings(input, analysis);
+  if (settings.quality === '4k' && os.totalmem() < 7.5 * 1024 ** 3) {
+    settings.quality = '1080p';
+  }
+  const segments = segmentOriginalMessage(input.originalMessage);
+
+  stagedClientRenders.set(renderToken, {
+    hostUserId,
+    videoId,
+    versionNumber: 1,
+    versionLabel: 'v1 — Original Direction',
+    input,
+    analysis,
+    settings,
+    expectedSha256: exactOriginalSha,
+    expiresAt: Date.now() + 30 * 60 * 1000,
+  });
+
+  res.status(201).json({
+    renderToken,
+    videoId,
+    shareSlug,
+    input,
+    analysis,
+    settings,
+    segments,
+    originalMessageSha256: exactOriginalSha,
+  });
+});
+
+app.post('/api/videos/:videoId/prepare-client-regen', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  sweepExpiredStagedRenders();
+  const videoId = String(req.params.videoId);
+  const video = await db.getVideoById(videoId);
+  if (!video || video.host_user_id !== req.hostUserId) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  const activeVer = await db.getActiveVersionForVideo(videoId);
+  if (!activeVer) {
+    res.status(400).json({ error: 'No completed base version exists.' });
+    return;
+  }
+
+  const { mode, settingsPatch, versionLabel } = req.body as {
+    mode: 'full' | 'selective';
+    settingsPatch?: Partial<SceneVisualSettings>;
+    versionLabel?: string;
+  };
+
+  const baseSettings = JSON.parse(activeVer.settings_json) as SceneVisualSettings;
+  const baseAnalysis = JSON.parse(activeVer.analysis_json) as EmotionAnalysis;
+  const existingVersions = await db.getVersionsForVideo(videoId);
+  const nextVersionNumber = (existingVersions[0]?.version_number ?? 1) + 1;
+
+  const newSettings: SceneVisualSettings = {
+    ...baseSettings,
+    ...(settingsPatch || {}),
+    seed: mode === 'full' ? Math.floor(Math.random() * 999999) + 1 : baseSettings.seed,
+  };
+  if (newSettings.quality === '4k' && os.totalmem() < 7.5 * 1024 ** 3) {
+    newSettings.quality = '1080p';
+  }
+
+  const input = db.getVideoInput(video);
+  input.originalMessage = video.original_message;
+  const freshAnalysis = mode === 'full' ? await analyzeEmotionalContext(input) : baseAnalysis;
+  const segments = segmentOriginalMessage(video.original_message);
+  const renderToken = crypto.randomUUID();
+  const label =
+    versionLabel ||
+    (mode === 'full'
+      ? `v${nextVersionNumber} — Full Regeneration`
+      : `v${nextVersionNumber} — Selective Visual & Style Update`);
+
+  stagedClientRenders.set(renderToken, {
+    hostUserId: req.hostUserId!,
+    videoId,
+    versionNumber: nextVersionNumber,
+    versionLabel: label,
+    input,
+    analysis: freshAnalysis,
+    settings: newSettings,
+    expectedSha256: video.original_message_sha256,
+    expiresAt: Date.now() + 30 * 60 * 1000,
+  });
+
+  res.status(201).json({
+    renderToken,
+    videoId,
+    shareSlug: video.share_slug,
+    input,
+    analysis: freshAnalysis,
+    settings: newSettings,
+    segments,
+    originalMessageSha256: video.original_message_sha256,
+  });
+});
+
+app.post(
+  '/api/client-render/:renderToken/thumb',
+  requireHostAuth,
+  express.raw({ type: ['image/jpeg', 'application/octet-stream'], limit: '8mb' }),
+  (req: AuthenticatedRequest, res) => {
+    const staged = stagedClientRenders.get(String(req.params.renderToken));
+    if (!staged || staged.hostUserId !== req.hostUserId) {
+      res.status(404).json({ error: 'Render session expired or not found' });
+      return;
+    }
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      res.status(400).json({ error: 'Empty thumbnail upload' });
+      return;
+    }
+    staged.thumbBuffer = req.body;
+    res.json({ ok: true });
+  }
+);
+
+app.post(
+  '/api/client-render/:renderToken/commit',
+  requireHostAuth,
+  express.raw({ type: ['video/mp4', 'application/octet-stream'], limit: '120mb' }),
+  async (req: AuthenticatedRequest, res) => {
+    const token = String(req.params.renderToken);
+    const staged = stagedClientRenders.get(token);
+    if (!staged || staged.hostUserId !== req.hostUserId) {
+      res.status(404).json({ error: 'Render session expired or not found' });
+      return;
+    }
+    if (!staged.thumbBuffer || !Buffer.isBuffer(req.body) || req.body.length === 0) {
+      res.status(400).json({ error: 'Thumbnail or video payload missing' });
+      return;
+    }
+
+    const proofHeader = req.get('x-integrity-proof');
+    if (!proofHeader) {
+      res.status(400).json({ error: 'Missing original text integrity proof header' });
+      return;
+    }
+
+    let cleanupDir: string | null = null;
+    try {
+      const proof = JSON.parse(Buffer.from(proofHeader, 'base64').toString('utf8')) as {
+        observedSegments: string[];
+        observedEndingMessage: string;
+      };
+      const { width, height } = getDimensionsForFormatAndQuality(staged.settings.format, staged.settings.quality);
+
+      const rendered = await muxClientVideoWithAudio({
+        videoOnlyMp4Buffer: req.body,
+        thumbJpegBuffer: staged.thumbBuffer,
+        input: staged.input,
+        settings: staged.settings,
+        expectedSha256: staged.expectedSha256,
+        observedSegments: proof.observedSegments,
+        observedEndingMessage: proof.observedEndingMessage,
+        width,
+        height,
+      });
+      cleanupDir = rendered.cleanupDir;
+
+      const { videoKey, thumbKey } = generateSafeStorageKeys(staged.videoId, staged.versionNumber);
+      await storageProvider.putFile(videoKey, rendered.localMp4Path, 'video/mp4');
+      await storageProvider.putFile(thumbKey, rendered.localThumbPath, 'image/jpeg');
+
+      await db.addVideoVersion({
+        videoId: staged.videoId,
+        versionNumber: staged.versionNumber,
+        versionLabel: staged.versionLabel,
+        settings: staged.settings,
+        analysis: staged.analysis,
+        integrity: rendered.integrity,
+        videoStorageKey: videoKey,
+        thumbStorageKey: thumbKey,
+        fileSizeBytes: rendered.fileSizeBytes,
+        durationSeconds: staged.settings.durationSeconds,
+        width: rendered.width,
+        height: rendered.height,
+      });
+
+      stagedClientRenders.delete(token);
+      const updated = await db.getVideoById(staged.videoId);
+      res.json({ video: updated ? await db.toVideoDTO(updated) : null });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to mux or store video';
+      res.status(400).json({ error: msg });
+    } finally {
+      if (cleanupDir) {
+        fs.rmSync(cleanupDir, { recursive: true, force: true });
+      }
+    }
+  }
+);
+
+// ---------------- REGENERATION & SELECTIVE EDITING ----------------
+
+app.post('/api/videos/:videoId/regenerate', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videoId = String(req.params.videoId);
+  const video = await db.getVideoById(videoId);
+  if (!video || video.host_user_id !== req.hostUserId) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+
+  const activeVer = await db.getActiveVersionForVideo(videoId);
+  if (!activeVer) {
+    res.status(400).json({ error: 'No completed base version exists to regenerate from.' });
+    return;
+  }
+
+  const { mode, settingsPatch, versionLabel } = req.body as {
+    mode: 'full' | 'selective';
+    settingsPatch?: Partial<SceneVisualSettings>;
+    versionLabel?: string;
+  };
+
+  const baseSettings = JSON.parse(activeVer.settings_json) as SceneVisualSettings;
+  const baseAnalysis = JSON.parse(activeVer.analysis_json) as ReturnType<typeof Object>;
+  const existingVersions = await db.getVersionsForVideo(videoId);
+  const nextVersionNumber = (existingVersions[0]?.version_number ?? 1) + 1;
+
+  const newSettings: SceneVisualSettings = {
+    ...baseSettings,
+    ...(settingsPatch || {}),
+    seed: mode === 'full' ? Math.floor(Math.random() * 999999) + 1 : baseSettings.seed,
+  };
+
+  if (newSettings.quality === '4k' && os.totalmem() < 7.5 * 1024 ** 3) {
+    newSettings.quality = '1080p';
+  }
+
+  const visualsChanged =
+    mode === 'full' ||
+    newSettings.environment !== baseSettings.environment ||
+    newSettings.animationStyle !== baseSettings.animationStyle ||
+    newSettings.palette !== baseSettings.palette ||
+    newSettings.lighting !== baseSettings.lighting ||
+    newSettings.format !== baseSettings.format ||
+    newSettings.quality !== baseSettings.quality ||
+    newSettings.durationSeconds !== baseSettings.durationSeconds;
+
+  const hostUserId = req.hostUserId!;
+  const jobId = crypto.randomUUID();
+  const label =
+    versionLabel ||
+    (mode === 'full'
+      ? `v${nextVersionNumber} — Full Regeneration`
+      : visualsChanged
+        ? `v${nextVersionNumber} — Selective Visual & Style Update`
+        : `v${nextVersionNumber} — Soundtrack Update`);
+
+  await updateJob(hostUserId, jobId, videoId, {
+    status: visualsChanged ? 'rendering_frames' : 'synthesizing_audio',
+    progressPercent: 15,
+    stageLabel: visualsChanged ? 'Starting selective visual regeneration...' : 'Updating soundtrack only...',
+  });
+
+  res.status(202).json({ jobId, videoId, versionNumber: nextVersionNumber });
+
+  (async () => {
+    let cleanupDir: string | null = null;
+    try {
+      const input = db.getVideoInput(video);
+      // Enforce non-negotiable invariant: exact stored original_message from DB
+      input.originalMessage = video.original_message;
+
+      let rendered;
+      if (!visualsChanged) {
+        const existingMp4Buffer = await storageProvider.getBuffer(activeVer.video_storage_key);
+        const existingThumbBuffer = await storageProvider.getBuffer(activeVer.thumb_storage_key);
+        rendered = await remuxMusicOnlyVideo({
+          existingMp4Buffer,
+          existingThumbBuffer,
+          input,
+          settings: newSettings,
+          expectedSha256: video.original_message_sha256,
+          width: activeVer.width,
+          height: activeVer.height,
+          onProgress: (patch) => {
+            void updateJob(hostUserId, jobId, videoId, patch);
+          },
+        });
+      } else {
+        const freshAnalysis =
+          mode === 'full'
+            ? await analyzeEmotionalContext(input)
+            : (baseAnalysis as Awaited<ReturnType<typeof analyzeEmotionalContext>>);
+        rendered = await renderFullAnimatedVideo({
+          input,
+          analysis: freshAnalysis,
+          settings: newSettings,
+          expectedSha256: video.original_message_sha256,
+          onProgress: (patch) => {
+            void updateJob(hostUserId, jobId, videoId, patch);
+          },
+        });
+      }
+      cleanupDir = rendered.cleanupDir;
+
+      await updateJob(hostUserId, jobId, videoId, {
+        status: 'uploading',
+        progressPercent: 97,
+        stageLabel: 'Saving new version...',
+      });
+
+      const { videoKey, thumbKey } = generateSafeStorageKeys(videoId, nextVersionNumber);
+      await storageProvider.putFile(videoKey, rendered.localMp4Path, 'video/mp4');
+      await storageProvider.putFile(thumbKey, rendered.localThumbPath, 'image/jpeg');
+
+      const version = await db.addVideoVersion({
+        videoId,
+        versionNumber: nextVersionNumber,
+        versionLabel: label,
+        settings: newSettings,
+        analysis: baseAnalysis as Awaited<ReturnType<typeof analyzeEmotionalContext>>,
+        integrity: rendered.integrity,
+        videoStorageKey: videoKey,
+        thumbStorageKey: thumbKey,
+        fileSizeBytes: rendered.fileSizeBytes,
+        durationSeconds: newSettings.durationSeconds,
+        width: rendered.width,
+        height: rendered.height,
+      });
+
+      await updateJob(hostUserId, jobId, videoId, {
+        status: 'completed',
+        progressPercent: 100,
+        stageLabel: 'Updated version ready!',
+        versionId: version.id,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Regeneration failed';
+      await updateJob(hostUserId, jobId, videoId, {
+        status: 'failed',
+        progressPercent: 0,
+        stageLabel: 'Regeneration failed',
+        error: msg,
+        retryable: true,
+      });
+    } finally {
+      if (cleanupDir) {
+        fs.rmSync(cleanupDir, { recursive: true, force: true });
+      }
+      jobQueue.delete(jobId);
+    }
+  })();
+});
+
+app.post('/api/videos/:videoId/versions/:versionId/activate', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videoId = String(req.params.videoId);
+  const versionId = String(req.params.versionId);
+  const video = await db.getVideoById(videoId);
+  if (!video || video.host_user_id !== req.hostUserId) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  const ok = await db.setActiveVersion(videoId, versionId);
+  if (!ok) {
+    res.status(404).json({ error: 'Version not found' });
+    return;
+  }
+  const updated = await db.getVideoById(videoId);
+  res.json({ video: updated ? await db.toVideoDTO(updated) : null });
+});
+
+// ---------------- HOST LIBRARY & VIDEO MEDIA ACCESS ----------------
+
+app.get('/api/library', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videos = await db.listHostLibraryVideos(req.hostUserId!);
+  res.json({ videos });
+});
+
+app.get('/api/videos/:videoId', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const video = await db.getVideoById(String(req.params.videoId));
+  if (!video || video.host_user_id !== req.hostUserId) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  const dto = await db.toVideoDTO(video);
+  if (!dto) {
+    res.status(404).json({ error: 'No rendered versions yet' });
+    return;
+  }
+  res.json({ video: dto });
+});
+
+/**
+ * Requirement 15: Remove from My Videos Library ONLY!
+ * Leaves shared video files and recipient URL + password 100% active.
+ */
+app.delete('/api/videos/:videoId/library', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videoId = String(req.params.videoId);
+  const ok = await db.removeFromHostLibrary(videoId, req.hostUserId!);
+  if (!ok) {
+    res.status(404).json({ error: 'Video not found in your library' });
+    return;
+  }
+  res.json({ ok: true, shareStillActive: true });
+});
+
+app.patch('/api/videos/:videoId/share-password', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videoId = String(req.params.videoId);
+  const { newPassword } = req.body as { newPassword?: string };
+  if (!newPassword || newPassword.length < 4) {
+    res.status(400).json({ error: 'Password must be at least 4 characters.' });
+    return;
+  }
+  const ok = await db.updateSharePassword(videoId, req.hostUserId!, hashPassword(newPassword));
+  if (!ok) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+app.patch('/api/videos/:videoId/language', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videoId = String(req.params.videoId);
+  const { uiLanguage } = req.body as { uiLanguage?: UILanguage };
+  if (uiLanguage !== 'en' && uiLanguage !== 'ta') {
+    res.status(400).json({ error: 'Language must be en or ta' });
+    return;
+  }
+  const ok = await db.updateVideoLanguage(videoId, req.hostUserId!, uiLanguage);
+  if (!ok) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/videos/:videoId/versions/:versionId/stream', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const video = await db.getVideoById(String(req.params.videoId));
+  const version = await db.getVersionById(String(req.params.versionId));
+  if (!video || !version || video.host_user_id !== req.hostUserId || version.video_id !== video.id) {
+    res.status(404).json({ error: 'Video version not found' });
+    return;
+  }
+  await streamStoredMp4(req, res, version.video_storage_key);
+});
+
+app.get('/api/videos/:videoId/versions/:versionId/download', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const video = await db.getVideoById(String(req.params.videoId));
+  const version = await db.getVersionById(String(req.params.versionId));
+  if (!video || !version || video.host_user_id !== req.hostUserId || version.video_id !== video.id) {
+    res.status(404).json({ error: 'Video version not found' });
+    return;
+  }
+  const fname = `aathma-for-${sanitizeDownloadFilename(video.recipient_name)}-v${version.version_number}.mp4`;
+  await streamStoredMp4(req, res, version.video_storage_key, fname);
+});
+
+app.get('/api/videos/:videoId/versions/:versionId/thumbnail', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const video = await db.getVideoById(String(req.params.videoId));
+  const version = await db.getVersionById(String(req.params.versionId));
+  if (!video || !version || video.host_user_id !== req.hostUserId || version.video_id !== video.id) {
+    res.status(404).json({ error: 'Thumbnail not found' });
+    return;
+  }
+  try {
+    const buf = await storageProvider.getBuffer(version.thumb_storage_key);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(buf);
+  } catch {
+    res.status(404).json({ error: 'Thumbnail missing' });
+  }
+});
+
+// ---------------- RECIPIENT PASSWORD-PROTECTED SHARE ROUTES ----------------
+
+app.get('/api/share/:slug/meta', async (req, res) => {
+  const slug = String(req.params.slug);
+  const video = await db.getVideoByShareSlug(slug);
+  if (!video || Number(video.share_active) !== 1) {
+    res.status(404).json({ error: 'Shared video not found' });
+    return;
+  }
+
+  const activeVer = await db.getActiveVersionForVideo(video.id);
+  if (!activeVer) {
+    res.status(404).json({ error: 'Video is not ready yet' });
+    return;
+  }
+
+  const unlocked = isShareUnlockedForRequest(req, slug, Number(video.password_version));
+  if (!unlocked) {
+    res.json({
+      shareSlug: slug,
+      requiresPassword: true,
+      authenticated: false,
+      uiLanguage: video.ui_language,
+    });
+    return;
+  }
+
+  const dto = db.toVersionDTO(activeVer);
+  const welcomeMessage =
+    video.ui_language === 'ta' ? dto.analysis.welcomeMessageTa : dto.analysis.welcomeMessageEn;
+
+  res.json({
+    shareSlug: slug,
+    requiresPassword: true,
+    authenticated: true,
+    recipientName: video.recipient_name,
+    occasion: video.occasion,
+    uiLanguage: video.ui_language,
+    welcomeMessage,
+    primaryEmotion: dto.analysis.primaryEmotion,
+    palette: dto.settings.palette,
+    durationSeconds: dto.durationSeconds,
+    width: dto.width,
+    height: dto.height,
+    originalMessageSha256: video.original_message_sha256,
+  });
+});
+
+app.post('/api/share/:slug/unlock', async (req, res) => {
+  const slug = String(req.params.slug);
+  const clientIp = req.ip || 'unknown';
+  if (!checkUnlockRateLimit(`${clientIp}:${slug}`)) {
+    res.status(429).json({ error: 'Too many password attempts. Please wait a few minutes and try again.' });
+    return;
+  }
+
+  const video = await db.getVideoByShareSlug(slug);
+  if (!video || Number(video.share_active) !== 1) {
+    res.status(404).json({ error: 'Shared video not found' });
+    return;
+  }
+
+  const { password } = req.body as { password?: string };
+  if (!password || !verifyPassword(password, video.share_password_hash)) {
+    res.status(401).json({ error: 'Incorrect password' });
+    return;
+  }
+
+  const cookieName = getShareCookieName(slug);
+  const token = signSessionToken(
+    { sub: slug, typ: 'share', ver: Number(video.password_version) },
+    60 * 60 * 24 * 7
+  );
+  res.cookie(cookieName, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isProd && req.secure,
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    path: '/',
+  });
+
+  res.json({ ok: true });
+});
+
+app.get('/api/share/:slug/video', async (req, res) => {
+  const slug = String(req.params.slug);
+  const video = await db.getVideoByShareSlug(slug);
+  if (!video || Number(video.share_active) !== 1) {
+    res.status(404).json({ error: 'Shared video not found' });
+    return;
+  }
+
+  if (!isShareUnlockedForRequest(req, slug, Number(video.password_version))) {
+    res.status(401).json({ error: 'Password authentication required to access this video' });
+    return;
+  }
+
+  const activeVer = await db.getActiveVersionForVideo(video.id);
+  if (!activeVer) {
+    res.status(404).json({ error: 'Video file unavailable' });
+    return;
+  }
+
+  await streamStoredMp4(req, res, activeVer.video_storage_key);
+});
+
+app.get('/api/share/:slug/download', async (req, res) => {
+  const slug = String(req.params.slug);
+  const video = await db.getVideoByShareSlug(slug);
+  if (!video || Number(video.share_active) !== 1) {
+    res.status(404).json({ error: 'Shared video not found' });
+    return;
+  }
+
+  if (!isShareUnlockedForRequest(req, slug, Number(video.password_version))) {
+    res.status(401).json({ error: 'Password authentication required to download this video' });
+    return;
+  }
+
+  const activeVer = await db.getActiveVersionForVideo(video.id);
+  if (!activeVer) {
+    res.status(404).json({ error: 'Video file unavailable' });
+    return;
+  }
+
+  const fname = `surprise-for-${sanitizeDownloadFilename(video.recipient_name)}.mp4`;
+  await streamStoredMp4(req, res, activeVer.video_storage_key, fname);
+});
+
+// ---------------- PRODUCTION STATIC SPA SERVING ----------------
+
+const distDir = path.resolve(process.cwd(), 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get(/^\/(?!api\/).*/, (_req, res) => {
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+}
+
+db.ready()
+  .then(() => {
+    app.listen(config.port, '0.0.0.0', () => {
+      console.log(
+        `[Aathma Studio] Server listening on http://localhost:${config.port} | db=${db.mode} | storage=${storageProvider.mode} | ffmpeg=${config.ffmpegPath ? 'OK' : 'MISSING'} | chromium=${config.chromiumPath ? 'OK' : 'MISSING'}`
+      );
+    });
+  })
+  .catch((err) => {
+    console.error('Failed to initialize database:', err);
+    process.exit(1);
+  });

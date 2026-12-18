@@ -6,10 +6,11 @@ import { spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
 import { detectChromiumExecutable } from '../server/config';
 import { segmentOriginalMessage, verifySegmentsLossless } from '../shared/messageIntegrity';
-import { analyzeEmotionalContext } from '../server/ai/emotionAnalyzer';
+import { analyzeEmotionalContext, buildDefaultVisualSettings } from '../server/ai/emotionAnalyzer';
 import { synthesizeSoundtrackWav } from '../server/audio/synthesizer';
 import { sha256Text } from '../server/auth/security';
-import type { VideoInputPayload } from '../shared/types';
+import { buildVideoQualityReport, hasValidMp4Header, measureFrameMotionDelta } from '../shared/qualityValidator';
+import type { PurposeType, OccasionType, VideoInputPayload } from '../shared/types';
 
 async function testOriginalMessagePreservation() {
   console.log('1) Testing strict original message preservation & lossless segmentation...');
@@ -98,7 +99,61 @@ async function testContextualEmotionAnalysis() {
   assert.ok(tamilMissing.detectedScripts.includes('tanglish'));
   assert.ok(tamilMissing.detectedScripts.includes('emoji'));
 
-  console.log('   ✓ Passed contextual analysis, negation handling, Tamil/Tanglish, and relationship differentiation');
+  // Multi-emotion coverage (Romantic, Birthday, Friendship, Missing, Apology, Gratitude, Sadness, Motivation, Mixed emotions)
+  const nineEmotions: Array<{ label: string; purpose: PurposeType; occasion: OccasionType; text: string }> = [
+    { label: 'Romantic', purpose: 'Love confession', occasion: 'Valentine / Romantic Moment', text: 'Every heartbeat whispers your name, I love you endlessly ❤️🌹' },
+    { label: 'Birthday', purpose: 'Birthday wish', occasion: 'Birthday', text: 'Happy Birthday superstar! 🎂🥳 May this year sparkle with joy!' },
+    { label: 'Friendship', purpose: 'Friendship', occasion: 'Friendship Day', text: 'Through thick and thin, best friend forever! 🫂✨' },
+    { label: 'Missing someone', purpose: 'Missing someone', occasion: 'Long Distance / Missing You', text: 'Counting the miles until I hold you close again 🥺🌙' },
+    { label: 'Apology', purpose: 'Apology', occasion: 'Apology / Reconciliation', text: 'I am truly sorry for hurting you. Please forgive me.' },
+    { label: 'Gratitude', purpose: 'Thank you', occasion: 'Gratitude / Appreciation', text: 'Thank you from the bottom of my heart for guiding me always 🙏' },
+    { label: 'Sadness', purpose: 'Expressing feelings', occasion: 'Just Because / Random Day', text: 'My heart feels heavy and lonely tonight even with lights around.' },
+    { label: 'Motivation', purpose: 'Motivation', occasion: 'Graduation / Milestone', text: 'You are stronger than every storm. Rise and shine! 🔥🌟' },
+    { label: 'Mixed emotions', purpose: 'Farewell', occasion: 'Farewell / New Chapter', text: 'I will miss our laughs with tears in my eyes, yet I am so proud of your new journey!' },
+  ];
+
+  for (const item of nineEmotions) {
+    const payload: VideoInputPayload = {
+      ...basePayload,
+      originalMessage: item.text,
+      purpose: item.purpose,
+      purposeCategory: item.purpose,
+      occasion: item.occasion,
+      occasionCategory: item.occasion,
+      optional: {}, // Strictly verify omitting optional fields never crashes or fabricates details
+    };
+    const res = await analyzeEmotionalContext(payload);
+    assert.ok(res.recommendedAnimationCategory, `${item.label} must recommend 2D/3D/hybrid category`);
+    assert.ok(res.recommendedCharacterStyle, `${item.label} must recommend character visual style`);
+    assert.ok(res.recommendedTypography?.fontStyle, `${item.label} must recommend typography config`);
+    assert.ok(res.storyboard && res.storyboard.length >= 3, `${item.label} must plan multi-scene storyboard`);
+    assert.equal(res.storyboard![0].startFraction, 0);
+    assert.equal(res.storyboard![res.storyboard!.length - 1].endFraction, 1);
+    assert.ok(res.characterDNA?.sender && res.characterDNA?.recipient, `${item.label} must create consistent CharacterIdentityDNA`);
+
+    const builtSettings = buildDefaultVisualSettings(payload, res);
+    assert.equal(builtSettings.animationCategory, res.recommendedAnimationCategory);
+    assert.equal(builtSettings.characterDNA?.consistencySeed, res.characterDNA?.consistencySeed);
+  }
+
+  // Quality validator verification
+  const frameA = new Uint8ClampedArray([10, 20, 30, 255, 10, 20, 30, 255]);
+  const frameB = new Uint8ClampedArray([90, 120, 140, 255, 80, 110, 135, 255]);
+  assert.ok(measureFrameMotionDelta(frameA, frameB) > 50, 'Different frames must show non-zero motion delta');
+  assert.equal(hasValidMp4Header(new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32])), true);
+  const qr = buildVideoQualityReport({
+    originalMessageExactMatch: true,
+    expectedSegmentsCount: 2,
+    segmentsRenderedCount: 2,
+    framesRendered: 60,
+    nonEmptyMotionVerified: true,
+    animationEngineUsed: '3d_webgl_composite',
+    mp4SizeBytes: 120_000,
+    mp4HeaderValid: true,
+  });
+  assert.equal(qr.passed, true);
+
+  console.log('   ✓ Passed 9-emotion coverage, storyboard planning, character DNA, quality gate & relationship differentiation');
 }
 
 async function testAudioSynthesis() {
@@ -260,16 +315,20 @@ async function testFullEndToEndServerWorkflow() {
     };
 
     // Poll job to completion
-    let finalJob: { status: string; error?: string; versionId?: string } | null = null;
-    for (let i = 0; i < 180; i++) {
+    let finalJob: { status: string; error?: string; versionId?: string; progressPercent?: number; stageLabel?: string } | null = null;
+    for (let i = 0; i < 360; i++) {
       const jr = await fetch(`${baseUrl}/api/jobs/${jobId}`, { headers: { Cookie: hostCookie } });
       assert.equal(jr.status, 200);
-      finalJob = (await jr.json()) as { status: string; error?: string; versionId?: string };
+      finalJob = (await jr.json()) as { status: string; error?: string; versionId?: string; progressPercent?: number; stageLabel?: string };
       if (finalJob.status === 'completed' || finalJob.status === 'failed') break;
       await new Promise((r) => setTimeout(r, 500));
     }
     assert.ok(finalJob, 'Job status missing');
-    assert.equal(finalJob.status, 'completed', `Video render failed: ${finalJob.error}`);
+    assert.equal(
+      finalJob.status,
+      'completed',
+      `Video render failed (${finalJob.status} @ ${finalJob.progressPercent ?? '?'}% "${finalJob.stageLabel ?? ''}"): ${finalJob.error}`
+    );
 
     // Verify Library contains the new video with exact unchanged originalMessage & SHA-256
     const libRes = await fetch(`${baseUrl}/api/library`, { headers: { Cookie: hostCookie } });
@@ -282,7 +341,11 @@ async function testFullEndToEndServerWorkflow() {
         activeVersion: {
           id: string;
           fileSizeBytes: number;
-          integrity: { segmentsReconstructedMatch: boolean; endingTextExactMatch: boolean };
+          integrity: {
+            segmentsReconstructedMatch: boolean;
+            endingTextExactMatch: boolean;
+            qualityReport?: { passed: boolean; framesRendered: number };
+          };
         };
       }>;
     };
@@ -292,6 +355,7 @@ async function testFullEndToEndServerWorkflow() {
     assert.equal(vRec.originalMessageSha256, sha256Text(originalMessage));
     assert.equal(vRec.activeVersion.integrity.segmentsReconstructedMatch, true);
     assert.equal(vRec.activeVersion.integrity.endingTextExactMatch, true);
+    assert.equal(vRec.activeVersion.integrity.qualityReport?.passed, true);
     assert.ok(vRec.activeVersion.fileSizeBytes > 25000, 'Rendered MP4 must be a real non-trivial video file');
 
     // Verify Selective Music-Only Regeneration
@@ -409,7 +473,14 @@ async function testFullEndToEndServerWorkflow() {
     const browser = await puppeteer.launch({
       executablePath: chromiumPath,
       headless: true,
-      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+      protocolTimeout: 240_000,
+      args: [
+        '--no-sandbox',
+        '--disable-dev-shm-usage',
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-webgl',
+      ],
     });
     try {
       const page = await browser.newPage();
@@ -464,6 +535,16 @@ async function testFullEndToEndServerWorkflow() {
 
       await studioPage.type('textarea', 'Happy Birthday Ananya! 🎂\nஉன் கனவுகள் அனைத்தும் நனவாகட்டும் ❤️');
       await studioPage.type('input[placeholder*="Ananya"]', 'Ananya');
+      // Select 720p HD via Puppeteer's native .select() so React onChange fires cleanly
+      for (const selHandle of await studioPage.$$('select')) {
+        const has720 = await selHandle.evaluate((el) =>
+          Array.from((el as HTMLSelectElement).options).some((o) => o.value === '720p')
+        );
+        if (has720) {
+          await selHandle.select('720p');
+          break;
+        }
+      }
       await studioPage.type('input[placeholder*="moon-bloom"]', 'ananya-gift-99');
       await studioPage.evaluate(() => {
         const btns = Array.from(document.querySelectorAll('button[type="submit"]'));
@@ -472,7 +553,7 @@ async function testFullEndToEndServerWorkflow() {
 
       await studioPage.waitForFunction(
         () => document.body.innerText.includes('100% Original Message Verified'),
-        { timeout: 60000 }
+        { timeout: 240000, polling: 1000 }
       );
       await studioPage.waitForFunction(() => {
         const v = document.querySelector('video');

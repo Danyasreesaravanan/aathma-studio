@@ -2,14 +2,21 @@ import crypto from 'node:crypto';
 import { config } from '../config';
 import { segmentOriginalMessage } from '../../shared/messageIntegrity';
 import type {
+  AnimationCategory,
   AnimationStyle,
+  CameraShotType,
+  CharacterAppearanceSpec,
+  CharacterIdentityDNA,
+  CharacterVisualStyle,
   ColorPaletteId,
   EmotionAnalysis,
   EmotionCategory,
   EmotionScore,
   LightingMood,
   MusicTrackId,
+  SceneBeat,
   SceneVisualSettings,
+  TypographyConfig,
   VideoFormat,
   VideoInputPayload,
   VisualEnvironment,
@@ -795,6 +802,430 @@ Return strictly JSON with keys: contextSummaryEn, welcomeMessageEn, closingLineE
   }
 }
 
+function chooseTypographyDirection(
+  input: VideoInputPayload,
+  primary: EmotionCategory,
+  dynamic: EmotionAnalysis['relationshipDynamic']
+): TypographyConfig {
+  const opt = input.optional.preferredTypography || {};
+  let fontStyle: TypographyConfig['fontStyle'] = 'elegant_cinema';
+  if (primary === 'love_romance') fontStyle = dynamic === 'romantic_intimacy' ? 'romantic_serif' : 'elegant_cinema';
+  else if (primary === 'friendship' || primary === 'celebration' || primary === 'happiness') fontStyle = 'modern_clean';
+  else if (primary === 'missing_someone' || primary === 'nostalgia' || primary === 'apology') fontStyle = 'handwritten_script';
+  else if (primary === 'motivation') fontStyle = 'bold_expressive';
+
+  let colorTheme: TypographyConfig['colorTheme'] = 'auto_palette';
+  if (primary === 'love_romance') colorTheme = 'rose_petal_gradient';
+  else if (primary === 'celebration' || primary === 'gratitude' || primary === 'motivation') colorTheme = 'warm_gold_glow';
+  else if (primary === 'missing_someone' || primary === 'peace') colorTheme = 'ice_silver_glow';
+
+  let textAnimation: TypographyConfig['textAnimation'] = 'cinematic_fade';
+  if (primary === 'love_romance' || primary === 'apology') textAnimation = 'soft_glow_bloom';
+  else if (primary === 'friendship' || primary === 'celebration') textAnimation = 'line_slide_reveal';
+  else if (primary === 'nostalgia' || primary === 'missing_someone') textAnimation = 'letter_by_letter';
+
+  return {
+    fontStyle: opt.fontStyle || fontStyle,
+    fontSizeScale: opt.fontSizeScale || 'large',
+    colorTheme: opt.colorTheme || colorTheme,
+    textAnimation: opt.textAnimation || textAnimation,
+  };
+}
+
+function buildCharacterIdentityDNA(
+  input: VideoInputPayload,
+  primary: EmotionCategory,
+  dynamic: EmotionAnalysis['relationshipDynamic'],
+  seed: number
+): CharacterIdentityDNA {
+  const appText = (input.optional.appearanceOrCharacter || '').toLowerCase();
+  const ageText = (input.optional.recipientAge || '').toLowerCase();
+  const gender = input.optional.recipientGender || 'unspecified';
+  const rel = `${input.relationshipCategory} ${input.relationship}`.toLowerCase();
+
+  const recipientFem =
+    gender === 'female' ||
+    /girl|woman|wife|girlfriend|mother|mom|amma|sister|daughter|she|her|saree|dress|braid|long hair/.test(
+      `${appText} ${rel}`
+    );
+  const recipientMasc = gender === 'male' || /boy|man|husband|boyfriend|father|dad|appa|brother|son|he|him|beard/.test(`${appText} ${rel}`);
+
+  const recipientGenderPres: CharacterAppearanceSpec['genderPresentation'] = recipientFem
+    ? 'feminine'
+    : recipientMasc
+      ? 'masculine'
+      : 'neutral';
+
+  const senderGenderPres: CharacterAppearanceSpec['genderPresentation'] =
+    dynamic === 'romantic_intimacy'
+      ? recipientGenderPres === 'feminine'
+        ? 'masculine'
+        : 'feminine'
+      : 'masculine';
+
+  const isFestive = primary === 'celebration' || primary === 'happiness';
+  const paletteChoices = isFestive
+    ? ['#d97706', '#e11d48', '#2563eb', '#7c3aed']
+    : primary === 'sadness' || primary === 'missing_someone'
+      ? ['#334155', '#475569', '#6366f1', '#1e3a8a']
+      : ['#9f1239', '#b45309', '#be185d', '#312e81'];
+
+  const recipientOutfit: CharacterAppearanceSpec['outfitStyle'] = /saree|kurti|traditional/.test(appText)
+    ? 'traditional_saree'
+    : /kurta|ethnic/.test(appText)
+      ? 'festive_kurta'
+      : /hoodie/.test(appText)
+        ? 'hoodie_casual'
+        : recipientGenderPres === 'feminine'
+          ? 'flowing_dress'
+          : isFestive
+            ? 'casual_knit'
+            : 'tailored_coat';
+
+  const recipientHair: CharacterAppearanceSpec['hairStyle'] = /braid/.test(appText)
+    ? 'braided_waves'
+    : /curl/.test(appText)
+      ? 'curly_bob'
+      : recipientGenderPres === 'feminine'
+        ? 'long_flowing'
+        : 'side_parted';
+
+  const senderHair: CharacterAppearanceSpec['hairStyle'] =
+    senderGenderPres === 'feminine' ? 'long_flowing' : 'short_tapered';
+
+  const childScale = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${input.relationship}`) ? 0.8 : 0.96;
+
+  return {
+    consistencySeed: seed,
+    sender: {
+      role: 'sender',
+      genderPresentation: senderGenderPres,
+      skinToneHex: '#e0ab89',
+      skinShadowHex: '#b87d5b',
+      hairStyle: senderHair,
+      hairColorHex: '#1f171b',
+      outfitStyle: senderGenderPres === 'feminine' ? 'flowing_dress' : 'tailored_coat',
+      outfitPrimaryHex: paletteChoices[seed % paletteChoices.length],
+      outfitAccentHex: '#fbbf24',
+      eyeColorHex: '#231618',
+      hasGlasses: false,
+      ageScale: senderGenderPres === 'feminine' && recipientGenderPres === 'masculine' ? 0.96 : 1.02,
+    },
+    recipient: {
+      role: 'recipient',
+      genderPresentation: recipientGenderPres,
+      skinToneHex: '#e5b291',
+      skinShadowHex: '#bc815e',
+      hairStyle: recipientHair,
+      hairColorHex: '#1b1418',
+      outfitStyle: recipientOutfit,
+      outfitPrimaryHex: paletteChoices[(seed + 1) % paletteChoices.length],
+      outfitAccentHex: '#fda4af',
+      eyeColorHex: '#231618',
+      hasGlasses: /glass|spectacle|specs/.test(appText),
+      ageScale: senderGenderPres === 'feminine' && recipientGenderPres === 'masculine' ? 1.03 : childScale,
+    },
+  };
+}
+
+function buildMultiSceneStoryboard(
+  input: VideoInputPayload,
+  primary: EmotionCategory,
+  dynamic: EmotionAnalysis['relationshipDynamic'],
+  direction: {
+    environment: VisualEnvironment;
+    lighting: LightingMood;
+    arc: EmotionAnalysis['emotionalArc'];
+  }
+): SceneBeat[] {
+  const fullContext = `${input.purpose} ${input.occasion} ${input.originalMessage} ${input.optional.extraPersonalContext || ''}`.toLowerCase();
+  const isProposal = /propos|marry|engagement|will you|spend my life|forever yours|kalyanam|💍/.test(fullContext);
+
+  if (isProposal) {
+    return [
+      {
+        sceneIndex: 0,
+        phase: 'beginning',
+        startFraction: 0,
+        endFraction: 0.25,
+        environment: 'cherry_blossom_breeze',
+        lighting: 'golden_hour',
+        cameraShot: 'wide_establishing',
+        characterAction: 'walking_in',
+        expression: 'tender_gaze',
+        weatherEffect: 'sakura_petals',
+        storyCaptionHint: 'Two souls walking through golden evening blossoms together',
+      },
+      {
+        sceneIndex: 1,
+        phase: 'middle',
+        startFraction: 0.25,
+        endFraction: 0.65,
+        environment: direction.environment,
+        lighting: 'candlelight_warm',
+        cameraShot: 'dolly_push_in',
+        characterAction: 'kneeling_proposal',
+        expression: 'touched_amazed',
+        weatherEffect: 'floating_lanterns',
+        storyCaptionHint: 'Heartfelt one-knee proposal with shimmering diamond ring under warm lantern light',
+      },
+      {
+        sceneIndex: 2,
+        phase: 'climax',
+        startFraction: 0.65,
+        endFraction: 0.86,
+        environment: direction.environment,
+        lighting: 'firefly_ambient',
+        cameraShot: 'emotional_closeup',
+        characterAction: 'romantic_kiss',
+        expression: 'blissful_closed',
+        weatherEffect: 'golden_embers',
+        storyCaptionHint: 'Close tender embrace and kiss lit by golden heartlight',
+      },
+      {
+        sceneIndex: 3,
+        phase: 'ending',
+        startFraction: 0.86,
+        endFraction: 1.0,
+        environment: 'starry_shoreline',
+        lighting: 'candlelight_warm',
+        cameraShot: 'gentle_orbit',
+        characterAction: 'hugging',
+        expression: 'smiling',
+        weatherEffect: 'stars_glow',
+        storyCaptionHint: 'Glowing shoreline embrace beneath cosmic stars',
+      },
+    ];
+  }
+
+  if (dynamic === 'romantic_intimacy') {
+    return [
+      {
+        sceneIndex: 0,
+        phase: 'beginning',
+        startFraction: 0,
+        endFraction: 0.27,
+        environment: 'cherry_blossom_breeze',
+        lighting: 'golden_hour',
+        cameraShot: 'tracking_side',
+        characterAction: 'holding_hands',
+        expression: 'smiling',
+        weatherEffect: 'sakura_petals',
+        storyCaptionHint: 'Strolling side by side holding hands at sunset',
+      },
+      {
+        sceneIndex: 1,
+        phase: 'middle',
+        startFraction: 0.27,
+        endFraction: 0.60,
+        environment: direction.environment,
+        lighting: direction.lighting,
+        cameraShot: 'medium_two_shot',
+        characterAction: 'sitting_together',
+        expression: 'tender_gaze',
+        weatherEffect: 'fireflies',
+        storyCaptionHint: 'Quiet heartfelt conversation sitting closely beneath warm sky',
+      },
+      {
+        sceneIndex: 2,
+        phase: 'climax',
+        startFraction: 0.60,
+        endFraction: 0.85,
+        environment: 'candlelight_garden',
+        lighting: 'candlelight_warm',
+        cameraShot: 'emotional_closeup',
+        characterAction: 'romantic_kiss',
+        expression: 'blissful_closed',
+        weatherEffect: 'golden_embers',
+        storyCaptionHint: 'Intimate emotional close-up embrace and kiss',
+      },
+      {
+        sceneIndex: 3,
+        phase: 'ending',
+        startFraction: 0.85,
+        endFraction: 1.0,
+        environment: 'lantern_dusk',
+        lighting: 'candlelight_warm',
+        cameraShot: 'gentle_orbit',
+        characterAction: 'hugging',
+        expression: 'smiling',
+        weatherEffect: 'floating_lanterns',
+        storyCaptionHint: 'Holding each other beneath glowing sky lanterns',
+      },
+    ];
+  }
+
+  if (primary === 'missing_someone' || dynamic === 'distant_longing' || primary === 'sadness' || primary === 'loneliness') {
+    return [
+      {
+        sceneIndex: 0,
+        phase: 'beginning',
+        startFraction: 0,
+        endFraction: 0.30,
+        environment: 'rainy_window',
+        lighting: 'soft_rain_overcast',
+        cameraShot: 'wide_establishing',
+        characterAction: 'standing_gaze',
+        expression: 'teary_sad',
+        weatherEffect: 'rain_puddles',
+        storyCaptionHint: 'Looking thoughtfully across twilight distance',
+      },
+      {
+        sceneIndex: 1,
+        phase: 'middle',
+        startFraction: 0.30,
+        endFraction: 0.64,
+        environment: 'starry_shoreline',
+        lighting: 'moonlit_silver',
+        cameraShot: 'dolly_push_in',
+        characterAction: 'looking_at_partner',
+        expression: 'tender_gaze',
+        weatherEffect: 'stars_glow',
+        storyCaptionHint: 'Memories meeting softly across moonlit shoreline',
+      },
+      {
+        sceneIndex: 2,
+        phase: 'climax',
+        startFraction: 0.64,
+        endFraction: 0.87,
+        environment: 'lantern_dusk',
+        lighting: 'candlelight_warm',
+        cameraShot: 'emotional_closeup',
+        characterAction: 'hugging',
+        expression: 'touched_amazed',
+        weatherEffect: 'floating_lanterns',
+        storyCaptionHint: 'Warm reunion hug beneath glowing sky lanterns',
+      },
+      {
+        sceneIndex: 3,
+        phase: 'ending',
+        startFraction: 0.87,
+        endFraction: 1.0,
+        environment: 'golden_meadow',
+        lighting: 'golden_hour',
+        cameraShot: 'pan_horizon',
+        characterAction: 'comfort_shoulder',
+        expression: 'smiling',
+        weatherEffect: 'clouds_godrays',
+        storyCaptionHint: 'Quiet comfort and hope glowing on the horizon',
+      },
+    ];
+  }
+
+  if (primary === 'celebration' || primary === 'happiness' || dynamic === 'platonic_companionship' || dynamic === 'celebratory_bond') {
+    return [
+      {
+        sceneIndex: 0,
+        phase: 'beginning',
+        startFraction: 0,
+        endFraction: 0.28,
+        environment: 'golden_meadow',
+        lighting: 'golden_hour',
+        cameraShot: 'tracking_side',
+        characterAction: 'walking_in',
+        expression: 'laughing',
+        weatherEffect: 'clouds_godrays',
+        storyCaptionHint: 'Joyful friends/family arriving in warm sunlight',
+      },
+      {
+        sceneIndex: 1,
+        phase: 'middle',
+        startFraction: 0.28,
+        endFraction: 0.62,
+        environment: 'festive_sparkle',
+        lighting: 'festive_radiant',
+        cameraShot: 'medium_two_shot',
+        characterAction: 'dancing_sway',
+        expression: 'laughing',
+        weatherEffect: 'fireworks',
+        storyCaptionHint: 'Dancing & celebrating beneath string lights and fireworks',
+      },
+      {
+        sceneIndex: 2,
+        phase: 'climax',
+        startFraction: 0.62,
+        endFraction: 0.86,
+        environment: direction.environment,
+        lighting: 'festive_radiant',
+        cameraShot: 'emotional_closeup',
+        characterAction: 'hugging',
+        expression: 'smiling',
+        weatherEffect: 'golden_embers',
+        storyCaptionHint: 'Warm celebratory hug and bright smiles',
+      },
+      {
+        sceneIndex: 3,
+        phase: 'ending',
+        startFraction: 0.86,
+        endFraction: 1.0,
+        environment: 'festive_sparkle',
+        lighting: 'festive_radiant',
+        cameraShot: 'low_angle_hero',
+        characterAction: 'waving_celebrating',
+        expression: 'laughing',
+        weatherEffect: 'fireworks',
+        storyCaptionHint: 'Festive fireworks lighting celebratory silhouette',
+      },
+    ];
+  }
+
+  // Apology, Gratitude, Family Warmth, Motivation, Mixed Emotions
+  return [
+    {
+      sceneIndex: 0,
+      phase: 'beginning',
+      startFraction: 0,
+      endFraction: 0.28,
+      environment: primary === 'apology' ? 'monsoon_rooftop' : direction.environment,
+      lighting: primary === 'apology' ? 'soft_rain_overcast' : direction.lighting,
+      cameraShot: 'wide_establishing',
+      characterAction: 'turning_around',
+      expression: primary === 'apology' ? 'teary_sad' : 'peaceful_calm',
+      weatherEffect: primary === 'apology' ? 'rain_puddles' : 'fireflies',
+      storyCaptionHint: 'Setting quiet heartfelt atmosphere',
+    },
+    {
+      sceneIndex: 1,
+      phase: 'middle',
+      startFraction: 0.28,
+      endFraction: 0.62,
+      environment: 'cherry_blossom_breeze',
+      lighting: 'golden_hour',
+      cameraShot: 'dolly_push_in',
+      characterAction: 'holding_hands',
+      expression: 'touched_amazed',
+      weatherEffect: 'sakura_petals',
+      storyCaptionHint: 'Honest connection warming the twilight',
+    },
+    {
+      sceneIndex: 2,
+      phase: 'climax',
+      startFraction: 0.62,
+      endFraction: 0.86,
+      environment: 'lantern_dusk',
+      lighting: 'candlelight_warm',
+      cameraShot: 'emotional_closeup',
+      characterAction: 'hugging',
+      expression: 'smiling',
+      weatherEffect: 'floating_lanterns',
+      storyCaptionHint: 'Warm healing embrace filled with gratitude and peace',
+    },
+    {
+      sceneIndex: 3,
+      phase: 'ending',
+      startFraction: 0.86,
+      endFraction: 1.0,
+      environment: 'aurora_summit',
+      lighting: 'golden_hour',
+      cameraShot: 'gentle_orbit',
+      characterAction: 'comfort_shoulder',
+      expression: 'peaceful_calm',
+      weatherEffect: 'stars_glow',
+      storyCaptionHint: 'Standing united gazing at hopeful dawn horizon',
+    },
+  ];
+}
+
 export async function analyzeEmotionalContext(
   input: VideoInputPayload,
   opts?: { excludeClosingEn?: string; excludeClosingTa?: string }
@@ -849,9 +1280,35 @@ export async function analyzeEmotionalContext(
     opts
   );
 
+  // Select Animation Category, Character Visual Style, Identity DNA & Multi-Scene Storyboard
+  const recommendedAnimationCategory: AnimationCategory =
+    input.optional.preferredAnimationCategory && input.optional.preferredAnimationCategory !== 'auto'
+      ? input.optional.preferredAnimationCategory
+      : dynamic === 'romantic_intimacy' || primaryEmotion === 'celebration' || intensity >= 0.72
+        ? 'cinematic_hybrid'
+        : primaryEmotion === 'missing_someone' || primaryEmotion === 'nostalgia' || primaryEmotion === 'peace'
+          ? '2d_cinematic'
+          : '3d_animation';
+
+  const recommendedCharacterStyle: CharacterVisualStyle =
+    input.optional.preferredCharacterStyle && input.optional.preferredCharacterStyle !== 'auto'
+      ? input.optional.preferredCharacterStyle
+      : recommendedAnimationCategory === '3d_animation'
+        ? 'stylized_3d'
+        : recommendedAnimationCategory === 'cinematic_hybrid'
+          ? 'realistic_cinematic'
+          : primaryEmotion === 'friendship' || primaryEmotion === 'celebration'
+            ? 'warm_storybook'
+            : 'painterly_anime';
+
+  const recommendedTypography = chooseTypographyDirection(input, primaryEmotion, dynamic);
+  const characterSeed = crypto.randomInt(1000, 999999);
+  const characterDNA = buildCharacterIdentityDNA(input, primaryEmotion, dynamic, characterSeed);
+  const storyboard = buildMultiSceneStoryboard(input, primaryEmotion, dynamic, direction);
+
   const secondaryDescEn = secondaryEmotion ? ` blended with undertones of ${secondaryEmotion.replace(/_/g, ' ')}` : '';
-  const contextSummaryEn = `Emotional reading detects ${primaryEmotion.replace(/_/g, ' ')}${secondaryDescEn} expressed through ${dynamic.replace(/_/g, ' ')} for ${input.recipientName} (${input.occasion}). Visual choreography pairs ${direction.environment.replace(/_/g, ' ')} with ${direction.lighting.replace(/_/g, ' ')} lighting.`;
-  const contextSummaryTa = `${input.recipientName} அவர்களுக்கான ${input.occasion} செய்தியில் ஆழமான உணர்வுப் பின்னணியும் உறவின் நெருக்கமும் கண்டறியப்பட்டு, அதற்கேற்ற அனிமேஷன் சூழலும் ஒளியமைப்பும் தேர்ந்தெடுக்கப்பட்டுள்ளன.`;
+  const contextSummaryEn = `Emotional reading detects ${primaryEmotion.replace(/_/g, ' ')}${secondaryDescEn} expressed through ${dynamic.replace(/_/g, ' ')} for ${input.recipientName} (${input.occasion}). Directed in ${recommendedAnimationCategory.replace(/_/g, ' ')} across ${storyboard.length} connected scenes.`;
+  const contextSummaryTa = `${input.recipientName} அவர்களுக்கான ${input.occasion} செய்தியில் ஆழமான உணர்வுப் பின்னணியும் உறவின் நெருக்கமும் கண்டறியப்பட்டு, ${storyboard.length} தொடர் காட்சிகளுடன் அனிமேஷன் கதைக்களம் அமைக்கப்பட்டுள்ளது.`;
 
   const allScores: EmotionScore[] = sorted.slice(0, 6).map(([emotion, score]) => ({
     emotion,
@@ -874,6 +1331,11 @@ export async function analyzeEmotionalContext(
     recommendedPalette: direction.palette,
     recommendedLighting: direction.lighting,
     recommendedMusic: direction.music,
+    recommendedAnimationCategory,
+    recommendedCharacterStyle,
+    recommendedTypography,
+    characterDNA,
+    storyboard,
     recommendedFormat,
     recommendedQuality: '1080p',
     recommendedDurationSeconds,
@@ -912,5 +1374,10 @@ export function buildDefaultVisualSettings(
     musicVolume: typeof input.musicVolume === 'number' ? Math.max(0, Math.min(1, input.musicVolume)) : 0.72,
     includeSfx: input.includeSfx !== false,
     seed: seed ?? Math.floor(Math.random() * 999999) + 1,
+    animationCategory: analysis.recommendedAnimationCategory || 'cinematic_hybrid',
+    characterStyle: analysis.recommendedCharacterStyle || 'stylized_3d',
+    typography: analysis.recommendedTypography,
+    characterDNA: analysis.characterDNA,
+    storyboard: analysis.storyboard,
   };
 }

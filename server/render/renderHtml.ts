@@ -37,7 +37,7 @@ export function buildHeadlessRenderHtml(params: {
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Color+Emoji&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Color+Emoji&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 </head>
 <body>
   <canvas id="stage" width="${params.width}" height="${params.height}"></canvas>
@@ -55,7 +55,7 @@ export function buildHeadlessRenderHtml(params: {
           ' ' + String((__SCENE && __SCENE.analysis && __SCENE.analysis.closingLineTa) || '') +
           ' ✨💌🥹🫶❤️💍🌹🫂🎂🥳';
         var probe = document.createElement('div');
-        probe.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-size:48px;font-family:"Cormorant Garamond","Plus Jakarta Sans","Noto Sans Tamil","Noto Color Emoji",sans-serif;';
+        probe.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-size:48px;font-family:"Cormorant Garamond","Playfair Display","Cinzel","Caveat","Plus Jakarta Sans","Noto Sans Tamil","Noto Color Emoji",sans-serif;';
         probe.textContent = sample;
         document.body.appendChild(probe);
 
@@ -64,8 +64,11 @@ export function buildHeadlessRenderHtml(params: {
             await Promise.allSettled([
               document.fonts.ready,
               document.fonts.load('600 48px "Cormorant Garamond"', sample),
+              document.fonts.load('600 48px "Playfair Display"', sample),
+              document.fonts.load('700 48px "Cinzel"', sample),
+              document.fonts.load('700 48px "Caveat"', sample),
               document.fonts.load('500 32px "Plus Jakarta Sans"', sample),
-              document.fonts.load('500 32px "Noto Sans Tamil"', sample),
+              document.fonts.load('600 36px "Noto Sans Tamil"', sample),
               document.fonts.load('400 48px "Noto Color Emoji"', sample),
             ]);
             var pending = Array.from(document.fonts).filter(function(f) { return f.status === 'loading'; });

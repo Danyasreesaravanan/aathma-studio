@@ -1,183 +1,29 @@
 import type {
+  AnimationCategory,
   AnimationStyle,
+  CameraShotType,
+  CharacterActionType,
+  CharacterAppearanceSpec,
+  CharacterIdentityDNA,
+  CharacterVisualStyle,
   ColorPaletteId,
   EmotionAnalysis,
+  FacialExpressionType,
   LightingMood,
   MessageSegment,
+  SceneBeat,
   SceneVisualSettings,
+  TypographyConfig,
+  TypographyFontStyle,
   UILanguage,
   VideoInputPayload,
   VisualEnvironment,
+  WeatherEffectType,
 } from './types';
+import { PALETTES, type PaletteColors } from './palettes';
+import { renderScene3DToCanvas } from './scene3dRenderer';
 
-export interface PaletteColors {
-  skyTop: string;
-  skyMid: string;
-  skyHorizon: string;
-  accentPrimary: string;
-  accentSecondary: string;
-  glowSoft: string;
-  silhouetteFar: string;
-  silhouetteMid: string;
-  characterFill: string;
-  characterRim: string;
-  textPrimary: string;
-  textSubtle: string;
-  particleColor: string;
-}
-
-export const PALETTES: Record<ColorPaletteId, PaletteColors> = {
-  rose_amber: {
-    skyTop: '#0d0618',
-    skyMid: '#361333',
-    skyHorizon: '#9b3d53',
-    accentPrimary: '#fbbf24',
-    accentSecondary: '#fb7185',
-    glowSoft: 'rgba(251, 146, 160, 0.34)',
-    silhouetteFar: '#260f28',
-    silhouetteMid: '#16081a',
-    characterFill: '#0b0410',
-    characterRim: '#fecdd3',
-    textPrimary: '#fffaf5',
-    textSubtle: '#fed7aa',
-    particleColor: '#fde68a',
-  },
-  midnight_sapphire: {
-    skyTop: '#040714',
-    skyMid: '#0f1e40',
-    skyHorizon: '#26467a',
-    accentPrimary: '#93c5fd',
-    accentSecondary: '#e2e8f0',
-    glowSoft: 'rgba(147, 197, 253, 0.30)',
-    silhouetteFar: '#0a1429',
-    silhouetteMid: '#060c1c',
-    characterFill: '#030711',
-    characterRim: '#bae6fd',
-    textPrimary: '#f8fafc',
-    textSubtle: '#cbd5e1',
-    particleColor: '#e0f2fe',
-  },
-  emerald_mist: {
-    skyTop: '#041216',
-    skyMid: '#0e2f34',
-    skyHorizon: '#276158',
-    accentPrimary: '#6ee7b7',
-    accentSecondary: '#fde68a',
-    glowSoft: 'rgba(110, 231, 183, 0.28)',
-    silhouetteFar: '#092023',
-    silhouetteMid: '#051517',
-    characterFill: '#020b0c',
-    characterRim: '#a7f3d0',
-    textPrimary: '#f0fdf4',
-    textSubtle: '#bbf7d0',
-    particleColor: '#d1fae5',
-  },
-  golden_honey: {
-    skyTop: '#140b06',
-    skyMid: '#482511',
-    skyHorizon: '#ad5e24',
-    accentPrimary: '#fcd34d',
-    accentSecondary: '#fdba74',
-    glowSoft: 'rgba(252, 211, 77, 0.34)',
-    silhouetteFar: '#2b160a',
-    silhouetteMid: '#1a0c05',
-    characterFill: '#0f0602',
-    characterRim: '#fde68a',
-    textPrimary: '#fffbeb',
-    textSubtle: '#fde68a',
-    particleColor: '#fef08a',
-  },
-  violet_twilight: {
-    skyTop: '#090618',
-    skyMid: '#241447',
-    skyHorizon: '#5e317e',
-    accentPrimary: '#d8b4fe',
-    accentSecondary: '#f9a8d4',
-    glowSoft: 'rgba(216, 180, 254, 0.30)',
-    silhouetteFar: '#190e31',
-    silhouetteMid: '#0e071e',
-    characterFill: '#070312',
-    characterRim: '#e9d5ff',
-    textPrimary: '#faf5ff',
-    textSubtle: '#e9d5ff',
-    particleColor: '#f3e8ff',
-  },
-  crimson_sunset: {
-    skyTop: '#140610',
-    skyMid: '#58162b',
-    skyHorizon: '#c84f39',
-    accentPrimary: '#fb923c',
-    accentSecondary: '#fda4af',
-    glowSoft: 'rgba(251, 146, 60, 0.34)',
-    silhouetteFar: '#320f1c',
-    silhouetteMid: '#1d070f',
-    characterFill: '#100308',
-    characterRim: '#fed7aa',
-    textPrimary: '#fff7ed',
-    textSubtle: '#fdba74',
-    particleColor: '#ffedd5',
-  },
-  peach_blossom: {
-    skyTop: '#1a0a18',
-    skyMid: '#5c2440',
-    skyHorizon: '#e0826f',
-    accentPrimary: '#fde68a',
-    accentSecondary: '#fda4af',
-    glowSoft: 'rgba(253, 186, 116, 0.36)',
-    silhouetteFar: '#361528',
-    silhouetteMid: '#210b19',
-    characterFill: '#12050d',
-    characterRim: '#ffe4e6',
-    textPrimary: '#fffaf7',
-    textSubtle: '#fed7aa',
-    particleColor: '#ffe4e6',
-  },
-  royal_burgundy: {
-    skyTop: '#100308',
-    skyMid: '#430b1c',
-    skyHorizon: '#8e233b',
-    accentPrimary: '#fcd34d',
-    accentSecondary: '#f43f5e',
-    glowSoft: 'rgba(244, 63, 94, 0.32)',
-    silhouetteFar: '#280712',
-    silhouetteMid: '#18040b',
-    characterFill: '#0c0206',
-    characterRim: '#fde68a',
-    textPrimary: '#fffbeb',
-    textSubtle: '#fde68a',
-    particleColor: '#fecdd3',
-  },
-  ocean_bioluminescent: {
-    skyTop: '#020b14',
-    skyMid: '#09263c',
-    skyHorizon: '#165b73',
-    accentPrimary: '#5eead4',
-    accentSecondary: '#7dd3fc',
-    glowSoft: 'rgba(94, 234, 212, 0.30)',
-    silhouetteFar: '#061a29',
-    silhouetteMid: '#03111c',
-    characterFill: '#020910',
-    characterRim: '#cffafe',
-    textPrimary: '#f0fdfa',
-    textSubtle: '#a5f3fc',
-    particleColor: '#99f6e4',
-  },
-  ivory_champagne: {
-    skyTop: '#110c09',
-    skyMid: '#2e2017',
-    skyHorizon: '#7c553b',
-    accentPrimary: '#f5e0b7',
-    accentSecondary: '#fcd34d',
-    glowSoft: 'rgba(245, 224, 183, 0.32)',
-    silhouetteFar: '#211610',
-    silhouetteMid: '#150d09',
-    characterFill: '#0b0704',
-    characterRim: '#fef3c7',
-    textPrimary: '#fffdf8',
-    textSubtle: '#f5e0b7',
-    particleColor: '#fef9c3',
-  },
-};
+export { PALETTES, type PaletteColors } from './palettes';
 
 export interface TimelineSegmentTiming {
   segment: MessageSegment;
@@ -207,6 +53,7 @@ export interface FrameDrawReport {
   activeSegmentRawText: string | null;
   endingOriginalMessage: string | null;
   endingClosingLine: string | null;
+  animationEngineUsed?: '2d_canvas' | '3d_webgl_composite';
 }
 
 export function getDimensionsForFormatAndQuality(
@@ -336,10 +183,133 @@ function wrapTextLossless(ctx: CanvasRenderingContext2D, text: string, maxWidth:
   return lines;
 }
 
-const FONT_STACK_SERIF =
-  '"Cormorant Garamond", "Noto Sans Tamil", "Nirmala UI", "Lohit Tamil", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", Georgia, serif';
+const FONT_FALLBACK_SUFFIX =
+  '"Noto Sans Tamil", "Nirmala UI", "Lohit Tamil", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", Georgia, serif';
+const FONT_STACK_SERIF = `"Cormorant Garamond", ${FONT_FALLBACK_SUFFIX}`;
+const FONT_STACK_ROMANTIC = `"Playfair Display", "Cormorant Garamond", ${FONT_FALLBACK_SUFFIX}`;
+const FONT_STACK_CINEMA = `"Cinzel", "Cormorant Garamond", ${FONT_FALLBACK_SUFFIX}`;
+const FONT_STACK_HANDWRITTEN = `"Caveat", "Cormorant Garamond", ${FONT_FALLBACK_SUFFIX}`;
 const FONT_STACK_SANS =
   '"Plus Jakarta Sans", "Noto Sans Tamil", "Nirmala UI", "Lohit Tamil", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", system-ui, sans-serif';
+
+function getTypographyFontStack(fontStyle: TypographyFontStyle): string {
+  switch (fontStyle) {
+    case 'romantic_serif':
+      return FONT_STACK_ROMANTIC;
+    case 'elegant_cinema':
+      return FONT_STACK_CINEMA;
+    case 'handwritten_script':
+      return FONT_STACK_HANDWRITTEN;
+    case 'modern_clean':
+    case 'bold_expressive':
+      return FONT_STACK_SANS;
+    default:
+      return FONT_STACK_SERIF;
+  }
+}
+
+function getFallbackCharacterDNA(scene: SceneRenderContext): CharacterIdentityDNA {
+  const gender = scene.input.optional.recipientGender || 'unspecified';
+  const appText = (scene.input.optional.appearanceOrCharacter || '').toLowerCase();
+  const ageText = (scene.input.optional.recipientAge || '').toLowerCase();
+  const isChild = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${scene.input.relationship}`);
+  const hasGlasses = /glass|spectacle|specs/.test(appText);
+  const longHair = gender === 'female' || /long hair|braid|curl|saree|dupatta|ponytail/.test(appText) || gender === 'unspecified';
+
+  return {
+    consistencySeed: scene.settings.seed || 1001,
+    sender: {
+      role: 'sender',
+      genderPresentation: gender === 'female' ? 'masculine' : 'neutral',
+      skinToneHex: '#e2a886',
+      skinShadowHex: '#b97b59',
+      hairStyle: 'short_tapered',
+      hairColorHex: '#1f181c',
+      outfitStyle: scene.analysis.primaryEmotion === 'celebration' ? 'festive_kurta' : 'tailored_coat',
+      outfitPrimaryHex: '#1f2937',
+      outfitAccentHex: '#fbbf24',
+      eyeColorHex: '#271c19',
+      hasGlasses: false,
+      ageScale: 1.02,
+    },
+    recipient: {
+      role: 'recipient',
+      genderPresentation: gender === 'male' ? 'masculine' : gender === 'female' ? 'feminine' : 'neutral',
+      skinToneHex: '#eab494',
+      skinShadowHex: '#c38462',
+      hairStyle: longHair ? 'long_flowing' : 'messy_waves',
+      hairColorHex: '#1b1418',
+      outfitStyle: longHair ? 'flowing_dress' : 'casual_knit',
+      outfitPrimaryHex: '#881337',
+      outfitAccentHex: '#fde68a',
+      eyeColorHex: '#271c19',
+      hasGlasses,
+      ageScale: isChild ? 0.78 : 0.96,
+    },
+  };
+}
+
+function getDefaultTypography(scene: SceneRenderContext): TypographyConfig {
+  return (
+    scene.settings.typography ||
+    scene.analysis.recommendedTypography || {
+      fontStyle: 'romantic_serif',
+      fontSizeScale: 'large',
+      colorTheme: 'auto_palette',
+      textAnimation: 'cinematic_fade',
+    }
+  );
+}
+
+function resolveActiveBeat(
+  scene: SceneRenderContext,
+  progress: number
+): { beat: SceneBeat; localProgress: number; boundaryAlpha: number } {
+  const { settings, analysis } = scene;
+  const fallbackBeats: SceneBeat[] = settings.storyboard && settings.storyboard.length > 0
+    ? settings.storyboard
+    : analysis.storyboard && analysis.storyboard.length > 0
+      ? analysis.storyboard
+      : [
+          {
+            sceneIndex: 0,
+            phase: 'middle',
+            startFraction: 0,
+            endFraction: 1,
+            environment: settings.environment,
+            lighting: settings.lighting,
+            cameraShot: 'medium_two_shot',
+            characterAction:
+              analysis.relationshipDynamic === 'romantic_intimacy'
+                ? 'holding_hands'
+                : analysis.relationshipDynamic === 'distant_longing'
+                  ? 'standing_gaze'
+                  : 'hugging',
+            expression: 'smiling',
+            weatherEffect: settings.environment === 'rainy_window' ? 'rain_puddles' : 'stars_glow',
+            storyCaptionHint: '',
+          },
+        ];
+
+  let found = fallbackBeats[fallbackBeats.length - 1];
+  for (const b of fallbackBeats) {
+    if (progress >= b.startFraction && progress <= b.endFraction) {
+      found = b;
+      break;
+    }
+  }
+  const span = Math.max(0.01, found.endFraction - found.startFraction);
+  const localProgress = clamp01((progress - found.startFraction) / span);
+  const edgeIn = smoothstep(0, 0.08, localProgress);
+  const edgeOut = 1 - smoothstep(0.92, 1.0, localProgress);
+  const boundaryAlpha = found.sceneIndex === 0 && localProgress < 0.08
+    ? 1
+    : found.sceneIndex === fallbackBeats.length - 1 && localProgress > 0.92
+      ? 1
+      : clamp01(Math.min(edgeIn, edgeOut) * 1.15);
+
+  return { beat: found, localProgress, boundaryAlpha };
+}
 
 interface ParticleSpec {
   x: number;
@@ -486,17 +456,24 @@ function drawProfileHead(
     fill: string;
     rim: string;
     accent: string;
+    isIllustrated?: boolean;
+    expression?: FacialExpressionType;
+    dnaSpec?: CharacterAppearanceSpec;
   }
 ): void {
-  const { t, longHair, hasGlasses, eyesClosed, headTilt, fill, rim, accent } = opts;
+  const { t, longHair, hasGlasses, eyesClosed, headTilt, fill, rim, accent, isIllustrated, expression, dnaSpec } = opts;
 
   ctx.save();
   ctx.rotate(headTilt);
 
+  const skinFill = isIllustrated && dnaSpec ? dnaSpec.skinToneHex : fill;
+  const hairFill = isIllustrated && dnaSpec ? dnaSpec.hairColorHex : fill;
+  const expr = expression || 'smiling';
+
   // Flowing hair silhouette behind crown/neck
-  ctx.fillStyle = fill;
-  if (longHair) {
-    const hairWave = Math.sin(t * 2.0) * 5;
+  ctx.fillStyle = hairFill;
+  const hairWave = Math.sin(t * 2.0) * 5;
+  if (longHair || dnaSpec?.hairStyle === 'long_flowing' || dnaSpec?.hairStyle === 'braided_waves') {
     ctx.beginPath();
     ctx.moveTo(-10, -10);
     ctx.bezierCurveTo(-24, -4, -30 - hairWave * 0.5, 20, -22 - hairWave, 52);
@@ -506,8 +483,26 @@ function drawProfileHead(
 
     // Soft side hair bun / crown fullness
     ctx.beginPath();
-    ctx.arc(-8, -6, 11, 0, Math.PI * 2);
+    ctx.arc(-8, -6, 11.5, 0, Math.PI * 2);
     ctx.fill();
+
+    if (dnaSpec?.hairStyle === 'braided_waves') {
+      ctx.fillStyle = dnaSpec.outfitAccentHex || accent;
+      ctx.beginPath();
+      ctx.arc(-20 - hairWave * 0.7, 45, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = hairFill;
+    }
+  } else if (dnaSpec?.hairStyle === 'curly_bob') {
+    for (const [cx, cy, cr] of [
+      [-11, -7, 10],
+      [-14, 5, 9],
+      [-5, -14, 9],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else {
     ctx.beginPath();
     ctx.moveTo(-12, -3);
@@ -517,7 +512,16 @@ function drawProfileHead(
     ctx.fill();
   }
 
-  // Natural refined cranium + clear human profile (forehead -> delicate nose -> upper/lower lip -> chin -> jawline)
+  // Cranium + sculpted human face profile
+  if (isIllustrated && dnaSpec) {
+    const skinGrad = ctx.createRadialGradient(-2, -3, 3, 2, 2, 18);
+    skinGrad.addColorStop(0, dnaSpec.skinToneHex);
+    skinGrad.addColorStop(1, dnaSpec.skinShadowHex);
+    ctx.fillStyle = skinGrad;
+  } else {
+    ctx.fillStyle = skinFill;
+  }
+
   ctx.beginPath();
   ctx.moveTo(-5, 13);
   ctx.bezierCurveTo(-15.5, 9, -16.5, -12, -3, -15.5);
@@ -531,10 +535,40 @@ function drawProfileHead(
   ctx.closePath();
   ctx.fill();
 
-  // Subtle moonlight/golden rim highlight tracing ONLY outer profile edge cleanly
+  // Illustrated Movie Hair Crown Sweep + Soft Sheen Highlight
+  if (isIllustrated && dnaSpec) {
+    ctx.save();
+    ctx.fillStyle = hairFill;
+    ctx.beginPath();
+    ctx.moveTo(-15, 4);
+    ctx.bezierCurveTo(-17, -14, -4, -19, 10.5, -11.5);
+    ctx.quadraticCurveTo(4, -7.5, -4.5, -3);
+    ctx.quadraticCurveTo(-9, 3, -9, 11);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft glossy hair sheen streak
+    ctx.strokeStyle = rim;
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-10, -10);
+    ctx.quadraticCurveTo(-1, -15, 7, -10.5);
+    ctx.stroke();
+
+    // Soft warm cheek blush
+    ctx.fillStyle = '#fb7185';
+    ctx.globalAlpha = expr === 'smiling' || expr === 'laughing' || expr === 'touched_amazed' ? 0.34 : 0.18;
+    ctx.beginPath();
+    ctx.ellipse(3.5, 2.5, 3.8, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Rim highlight along outer profile edge
   ctx.save();
   ctx.strokeStyle = rim;
-  ctx.globalAlpha = 0.42;
+  ctx.globalAlpha = isIllustrated ? 0.55 : 0.42;
   ctx.lineWidth = 1.25;
   ctx.beginPath();
   ctx.moveTo(4, -14.8);
@@ -546,24 +580,94 @@ function drawProfileHead(
   ctx.stroke();
   ctx.restore();
 
-  // Delicate closed/soft eye cue (minimal, classy)
-  if (!eyesClosed) {
-    const blinkCycle = (t * 0.42) % 1;
-    if (blinkCycle <= 0.94) {
-      ctx.save();
-      ctx.fillStyle = rim;
-      ctx.globalAlpha = 0.45;
-      ctx.beginPath();
-      ctx.arc(7.8, -3.8, 1.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+  // Eyebrow + Animated Eye (Blinking, Crescent Happy, or Teary)
+  const blinkCycle = (t * 0.42) % 1;
+  const closedNow = eyesClosed || expr === 'blissful_closed' || blinkCycle > 0.94;
+
+  if (isIllustrated) {
+    ctx.save();
+    // Expressive eyebrow
+    ctx.strokeStyle = hairFill;
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    if (expr === 'teary_sad') {
+      ctx.moveTo(4.5, -6.5);
+      ctx.quadraticCurveTo(7.5, -8.5, 10.2, -7.2);
+    } else if (expr === 'touched_amazed' || expr === 'laughing') {
+      ctx.moveTo(4.5, -8.6);
+      ctx.quadraticCurveTo(7.5, -10.2, 10.4, -8.0);
+    } else {
+      ctx.moveTo(4.6, -7.4);
+      ctx.quadraticCurveTo(7.5, -8.6, 10.3, -7.2);
     }
+    ctx.stroke();
+
+    if (closedNow || expr === 'laughing') {
+      ctx.strokeStyle = '#1f1215';
+      ctx.lineWidth = 1.45;
+      ctx.beginPath();
+      if (expr === 'laughing') {
+        ctx.arc(7.5, -3.5, 2.3, Math.PI, Math.PI * 2);
+      } else {
+        ctx.arc(7.5, -4.2, 2.2, 0.15, Math.PI - 0.15);
+      }
+      ctx.stroke();
+    } else {
+      // Clear white sclera + colored iris + specular sparkle!
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(7.7, -3.8, 2.6, 1.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = dnaSpec?.eyeColorHex || '#271c19';
+      ctx.beginPath();
+      ctx.arc(8.4, -3.8, 1.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(9.0, -4.4, 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Expressive lips/smile
+    ctx.strokeStyle = '#9d174d';
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    if (expr === 'laughing' || expr === 'smiling') {
+      ctx.moveTo(8.5, 7.2);
+      ctx.quadraticCurveTo(11.0, 9.0, 12.6, 7.0);
+    } else if (expr === 'teary_sad') {
+      ctx.moveTo(8.5, 8.2);
+      ctx.quadraticCurveTo(10.6, 7.0, 12.2, 8.0);
+      ctx.stroke();
+      ctx.fillStyle = '#bae6fd';
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.ellipse(8.2, -1.2 + Math.sin(t * 2) * 0.4, 0.9, 1.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if (expr === 'touched_amazed') {
+      ctx.ellipse(11.2, 7.4, 1.4, 1.9, 0, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(8.8, 7.2);
+      ctx.quadraticCurveTo(10.8, 8.0, 12.4, 7.1);
+    }
+    ctx.stroke();
+    ctx.restore();
+  } else if (!closedNow) {
+    ctx.save();
+    ctx.fillStyle = rim;
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.arc(7.8, -3.8, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
+
   if (hasGlasses) {
     ctx.save();
     ctx.strokeStyle = accent;
-    ctx.globalAlpha = 0.65;
-    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.arc(7.8, -3.8, 3.6, 0, Math.PI * 2);
     ctx.stroke();
@@ -581,12 +685,14 @@ interface CharacterStyleProps {
   fill: string;
   rim: string;
   accent: string;
+  isIllustrated?: boolean;
+  dnaSpec?: CharacterAppearanceSpec;
+  expression?: FacialExpressionType;
 }
 
 /**
- * Draws an articulated silhouette character from feet (`y = 0`) up to head (`y ~ -180`),
- * supporting smooth interpolation into romantic kneeling (`kneelFactor 0..1`),
- * arm angles (`upperArmDeg`, `forearmDeg`), torso lean, and profile head tilt.
+ * Draws an articulated character (rich 2D movie-illustrated OR poetic silhouette) from feet (`y = 0`) up to head (`y ~ -180`),
+ * supporting kneeling (`kneelFactor 0..1`), bench sitting (`sitFactor 0..1`), arm angles, torso lean, and facial expressions.
  */
 function drawBodyRig(
   ctx: CanvasRenderingContext2D,
@@ -597,6 +703,7 @@ function drawBodyRig(
     facing: 1 | -1;
     t: number;
     kneelFactor: number; // 0 = standing, 1 = on one knee proposing
+    sitFactor?: number; // 0 = standing, 1 = seated on bench
     walkSwing: number;
     torsoLean: number; // radians forward (+)
     headTilt: number;
@@ -617,6 +724,7 @@ function drawBodyRig(
     facing,
     t,
     kneelFactor,
+    sitFactor = 0,
     walkSwing,
     torsoLean,
     headTilt,
@@ -633,7 +741,12 @@ function drawBodyRig(
   const breath = Math.sin(t * 2.1 + (facing > 0 ? 0 : 1.1)) * 1.6;
   const sway = Math.sin(t * 1.3 + (facing > 0 ? 0.3 : 1.7)) * 2.4;
   const kf = clamp01(kneelFactor);
+  const sf = clamp01(sitFactor);
   const kScale = scale * style.scaleMult;
+  const isIll = Boolean(style.isIllustrated && style.dnaSpec);
+  const outfitFill = isIll ? style.dnaSpec!.outfitPrimaryHex : style.fill;
+  const outfitAccent = isIll ? style.dnaSpec!.outfitAccentHex : style.accent;
+  const skinFill = isIll ? style.dnaSpec!.skinToneHex : style.fill;
 
   ctx.save();
   ctx.translate(x, y);
@@ -650,16 +763,23 @@ function drawBodyRig(
   ctx.ellipse(0, 3, 56 + kf * 14, 11, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Hip drop during kneel
-  const hipY = lerp(-76, -46, kf);
+  // Hip drop during kneel or sit
+  const hipY = sf > 0.05 ? lerp(-76, -54, sf) : lerp(-76, -46, kf);
   const shoulderY = hipY - 64 - breath * 0.4;
 
-  // Back leg (steps back / kneels smoothly with clear bent knee on ground)
-  ctx.strokeStyle = style.fill;
+  // Back leg
+  const trouserFill = lerpColor(outfitFill, '#0f172a', 0.35);
+  ctx.strokeStyle = style.longHair && isIll ? style.dnaSpec!.skinShadowHex : isIll ? trouserFill : style.fill;
   ctx.lineWidth = 10.0;
   ctx.beginPath();
   ctx.moveTo(-5, hipY);
-  if (kf > 0.05) {
+  if (sf > 0.05) {
+    const kneeX = lerp(-10, 28, sf);
+    const kneeY = lerp(-38, -50, sf);
+    const footX = lerp(-10, 32, sf);
+    ctx.quadraticCurveTo(lerp(-10, 14, sf), lerp(-42, -52, sf), kneeX, kneeY);
+    ctx.lineTo(footX, -4);
+  } else if (kf > 0.05) {
     const kneeX = lerp(-11, -18, kf);
     const kneeY = lerp(-40, -5, kf);
     const footX = lerp(-10, -48, kf);
@@ -671,10 +791,17 @@ function drawBodyRig(
   }
   ctx.stroke();
 
-  // Front leg (plants cleanly forward with bent 90-degree knee during proposal kneel!)
+  // Front leg
+  ctx.strokeStyle = style.longHair && isIll ? skinFill : isIll ? trouserFill : style.fill;
   ctx.beginPath();
   ctx.moveTo(5, hipY);
-  if (kf > 0.05) {
+  if (sf > 0.05) {
+    const kneeX = lerp(10, 36, sf);
+    const kneeY = lerp(-38, -48, sf);
+    const footX = lerp(10, 40, sf);
+    ctx.quadraticCurveTo(lerp(10, 22, sf), lerp(-40, -50, sf), kneeX, kneeY);
+    ctx.lineTo(footX, -3);
+  } else if (kf > 0.05) {
     const kneeX = lerp(11, 32, kf);
     const kneeY = lerp(-38, -44, kf);
     const footX = lerp(10, 30, kf);
@@ -687,26 +814,33 @@ function drawBodyRig(
 
   // Back arm drawn behind torso
   const shBackX = Math.sin(torsoLean) * 44 - 4;
-  ctx.strokeStyle = style.fill;
+  ctx.strokeStyle = isIll ? style.dnaSpec!.skinShadowHex : style.fill;
   ctx.lineWidth = 8.2;
   ctx.beginPath();
   ctx.moveTo(shBackX, shoulderY + 6);
   ctx.quadraticCurveTo((shBackX + backArmX) * 0.5 - 4, (shoulderY + backArmY) * 0.5 + 8, backArmX, backArmY);
   ctx.stroke();
 
-  // Flowing sculpted torso (smooth dress drape even while kneeling, or fitted jacket)
+  // Flowing sculpted torso (dress/saree or tailored jacket/kurta)
   const chestOff = Math.sin(torsoLean) * 46;
-  ctx.fillStyle = style.fill;
+  if (isIll) {
+    const torsoGrad = ctx.createLinearGradient(chestOff - 16, shoulderY, chestOff + 18, hipY + 12);
+    torsoGrad.addColorStop(0, outfitFill);
+    torsoGrad.addColorStop(1, lerpColor(outfitFill, '#0f172a', 0.34));
+    ctx.fillStyle = torsoGrad;
+  } else {
+    ctx.fillStyle = style.fill;
+  }
   ctx.beginPath();
   ctx.moveTo(chestOff - 14, shoulderY);
   ctx.quadraticCurveTo(chestOff - 19, shoulderY + 12, -16, hipY - 12);
   if (style.longHair) {
-    const skirtBackX = kf > 0.1 ? -34 : -34 + sway * 0.5;
-    const skirtFrontX = kf > 0.1 ? 18 : 31 + sway * 0.4;
-    const hemY = kf > 0.1 ? -8 : -14;
+    const skirtBackX = kf > 0.1 || sf > 0.1 ? -30 : -34 + sway * 0.5;
+    const skirtFrontX = sf > 0.1 ? 34 : kf > 0.1 ? 18 : 31 + sway * 0.4;
+    const hemY = sf > 0.1 ? hipY + 42 : kf > 0.1 ? -8 : -14;
     ctx.bezierCurveTo(-20, hipY + 10, skirtBackX, hemY - 6, skirtBackX, hemY);
     ctx.quadraticCurveTo(0, hemY + 4, skirtFrontX, hemY);
-    ctx.bezierCurveTo(22, -38, 18, hipY, 15, hipY - 12);
+    ctx.bezierCurveTo(22, sf > 0.1 ? hipY + 20 : -38, 18, hipY, 15, hipY - 12);
   } else {
     ctx.bezierCurveTo(-18, hipY + 2, -15, hipY + 20, -12, hipY + 22);
     ctx.lineTo(13, hipY + 20);
@@ -716,10 +850,10 @@ function drawBodyRig(
   ctx.closePath();
   ctx.fill();
 
-  // Gentle rim glow along outer back/shoulder edge only
+  // Gentle rim glow along outer back/shoulder edge
   ctx.save();
   ctx.strokeStyle = style.rim;
-  ctx.globalAlpha = 0.25;
+  ctx.globalAlpha = isIll ? 0.35 : 0.25;
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(chestOff - 13, shoulderY + 2);
@@ -727,23 +861,23 @@ function drawBodyRig(
   ctx.stroke();
   ctx.restore();
 
-  // Flowing scarf tail when standing
-  if (style.hasScarf && kf < 0.4) {
+  // Softly draped collar / delicate flowing scarf tail (natural downward drape)
+  if ((style.hasScarf || (isIll && style.longHair)) && kf < 0.4 && sf < 0.4) {
     ctx.save();
-    ctx.fillStyle = style.accent;
-    ctx.globalAlpha = 0.68 * (1 - kf);
+    ctx.fillStyle = outfitAccent;
+    ctx.globalAlpha = (isIll ? 0.72 : 0.62) * (1 - kf);
     ctx.beginPath();
-    ctx.moveTo(chestOff - 10, shoulderY + 2);
+    ctx.moveTo(chestOff - 9, shoulderY + 3);
     ctx.bezierCurveTo(
-      chestOff - 34 - Math.sin(t * 2.4) * 9,
-      shoulderY + 10,
-      chestOff - 52 - Math.sin(t * 2.8) * 13,
-      shoulderY + 32,
-      chestOff - 64 - Math.sin(t * 2.3) * 15,
-      shoulderY + 48
+      chestOff - 18 - Math.sin(t * 2.1) * 4,
+      shoulderY + 18,
+      chestOff - 24 - Math.sin(t * 2.4) * 6,
+      shoulderY + 38,
+      chestOff - 22 - Math.sin(t * 2.0) * 6,
+      shoulderY + 52
     );
-    ctx.lineTo(chestOff - 47 - Math.sin(t * 2.3) * 11, shoulderY + 52);
-    ctx.bezierCurveTo(chestOff - 28, shoulderY + 26, chestOff - 14, shoulderY + 14, chestOff + 4, shoulderY + 4);
+    ctx.lineTo(chestOff - 13 - Math.sin(t * 2.0) * 4, shoulderY + 53);
+    ctx.bezierCurveTo(chestOff - 12, shoulderY + 30, chestOff - 6, shoulderY + 16, chestOff + 3, shoulderY + 5);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -752,7 +886,7 @@ function drawBodyRig(
   // Neck + Sculpted Profile Head
   const neckX = chestOff + 2;
   const neckY = shoulderY - 11;
-  ctx.fillStyle = style.fill;
+  ctx.fillStyle = skinFill;
   ctx.fillRect(neckX - 4.5, neckY, 9, 15);
 
   const headX = chestOff + Math.sin(torsoLean) * 10 + 3;
@@ -767,21 +901,31 @@ function drawBodyRig(
     headTilt,
     fill: style.fill,
     rim: style.rim,
-    accent: style.accent,
+    accent: outfitAccent,
+    isIllustrated: isIll,
+    expression: style.expression,
+    dnaSpec: style.dnaSpec,
   });
   ctx.restore();
 
-  // Front articulated arm reaching smoothly to interactive target, with soft rim highlight for hug depth clarity!
+  // Front articulated arm (upper sleeve + forearm skin in illustrated mode!)
   const shFrontX = chestOff + 6;
   const shFrontY = shoulderY + 8;
   const midArmX = (shFrontX + armReachX) * 0.5 + 3;
   const midArmY = Math.max(shFrontY, armReachY) + 10;
 
-  ctx.strokeStyle = style.fill;
+  ctx.strokeStyle = outfitFill;
   ctx.lineWidth = 8.4;
   ctx.beginPath();
   ctx.moveTo(shFrontX, shFrontY);
-  ctx.quadraticCurveTo(midArmX, midArmY, armReachX, armReachY);
+  ctx.quadraticCurveTo(midArmX, midArmY, (midArmX + armReachX) * 0.5, (midArmY + armReachY) * 0.5);
+  ctx.stroke();
+
+  ctx.strokeStyle = isIll ? skinFill : style.fill;
+  ctx.lineWidth = 7.4;
+  ctx.beginPath();
+  ctx.moveTo((midArmX + armReachX) * 0.5, (midArmY + armReachY) * 0.5);
+  ctx.lineTo(armReachX, armReachY);
   ctx.stroke();
 
   // Soft rim outline along arm so hugging/embracing arms read cleanly over overlapping partner body
@@ -895,6 +1039,39 @@ function drawStageBacklight(
   ctx.restore();
 }
 
+function drawBench2D(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  baseY: number,
+  scale: number,
+  palette: PaletteColors
+): void {
+  ctx.save();
+  ctx.translate(centerX, baseY);
+  ctx.scale(scale, scale);
+
+  // Backrest slats
+  ctx.fillStyle = '#4a2e1b';
+  ctx.strokeStyle = palette.characterRim;
+  ctx.lineWidth = 1.1;
+  ctx.fillRect(-105, -102, 210, 14);
+  ctx.fillRect(-105, -82, 210, 12);
+
+  // Seat plank
+  ctx.fillStyle = '#5c3a21';
+  ctx.fillRect(-110, -56, 220, 12);
+  ctx.strokeRect(-110, -56, 220, 12);
+
+  // Wrought iron legs & armrests
+  ctx.fillStyle = '#1e293b';
+  for (const lx of [-92, 92]) {
+    ctx.fillRect(lx - 4, -56, 8, 56);
+    ctx.fillRect(lx - 3, -106, 6, 52);
+    ctx.fillRect(lx - 8, -72, 16, 6);
+  }
+  ctx.restore();
+}
+
 function drawRelationshipCharacters(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -906,12 +1083,18 @@ function drawRelationshipCharacters(
   motif: StoryMotif,
   hasFlowers: boolean,
   palette: PaletteColors,
-  scaleUnit: number
+  scaleUnit: number,
+  beat?: SceneBeat,
+  beatProgress = progress,
+  dna?: CharacterIdentityDNA
 ): void {
-  const { analysis, input } = scene;
+  const { analysis, input, settings } = scene;
   const isPortrait = height > width;
   const charBaseY = height * (isPortrait ? 0.895 : 0.915);
   const charScale = scaleUnit * (isPortrait ? 1.95 : height === width ? 1.72 : 1.62);
+
+  const charStyle = settings.characterStyle || analysis.recommendedCharacterStyle || 'illustrated_2d';
+  const isIllustrated = charStyle !== 'silhouette_poetic';
 
   const gender = input.optional.recipientGender || 'unspecified';
   const appText = (input.optional.appearanceOrCharacter || '').toLowerCase();
@@ -923,40 +1106,307 @@ function drawRelationshipCharacters(
   const recipientGlasses = /glass|spectacle|specs/.test(appText);
   const childScale = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${input.relationship}`) ? 0.78 : 0.96;
 
-  // Harmonize natural couple heights (taller gently leans down, partner gently tilts chin up for kiss!)
+  // Harmonize natural heights using CharacterIdentityDNA if available
   const leftIsFemale = senderLongHair && !recipientLongHair;
-  const heightA = leftIsFemale ? 0.95 : 1.03;
+  const heightA = dna?.sender.ageScale || (leftIsFemale ? 0.95 : 1.03);
   const heightB =
-    motif === 'romantic' || motif === 'proposal'
-      ? leftIsFemale
-        ? 1.03
-        : childScale
-      : childScale;
+    dna?.recipient.ageScale ||
+    (motif === 'romantic' || motif === 'proposal' ? (leftIsFemale ? 1.03 : childScale) : childScale);
 
+  const activeExpr: FacialExpressionType = beat?.expression || 'smiling';
   const styleA: CharacterStyleProps = {
-    longHair: senderLongHair,
-    hasGlasses: false,
+    longHair: dna ? dna.sender.hairStyle === 'long_flowing' || dna.sender.hairStyle === 'braided_waves' : senderLongHair,
+    hasGlasses: dna ? dna.sender.hasGlasses : false,
     hasScarf: motif !== 'proposal',
     scaleMult: heightA,
     fill: palette.characterFill,
     rim: palette.characterRim,
-    accent: palette.accentPrimary,
+    accent: dna ? dna.sender.outfitAccentHex : palette.accentPrimary,
+    isIllustrated,
+    dnaSpec: dna?.sender,
+    expression: activeExpr,
   };
   const styleB: CharacterStyleProps = {
-    longHair: motif === 'romantic' || motif === 'proposal' ? recipientLongHair || gender === 'unspecified' : recipientLongHair,
-    hasGlasses: recipientGlasses,
+    longHair: dna
+      ? dna.recipient.hairStyle === 'long_flowing' || dna.recipient.hairStyle === 'braided_waves'
+      : motif === 'romantic' || motif === 'proposal'
+        ? recipientLongHair || gender === 'unspecified'
+        : recipientLongHair,
+    hasGlasses: dna ? dna.recipient.hasGlasses : recipientGlasses,
     hasScarf: false,
     scaleMult: heightB,
     fill: palette.characterFill,
     rim: palette.characterRim,
-    accent: palette.accentSecondary,
+    accent: dna ? dna.recipient.outfitAccentHex : palette.accentSecondary,
+    isIllustrated,
+    dnaSpec: dna?.recipient,
+    expression: beat?.characterAction === 'kneeling_proposal' ? 'touched_amazed' : activeExpr,
   };
 
   const centerX = width * 0.5;
   drawStageBacklight(ctx, centerX, charBaseY, charScale, palette);
   const dynamic = analysis.relationshipDynamic;
 
-  // CASE 1: PROPOSAL CHOREOGRAPHY (Approach -> Kneel + Glowing Ring -> Rise into Clear Silhouette Kiss!)
+  // Storyboard-driven per-scene action choreography
+  if (beat && settings.storyboard && settings.storyboard.length > 0) {
+    const bp = smoothstep(0.05, 0.95, beatProgress);
+    const act = beat.characterAction;
+
+    if (act === 'sitting_together') {
+      drawBench2D(ctx, centerX, charBaseY, charScale, palette);
+      drawFloatingHeartsAura(ctx, centerX, charBaseY - 190 * charScale, tSec, charScale, palette.accentSecondary, 0.35);
+      drawBodyRig(ctx, {
+        x: centerX - 28 * charScale,
+        y: charBaseY,
+        scale: charScale,
+        facing: 1,
+        t: tSec,
+        kneelFactor: 0,
+        sitFactor: 1,
+        walkSwing: 0,
+        torsoLean: 0.04,
+        headTilt: -0.06,
+        eyesClosed: false,
+        armReachX: 28,
+        armReachY: -72,
+        backArmX: 20,
+        backArmY: -66,
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + 28 * charScale,
+        y: charBaseY,
+        scale: charScale,
+        facing: -1,
+        t: tSec + 0.5,
+        kneelFactor: 0,
+        sitFactor: 1,
+        walkSwing: 0,
+        torsoLean: 0.08,
+        headTilt: 0.14,
+        eyesClosed: activeExpr === 'blissful_closed',
+        armReachX: 26,
+        armReachY: -74,
+        backArmX: 18,
+        backArmY: -66,
+        style: styleB,
+      });
+      return;
+    }
+
+    if (act === 'kneeling_proposal') {
+      const kneelFactor = smoothstep(0.15, 0.5, bp);
+      const halfGap = lerp(82, 56, kneelFactor) * charScale;
+      drawFloatingHeartsAura(ctx, centerX, charBaseY - 210 * charScale, tSec, charScale, palette.accentSecondary, kneelFactor * 0.75);
+      drawBodyRig(ctx, {
+        x: centerX - halfGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: 1,
+        t: tSec,
+        kneelFactor,
+        walkSwing: 0,
+        torsoLean: 0.08,
+        headTilt: -0.22 * kneelFactor,
+        eyesClosed: false,
+        armReachX: lerp(26, 46, kneelFactor),
+        armReachY: lerp(-118, -104, kneelFactor),
+        backArmX: 26,
+        backArmY: -96,
+        drawRingBox: kneelFactor > 0.3,
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + halfGap * 0.88,
+        y: charBaseY,
+        scale: charScale,
+        facing: -1,
+        t: tSec + 0.4,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: 0.04,
+        headTilt: 0.16 * kneelFactor,
+        eyesClosed: false,
+        armReachX: 22,
+        armReachY: lerp(-105, -126, kneelFactor),
+        backArmX: 14,
+        backArmY: -124,
+        style: styleB,
+      });
+      return;
+    }
+
+    if (act === 'romantic_kiss') {
+      const kissBlend = smoothstep(0.1, 0.55, bp);
+      const halfGap = lerp(28, 14.6, kissBlend) * charScale;
+      drawFloatingHeartsAura(ctx, centerX, charBaseY - 215 * charScale, tSec, charScale, palette.accentSecondary, 0.85);
+      drawBodyRig(ctx, {
+        x: centerX - halfGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: 1,
+        t: tSec,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: 0.11,
+        headTilt: leftIsFemale ? -0.22 : 0.14,
+        eyesClosed: true,
+        armReachX: 34,
+        armReachY: -120,
+        backArmX: 30,
+        backArmY: -112,
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + halfGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: -1,
+        t: tSec + 0.3,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: 0.11,
+        headTilt: leftIsFemale ? 0.16 : -0.18,
+        eyesClosed: true,
+        armReachX: 32,
+        armReachY: -138,
+        backArmX: 26,
+        backArmY: -136,
+        style: styleB,
+      });
+      return;
+    }
+
+    if (act === 'hugging' || act === 'comfort_shoulder') {
+      const hugBlend = smoothstep(0.05, 0.45, bp);
+      const halfGap = lerp(42, 16.5, hugBlend) * charScale;
+      const swayTilt = hugBlend * 0.13;
+      drawBodyRig(ctx, {
+        x: centerX - halfGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: 1,
+        t: tSec,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: 0.08 + swayTilt,
+        headTilt: 0.14,
+        eyesClosed: hugBlend > 0.5,
+        armReachX: 34,
+        armReachY: -124,
+        backArmX: 28,
+        backArmY: -108,
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + halfGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: -1,
+        t: tSec + 0.4,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: 0.08 + swayTilt,
+        headTilt: 0.14,
+        eyesClosed: hugBlend > 0.5,
+        armReachX: 34,
+        armReachY: -116,
+        backArmX: 28,
+        backArmY: -126,
+        style: styleB,
+      });
+      return;
+    }
+
+    if (act === 'dancing_sway') {
+      const waltz = Math.sin(tSec * 2.5);
+      const swayX = Math.sin(tSec * 1.3) * 18 * charScale;
+      const halfGap = 36 * charScale;
+      drawFloatingHeartsAura(ctx, centerX + swayX, charBaseY - 210 * charScale, tSec, charScale, palette.accentPrimary, 0.55);
+      drawBodyRig(ctx, {
+        x: centerX - halfGap + swayX,
+        y: charBaseY - Math.abs(waltz) * 6 * charScale,
+        scale: charScale,
+        facing: 1,
+        t: tSec,
+        kneelFactor: 0,
+        walkSwing: waltz * 0.45,
+        torsoLean: 0.04 + waltz * 0.04,
+        headTilt: -0.06,
+        eyesClosed: false,
+        armReachX: 38,
+        armReachY: -158 + waltz * 10,
+        backArmX: 28,
+        backArmY: -108,
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + halfGap + swayX,
+        y: charBaseY - Math.abs(waltz) * 6 * charScale,
+        scale: charScale,
+        facing: -1,
+        t: tSec + 0.25,
+        kneelFactor: 0,
+        walkSwing: -waltz * 0.45,
+        torsoLean: 0.05 - waltz * 0.04,
+        headTilt: 0.08,
+        eyesClosed: false,
+        armReachX: 38,
+        armReachY: -158 + waltz * 10,
+        backArmX: 26,
+        backArmY: -115,
+        style: styleB,
+      });
+      return;
+    }
+
+    if (act === 'walking_in' || act === 'holding_hands' || act === 'waving_celebrating' || act === 'looking_at_partner' || act === 'turning_around' || act === 'standing_gaze') {
+      const walkGap = act === 'walking_in' ? lerp(155, 42, bp) : act === 'standing_gaze' ? 92 : 44;
+      const walkSwing = act === 'walking_in' && bp < 0.92 ? Math.sin(tSec * 4.8) : 0;
+      const waveY = act === 'waving_celebrating' ? -182 + Math.sin(tSec * 5.2) * 12 : -100;
+      const anchorA = drawBodyRig(ctx, {
+        x: centerX - walkGap * charScale,
+        y: charBaseY,
+        scale: charScale,
+        facing: 1,
+        t: tSec,
+        kneelFactor: 0,
+        walkSwing,
+        torsoLean: 0.03,
+        headTilt: 0.03,
+        eyesClosed: false,
+        armReachX: 34,
+        armReachY: act === 'holding_hands' ? -96 : -106,
+        backArmX: act === 'waving_celebrating' ? -24 : 16,
+        backArmY: waveY,
+        drawBouquet: hasFlowers && act !== 'waving_celebrating',
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + walkGap * charScale,
+        y: charBaseY,
+        scale: charScale,
+        facing: act === 'turning_around' && bp < 0.4 ? 1 : -1,
+        t: tSec + 0.4,
+        kneelFactor: 0,
+        walkSwing: -walkSwing * 0.8,
+        torsoLean: 0.03,
+        headTilt: -0.04,
+        eyesClosed: false,
+        armReachX: 34,
+        armReachY: act === 'holding_hands' ? -96 : -106,
+        backArmX: act === 'waving_celebrating' ? -24 : 14,
+        backArmY: waveY,
+        style: styleB,
+      });
+      if (act === 'holding_hands') {
+        drawSparkleFlare(ctx, anchorA.handX, anchorA.handY, 7.5, palette.accentPrimary, 0.72);
+      }
+      return;
+    }
+  }
+
+  // CASE 1 (Legacy fallback): PROPOSAL CHOREOGRAPHY (Approach -> Kneel + Glowing Ring -> Rise into Clear Kiss!)
   if (motif === 'proposal' || (dynamic === 'romantic_intimacy' && /marry|ring|propos|💍/.test(input.originalMessage.toLowerCase()))) {
     const approach = smoothstep(0.02, 0.22, progress);
     const kneelIn = smoothstep(0.20, 0.30, progress);
@@ -1236,6 +1686,73 @@ export function renderSceneFrame(
   const progress = clamp01(tSec / timeline.durationSec);
   const basePalette = PALETTES[settings.palette] || PALETTES.rose_amber;
   const { motif, hasFlowers } = detectStoryMotif(scene);
+  const scaleUnit = Math.min(width, height) / 1080;
+  const isPortrait = height > width;
+
+  const effectiveCategory: AnimationCategory =
+    settings.animationCategory || analysis.recommendedAnimationCategory || '2d_cinematic';
+  const dna = settings.characterDNA || analysis.characterDNA || getFallbackCharacterDNA(scene);
+  const { beat, localProgress, boundaryAlpha } = resolveActiveBeat(scene, progress);
+  const activeEnv = beat.environment || settings.environment;
+  const activeLighting = beat.lighting || settings.lighting;
+
+  const shouldUse3D =
+    effectiveCategory === '3d_animation' ||
+    (effectiveCategory === 'cinematic_hybrid' &&
+      (beat.sceneIndex === 0 ||
+        beat.sceneIndex === 2 ||
+        beat.cameraShot === 'emotional_closeup' ||
+        beat.cameraShot === 'gentle_orbit'));
+
+  if (shouldUse3D) {
+    const canvas3d = renderScene3DToCanvas(width, height, tSec, {
+      beat,
+      localProgress,
+      globalProgress: progress,
+      settings,
+      dna,
+      dynamic: analysis.relationshipDynamic,
+      palette: basePalette,
+    });
+    if (canvas3d) {
+      ctx.save();
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(canvas3d, 0, 0, width, height);
+      drawStyleOverlay(ctx, width, height, tSec, settings.animationStyle, basePalette, scaleUnit);
+      const vig3d = ctx.createRadialGradient(
+        width / 2,
+        height / 2,
+        Math.min(width, height) * 0.36,
+        width / 2,
+        height / 2,
+        Math.max(width, height) * 0.84
+      );
+      vig3d.addColorStop(0, 'rgba(0,0,0,0)');
+      vig3d.addColorStop(1, 'rgba(4,2,10,0.58)');
+      ctx.fillStyle = vig3d;
+      ctx.fillRect(0, 0, width, height);
+
+      if (boundaryAlpha < 1) {
+        ctx.fillStyle = `rgba(6, 3, 14, ${(1 - boundaryAlpha) * 0.25})`;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      const report = drawKineticMessageLayer(
+        ctx,
+        width,
+        height,
+        tSec,
+        timeline,
+        scene,
+        basePalette,
+        scaleUnit,
+        beat
+      );
+      report.animationEngineUsed = '3d_webgl_composite';
+      ctx.restore();
+      return report;
+    }
+  }
 
   let warmthBoost = 0;
   if (analysis.emotionalArc === 'apology_to_hope' || analysis.emotionalArc === 'bittersweet_lift') {
@@ -1248,12 +1765,42 @@ export function renderSceneFrame(
   const skyMid = warmthBoost > 0 ? lerpColor(basePalette.skyMid, '#632944', warmthBoost) : basePalette.skyMid;
   const skyHorizon = warmthBoost > 0 ? lerpColor(basePalette.skyHorizon, '#d8764f', warmthBoost) : basePalette.skyHorizon;
 
-  const scaleUnit = Math.min(width, height) / 1080;
-  const isPortrait = height > width;
+  // Cinematic 2D Camera framing from storyboard CameraShotType
+  let camZoom = 1 + Math.sin(progress * Math.PI) * 0.038;
+  let camPanX = Math.sin(tSec * 0.25) * 10 * scaleUnit;
+  let camPanY = Math.cos(tSec * 0.19) * 6 * scaleUnit;
+  let focusY = height * 0.5;
 
-  const camZoom = 1 + Math.sin(progress * Math.PI) * 0.038;
-  const camPanX = Math.sin(tSec * 0.25) * 10 * scaleUnit;
-  const camPanY = Math.cos(tSec * 0.19) * 6 * scaleUnit;
+  switch (beat.cameraShot) {
+    case 'emotional_closeup':
+      camZoom = lerp(1.56, 1.82, localProgress);
+      focusY = height * (isPortrait ? 0.61 : 0.63);
+      camPanX = Math.sin(tSec * 0.35) * 6 * scaleUnit;
+      break;
+    case 'dolly_push_in':
+      camZoom = lerp(1.0, 1.28, localProgress);
+      focusY = height * 0.58;
+      break;
+    case 'tracking_side':
+      camZoom = 1.12;
+      camPanX = lerp(-28, 28, localProgress) * scaleUnit;
+      break;
+    case 'wide_establishing':
+      camZoom = lerp(0.98, 1.04, localProgress);
+      camPanX = Math.sin(tSec * 0.2) * 14 * scaleUnit;
+      break;
+    case 'low_angle_hero':
+      camZoom = 1.14;
+      camPanY = -18 * scaleUnit;
+      focusY = height * 0.64;
+      break;
+    case 'pan_horizon':
+      camZoom = 1.08;
+      camPanY = lerp(24, -12, localProgress) * scaleUnit;
+      break;
+    default:
+      break;
+  }
 
   ctx.save();
   ctx.clearRect(0, 0, width, height);
@@ -1268,9 +1815,9 @@ export function renderSceneFrame(
   ctx.fillRect(0, 0, width, height);
 
   ctx.save();
-  ctx.translate(width / 2 + camPanX, height / 2 + camPanY);
+  ctx.translate(width / 2 + camPanX, focusY + camPanY);
   ctx.scale(camZoom, camZoom);
-  ctx.translate(-width / 2, -height / 2);
+  ctx.translate(-width / 2, -focusY);
 
   // 2. Milky Way Cosmic Nebula Veil
   ctx.save();
@@ -1464,7 +2011,7 @@ export function renderSceneFrame(
     horizonY,
     tSec,
     progress,
-    settings.environment,
+    activeEnv,
     motif,
     settings.seed,
     basePalette,
@@ -1482,7 +2029,7 @@ export function renderSceneFrame(
   ctx.fillRect(0, horizonY - 58 * scaleUnit, width, 100 * scaleUnit);
   ctx.restore();
 
-  // 4. Expressive Animated Pair Storytelling (Kiss / Hug / Proposal Kneel)
+  // 4. Expressive Animated Pair Storytelling (Kiss / Hug / Proposal Kneel / Bench Sit / Dance)
   drawRelationshipCharacters(
     ctx,
     width,
@@ -1494,27 +2041,36 @@ export function renderSceneFrame(
     motif,
     hasFlowers,
     basePalette,
-    scaleUnit
+    scaleUnit,
+    beat,
+    localProgress,
+    dna
   );
 
-  // 5. Foreground Particles (Lanterns, Blossoms, Rain, Bokeh, Petal Storm, Film Dust)
+  // 5. Foreground Particles (Snowflakes, Lanterns, Blossoms, Rain Puddles, Bokeh, Fireworks)
   drawForegroundParticles(
     ctx,
     width,
     height,
     horizonY,
     tSec,
-    settings.environment,
+    activeEnv,
     settings.animationStyle,
-    settings.lighting,
+    activeLighting,
     settings.seed,
     basePalette,
     scaleUnit,
-    warmthBoost
+    warmthBoost,
+    beat.weatherEffect
   );
 
   drawStyleOverlay(ctx, width, height, tSec, settings.animationStyle, basePalette, scaleUnit);
   ctx.restore();
+
+  if (boundaryAlpha < 1) {
+    ctx.fillStyle = `rgba(6, 3, 14, ${(1 - boundaryAlpha) * 0.25})`;
+    ctx.fillRect(0, 0, width, height);
+  }
 
   const vig = ctx.createRadialGradient(
     width / 2,
@@ -1530,7 +2086,8 @@ export function renderSceneFrame(
   ctx.fillRect(0, 0, width, height);
 
   // 6. Upper-sky Typography leaving foreground Character Story completely visible!
-  const report = drawKineticMessageLayer(ctx, width, height, tSec, timeline, scene, basePalette, scaleUnit);
+  const report = drawKineticMessageLayer(ctx, width, height, tSec, timeline, scene, basePalette, scaleUnit, beat);
+  report.animationEngineUsed = '2d_canvas';
 
   ctx.restore();
   return report;
@@ -2144,12 +2701,30 @@ function drawForegroundParticles(
   seed: number,
   palette: PaletteColors,
   scaleUnit: number,
-  warmthBoost: number
+  warmthBoost: number,
+  weatherEffect?: WeatherEffectType
 ): void {
   const parts = createSceneParticles(seed + 303, 56);
   ctx.save();
 
-  if ((env === 'rainy_window' || env === 'monsoon_rooftop') && warmthBoost < 0.38) {
+  if (weatherEffect === 'fireworks') {
+    drawSoftFireworks(ctx, width, horizonY, tSec, seed + 17, palette, scaleUnit);
+  }
+
+  if (weatherEffect === 'snowflakes') {
+    for (const p of parts) {
+      const sx = ((p.x * width + Math.sin(tSec * 1.1 + p.phase) * 32 * scaleUnit) % (width + 40) + width + 40) % (width + 40) - 20;
+      const sy = ((p.y * height + tSec * (38 + p.speed * 44)) % (height + 40)) - 20;
+      const sr = (2.4 + p.size * 3.4) * scaleUnit;
+      ctx.globalAlpha = 0.45 + p.layer * 0.45;
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if ((weatherEffect === 'rain_puddles' || env === 'rainy_window' || env === 'monsoon_rooftop') && warmthBoost < 0.38) {
     ctx.strokeStyle = palette.particleColor;
     ctx.lineWidth = 1.6 * scaleUnit;
     for (const p of parts) {
@@ -2161,13 +2736,26 @@ function drawForegroundParticles(
       ctx.lineTo(rx - 9 * scaleUnit, ry + 34 * scaleUnit);
       ctx.stroke();
     }
+    // Animated rain puddle rings near ground
+    for (let r = 0; r < 8; r++) {
+      const rp = parts[r];
+      const rippleCycle = (tSec * 0.8 + rp.phase) % 1;
+      const rx = (0.12 + rp.x * 0.76) * width;
+      const ry = horizonY + (0.2 + rp.y * 0.72) * (height - horizonY);
+      ctx.globalAlpha = (1 - rippleCycle) * 0.32;
+      ctx.strokeStyle = palette.characterRim;
+      ctx.lineWidth = 1.2 * scaleUnit;
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, (8 + rippleCycle * 36) * scaleUnit, (3 + rippleCycle * 10) * scaleUnit, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     if (style !== 'petal_storm_romance' && style !== 'dreamy_heart_bokeh') {
       ctx.restore();
       return;
     }
   }
 
-  if (env === 'lantern_dusk' || env === 'mountain_temple_dawn') {
+  if (weatherEffect === 'floating_lanterns' || env === 'lantern_dusk' || env === 'mountain_temple_dawn') {
     const lanternCount = env === 'lantern_dusk' ? 18 : 10;
     for (let i = 0; i < lanternCount; i++) {
       const p = parts[i];
@@ -2334,6 +2922,39 @@ function drawStyleOverlay(
   }
 }
 
+function getTextFillStyle(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  maxW: number,
+  palette: PaletteColors,
+  theme: TypographyConfig['colorTheme']
+): string | CanvasGradient {
+  if (theme === 'pure_ivory_contrast') return '#ffffff';
+  const grad = ctx.createLinearGradient(centerX - maxW * 0.45, 0, centerX + maxW * 0.45, 0);
+  if (theme === 'warm_gold_glow') {
+    grad.addColorStop(0, '#fde68a');
+    grad.addColorStop(0.5, '#fffdf7');
+    grad.addColorStop(1, '#fbbf24');
+    return grad;
+  }
+  if (theme === 'rose_petal_gradient') {
+    grad.addColorStop(0, '#fecdd3');
+    grad.addColorStop(0.5, '#fffafb');
+    grad.addColorStop(1, '#fda4af');
+    return grad;
+  }
+  if (theme === 'ice_silver_glow') {
+    grad.addColorStop(0, '#bae6fd');
+    grad.addColorStop(0.5, '#ffffff');
+    grad.addColorStop(1, '#a5f3fc');
+    return grad;
+  }
+  grad.addColorStop(0, palette.textPrimary);
+  grad.addColorStop(0.5, '#ffffff');
+  grad.addColorStop(1, palette.textSubtle);
+  return grad;
+}
+
 function drawKineticMessageLayer(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -2342,12 +2963,16 @@ function drawKineticMessageLayer(
   timeline: ComputedTimeline,
   scene: SceneRenderContext,
   palette: PaletteColors,
-  scaleUnit: number
+  scaleUnit: number,
+  activeBeat?: SceneBeat
 ): FrameDrawReport {
   const { input, analysis, uiLanguage } = scene;
-  const maxTextW = width * 0.84;
+  const typo = getDefaultTypography(scene);
+  const displayFont = getTypographyFontStack(typo.fontStyle);
+  const maxTextW = width * 0.86;
   const isPortrait = height > width;
-  const textCenterY = height * (isPortrait ? 0.30 : 0.27);
+  const isCloseup = activeBeat?.cameraShot === 'emotional_closeup';
+  const textCenterY = height * (isCloseup ? (isPortrait ? 0.21 : 0.19) : isPortrait ? 0.28 : 0.26);
 
   // ACT 1: Opening Title Slate
   if (tSec < timeline.openingEndSec) {
@@ -2361,27 +2986,28 @@ function drawKineticMessageLayer(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const halo = ctx.createRadialGradient(width / 2, textCenterY + rise, 10, width / 2, textCenterY + rise, width * 0.48);
-    halo.addColorStop(0, 'rgba(7, 4, 16, 0.62)');
+    const halo = ctx.createRadialGradient(width / 2, textCenterY + rise, 10, width / 2, textCenterY + rise, width * 0.5);
+    halo.addColorStop(0, 'rgba(7, 4, 16, 0.68)');
     halo.addColorStop(1, 'rgba(7, 4, 16, 0)');
     ctx.fillStyle = halo;
-    ctx.fillRect(0, Math.max(0, textCenterY - 220 * scaleUnit), width, 440 * scaleUnit);
+    ctx.fillRect(0, Math.max(0, textCenterY - 240 * scaleUnit), width, 480 * scaleUnit);
 
-    ctx.font = `500 ${Math.round(24 * scaleUnit)}px ${FONT_STACK_SANS}`;
+    ctx.font = `600 ${Math.round(25 * scaleUnit)}px ${FONT_STACK_SANS}`;
     ctx.fillStyle = palette.textSubtle;
     const occLabel = input.occasion.toUpperCase();
-    ctx.fillText(occLabel, width / 2, textCenterY - 64 * scaleUnit + rise);
+    ctx.fillText(occLabel, width / 2, textCenterY - 72 * scaleUnit + rise);
 
-    ctx.font = `600 ${Math.round(62 * scaleUnit)}px ${FONT_STACK_SERIF}`;
-    ctx.fillStyle = palette.textPrimary;
-    ctx.shadowColor = 'rgba(0,0,0,0.8)';
-    ctx.shadowBlur = 24 * scaleUnit;
+    const titleWeight = typo.fontStyle === 'bold_expressive' ? '700' : '600';
+    ctx.font = `${titleWeight} ${Math.round(70 * scaleUnit)}px ${displayFont}`;
+    ctx.fillStyle = getTextFillStyle(ctx, width / 2, maxTextW * 0.7, palette, typo.colorTheme);
+    ctx.shadowColor = 'rgba(0,0,0,0.88)';
+    ctx.shadowBlur = 26 * scaleUnit;
     const forPrefix = uiLanguage === 'ta' ? `அன்புள்ள ${input.recipientName}` : `For ${input.recipientName}`;
     ctx.fillText(forPrefix, width / 2, textCenterY + rise, maxTextW);
 
-    ctx.font = `400 ${Math.round(22 * scaleUnit)}px ${FONT_STACK_SANS}`;
+    ctx.font = `500 ${Math.round(24 * scaleUnit)}px ${FONT_STACK_SANS}`;
     ctx.fillStyle = palette.accentPrimary;
-    ctx.fillText(input.relationship, width / 2, textCenterY + 54 * scaleUnit + rise);
+    ctx.fillText(input.relationship, width / 2, textCenterY + 62 * scaleUnit + rise);
     ctx.restore();
 
     return {
@@ -2398,70 +3024,105 @@ function drawKineticMessageLayer(
     if (tSec >= timing.startSec && tSec < timing.endSec) {
       const segDur = timing.endSec - timing.startSec;
       const localT = tSec - timing.startSec;
-      const fadeIn = smoothstep(0, Math.min(0.65, segDur * 0.25), localT);
-      const fadeOut = 1 - smoothstep(Math.max(0, segDur - Math.min(0.65, segDur * 0.25)), segDur, localT);
+      const fadeIn = smoothstep(0, Math.min(0.6, segDur * 0.22), localT);
+      const fadeOut = 1 - smoothstep(Math.max(0, segDur - Math.min(0.6, segDur * 0.22)), segDur, localT);
       const alpha = clamp01(fadeIn * fadeOut);
-      const glideY = (1 - fadeIn) * 18 * scaleUnit;
+      const glideY = (1 - fadeIn) * 20 * scaleUnit;
 
       const rawText = timing.segment.raw;
       const charLen = splitGraphemes(rawText).length;
-      const baseFontSize = charLen > 120 ? 33 : charLen > 75 ? 39 : 46;
-      const fontSize = Math.round(baseFontSize * scaleUnit * (isPortrait ? 0.94 : 1));
-      const lineHeight = fontSize * 1.42;
+      const scaleBump = typo.fontSizeScale === 'cinema_xl' ? 1.24 : typo.fontSizeScale === 'large' ? 1.13 : 1.0;
+      const baseFontSize = charLen > 120 ? 37 : charLen > 75 ? 45 : 53;
+      const fontSize = Math.round(baseFontSize * scaleBump * scaleUnit * (isPortrait ? 0.92 : 1));
+      const lineHeight = fontSize * 1.4;
+      const weight = typo.fontStyle === 'bold_expressive' ? '700' : '600';
 
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `600 ${fontSize}px ${FONT_STACK_SERIF}`;
+      ctx.font = `${weight} ${fontSize}px ${displayFont}`;
 
       const lines = wrapTextLossless(ctx, rawText, maxTextW);
       const totalH = lines.length * lineHeight;
 
-      const scrimRadius = Math.max(maxTextW * 0.6, totalH * 1.15 + 80 * scaleUnit);
+      const scrimRadius = Math.max(maxTextW * 0.65, totalH * 1.22 + 95 * scaleUnit);
       const scrimGrad = ctx.createRadialGradient(
         width / 2,
         textCenterY + glideY,
-        totalH * 0.2,
+        totalH * 0.22,
         width / 2,
         textCenterY + glideY,
         scrimRadius
       );
-      scrimGrad.addColorStop(0, 'rgba(6, 3, 14, 0.56)');
-      scrimGrad.addColorStop(0.58, 'rgba(6, 3, 14, 0.30)');
+      scrimGrad.addColorStop(0, 'rgba(6, 3, 14, 0.68)');
+      scrimGrad.addColorStop(0.55, 'rgba(6, 3, 14, 0.36)');
       scrimGrad.addColorStop(1, 'rgba(6, 3, 14, 0)');
       ctx.fillStyle = scrimGrad;
       ctx.fillRect(0, Math.max(0, textCenterY - scrimRadius + glideY), width, scrimRadius * 2);
 
       ctx.save();
       ctx.strokeStyle = palette.accentPrimary;
-      ctx.globalAlpha = alpha * 0.45;
-      ctx.lineWidth = 1.2 * scaleUnit;
-      const topRuleY = textCenterY - totalH / 2 - 22 * scaleUnit + glideY;
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.lineWidth = 1.3 * scaleUnit;
+      const topRuleY = textCenterY - totalH / 2 - 24 * scaleUnit + glideY;
       ctx.beginPath();
-      ctx.moveTo(width / 2 - 68 * scaleUnit, topRuleY);
+      ctx.moveTo(width / 2 - 74 * scaleUnit, topRuleY);
       ctx.lineTo(width / 2 - 12 * scaleUnit, topRuleY);
       ctx.moveTo(width / 2 + 12 * scaleUnit, topRuleY);
-      ctx.lineTo(width / 2 + 68 * scaleUnit, topRuleY);
+      ctx.lineTo(width / 2 + 74 * scaleUnit, topRuleY);
       ctx.stroke();
       ctx.fillStyle = palette.accentPrimary;
       ctx.beginPath();
-      ctx.arc(width / 2, topRuleY, 2.4 * scaleUnit, 0, Math.PI * 2);
+      ctx.arc(width / 2, topRuleY, 2.8 * scaleUnit, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      ctx.fillStyle = palette.textPrimary;
-      ctx.shadowColor = 'rgba(0,0,0,0.92)';
-      ctx.shadowBlur = 22 * scaleUnit;
+      const textFill = getTextFillStyle(ctx, width / 2, maxTextW, palette, typo.colorTheme);
+      ctx.fillStyle = textFill;
+      ctx.shadowColor = typo.textAnimation === 'soft_glow_bloom' ? palette.accentPrimary : 'rgba(0,0,0,0.95)';
+      ctx.shadowBlur = typo.textAnimation === 'soft_glow_bloom' ? (16 + Math.sin(localT * 3) * 8) * scaleUnit : 24 * scaleUnit;
 
-      lines.forEach((line, idx) => {
-        const y = textCenterY - totalH / 2 + lineHeight * (idx + 0.5) + glideY;
-        ctx.fillText(line, width / 2, y);
-      });
+      if (typo.textAnimation === 'letter_by_letter') {
+        const lineGraphemes = lines.map((ln) => splitGraphemes(ln));
+        const totalGraphemes = lineGraphemes.reduce((acc, g) => acc + g.length, 0);
+        const revealFrac = smoothstep(0.02, Math.max(0.4, segDur * 0.52), localT);
+        let budget = Math.max(1, Math.round(totalGraphemes * revealFrac));
+
+        ctx.save();
+        ctx.textAlign = 'left';
+        lines.forEach((line, idx) => {
+          const gList = lineGraphemes[idx];
+          const take = Math.max(0, Math.min(gList.length, budget));
+          budget -= take;
+          if (take <= 0) return;
+          const partial = gList.slice(0, take).join('');
+          const fullW = ctx.measureText(line).width;
+          const y = textCenterY - totalH / 2 + lineHeight * (idx + 0.5) + glideY;
+          ctx.fillText(partial, width / 2 - fullW / 2, y);
+        });
+        ctx.restore();
+      } else if (typo.textAnimation === 'line_slide_reveal') {
+        lines.forEach((line, idx) => {
+          const delay = idx * 0.14;
+          const lineFade = smoothstep(delay, delay + Math.min(0.45, segDur * 0.2), localT);
+          const lineSlide = (1 - lineFade) * 22 * scaleUnit;
+          ctx.save();
+          ctx.globalAlpha = alpha * lineFade;
+          const y = textCenterY - totalH / 2 + lineHeight * (idx + 0.5) + lineSlide;
+          ctx.fillText(line, width / 2, y);
+          ctx.restore();
+        });
+      } else {
+        lines.forEach((line, idx) => {
+          const y = textCenterY - totalH / 2 + lineHeight * (idx + 0.5) + glideY;
+          ctx.fillText(line, width / 2, y);
+        });
+      }
 
       if (timeline.segmentTimings.length > 1) {
-        const dotY = textCenterY + totalH / 2 + 26 * scaleUnit + glideY;
-        const dotSpacing = 14 * scaleUnit;
+        const dotY = textCenterY + totalH / 2 + 28 * scaleUnit + glideY;
+        const dotSpacing = 15 * scaleUnit;
         const startDotX = width / 2 - ((timeline.segmentTimings.length - 1) * dotSpacing) / 2;
         for (let d = 0; d < timeline.segmentTimings.length; d++) {
           ctx.fillStyle = d === timing.segment.index ? palette.accentPrimary : 'rgba(255,255,255,0.28)';
@@ -2469,7 +3130,7 @@ function drawKineticMessageLayer(
           ctx.arc(
             startDotX + d * dotSpacing,
             dotY,
-            (d === timing.segment.index ? 4.2 : 2.5) * scaleUnit,
+            (d === timing.segment.index ? 4.5 : 2.6) * scaleUnit,
             0,
             Math.PI * 2
           );
@@ -2499,36 +3160,36 @@ function drawKineticMessageLayer(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  const panelW = width * 0.88;
-  const panelTop = height * 0.055;
-  const panelH = height * (isPortrait ? 0.49 : 0.51);
+  const panelW = width * 0.89;
+  const panelTop = height * 0.05;
+  const panelH = height * (isPortrait ? 0.50 : 0.52);
   const panelLeft = (width - panelW) / 2;
 
   const panelGrad = ctx.createLinearGradient(0, panelTop, 0, panelTop + panelH);
-  panelGrad.addColorStop(0, 'rgba(9, 5, 18, 0.72)');
-  panelGrad.addColorStop(1, 'rgba(6, 4, 14, 0.62)');
+  panelGrad.addColorStop(0, 'rgba(9, 5, 18, 0.78)');
+  panelGrad.addColorStop(1, 'rgba(6, 4, 14, 0.66)');
   ctx.fillStyle = panelGrad;
   ctx.strokeStyle = palette.accentPrimary;
-  ctx.lineWidth = 1.4 * scaleUnit;
+  ctx.lineWidth = 1.5 * scaleUnit;
   ctx.beginPath();
   ctx.roundRect(panelLeft, panelTop, panelW, panelH, 26 * scaleUnit);
   ctx.fill();
   ctx.save();
-  ctx.globalAlpha = fadeIn * 0.36;
+  ctx.globalAlpha = fadeIn * 0.4;
   ctx.stroke();
   ctx.restore();
 
-  ctx.font = `700 ${Math.round(38 * scaleUnit)}px ${FONT_STACK_SERIF}`;
+  ctx.font = `700 ${Math.round(42 * scaleUnit)}px ${displayFont}`;
   ctx.fillStyle = palette.accentPrimary;
-  ctx.shadowColor = 'rgba(0,0,0,0.85)';
-  ctx.shadowBlur = 16 * scaleUnit;
-  ctx.fillText(input.recipientName, width / 2, panelTop + 38 * scaleUnit, panelW * 0.9);
+  ctx.shadowColor = 'rgba(0,0,0,0.88)';
+  ctx.shadowBlur = 18 * scaleUnit;
+  ctx.fillText(input.recipientName, width / 2, panelTop + 42 * scaleUnit, panelW * 0.9);
 
   const msgAreaW = panelW * 0.88;
   const msgAreaH = panelH * 0.52;
-  let msgFontSize = Math.round(28 * scaleUnit);
+  let msgFontSize = Math.round(32 * scaleUnit);
   let msgLines: string[] = [];
-  while (msgFontSize >= Math.round(13 * scaleUnit)) {
+  while (msgFontSize >= Math.round(14 * scaleUnit)) {
     ctx.font = `500 ${msgFontSize}px ${FONT_STACK_SANS}`;
     msgLines = wrapTextLossless(ctx, fullOriginalMessage, msgAreaW);
     if (msgLines.length * msgFontSize * 1.4 <= msgAreaH) {
@@ -2539,7 +3200,7 @@ function drawKineticMessageLayer(
 
   const msgLineH = msgFontSize * 1.38;
   const msgBlockH = msgLines.length * msgLineH;
-  const msgCenterY = panelTop + panelH * 0.46;
+  const msgCenterY = panelTop + panelH * 0.47;
   ctx.font = `500 ${msgFontSize}px ${FONT_STACK_SANS}`;
   ctx.fillStyle = palette.textPrimary;
   msgLines.forEach((line, idx) => {
@@ -2553,20 +3214,20 @@ function drawKineticMessageLayer(
   ctx.globalAlpha = fadeIn * 0.45;
   ctx.lineWidth = 1.2 * scaleUnit;
   ctx.beginPath();
-  ctx.moveTo(width / 2 - 90 * scaleUnit, dividerY);
-  ctx.lineTo(width / 2 + 90 * scaleUnit, dividerY);
+  ctx.moveTo(width / 2 - 96 * scaleUnit, dividerY);
+  ctx.lineTo(width / 2 + 96 * scaleUnit, dividerY);
   ctx.stroke();
   ctx.restore();
 
   const closingFade = smoothstep(0.6, 1.5, endLocalT);
   ctx.save();
   ctx.globalAlpha = fadeIn * closingFade;
-  ctx.font = `italic 500 ${Math.round(21 * scaleUnit)}px ${FONT_STACK_SERIF}`;
+  ctx.font = `italic 500 ${Math.round(23 * scaleUnit)}px ${displayFont}`;
   ctx.fillStyle = palette.textSubtle;
   const closingLines = wrapTextLossless(ctx, closingLine, msgAreaW);
-  const cLineH = 26 * scaleUnit;
+  const cLineH = 28 * scaleUnit;
   closingLines.slice(0, 2).forEach((cl, i) => {
-    ctx.fillText(cl, width / 2, dividerY + 28 * scaleUnit + i * cLineH);
+    ctx.fillText(cl, width / 2, dividerY + 30 * scaleUnit + i * cLineH);
   });
   ctx.restore();
 

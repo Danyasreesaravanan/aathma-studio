@@ -126,6 +126,136 @@ export type MusicTrackId =
   | 'grand_cinema_orchestra'
   | 'none';
 
+export type AnimationCategory = '2d_cinematic' | '3d_animation' | 'cinematic_hybrid';
+
+export type CharacterVisualStyle =
+  | 'realistic_cinematic'
+  | 'stylized_3d'
+  | 'illustrated_2d'
+  | 'painterly_anime'
+  | 'warm_storybook'
+  | 'silhouette_poetic';
+
+export type CameraShotType =
+  | 'wide_establishing'
+  | 'medium_two_shot'
+  | 'tracking_side'
+  | 'dolly_push_in'
+  | 'emotional_closeup'
+  | 'gentle_orbit'
+  | 'low_angle_hero'
+  | 'pan_horizon';
+
+export type CharacterActionType =
+  | 'walking_in'
+  | 'standing_gaze'
+  | 'looking_at_partner'
+  | 'holding_hands'
+  | 'hugging'
+  | 'dancing_sway'
+  | 'sitting_together'
+  | 'turning_around'
+  | 'kneeling_proposal'
+  | 'romantic_kiss'
+  | 'waving_celebrating'
+  | 'comfort_shoulder';
+
+export type FacialExpressionType =
+  | 'smiling'
+  | 'tender_gaze'
+  | 'laughing'
+  | 'touched_amazed'
+  | 'teary_sad'
+  | 'blissful_closed'
+  | 'peaceful_calm';
+
+export type WeatherEffectType =
+  | 'stars_glow'
+  | 'rain_puddles'
+  | 'snowflakes'
+  | 'sakura_petals'
+  | 'floating_lanterns'
+  | 'fireflies'
+  | 'golden_embers'
+  | 'clouds_godrays'
+  | 'fireworks';
+
+export type TypographyFontStyle =
+  | 'elegant_cinema'
+  | 'modern_clean'
+  | 'handwritten_script'
+  | 'romantic_serif'
+  | 'bold_expressive';
+
+export type TypographySizeScale = 'comfortable' | 'large' | 'cinema_xl';
+
+export type TypographyColorTheme =
+  | 'auto_palette'
+  | 'warm_gold_glow'
+  | 'pure_ivory_contrast'
+  | 'rose_petal_gradient'
+  | 'ice_silver_glow';
+
+export type TypographyAnimation =
+  | 'cinematic_fade'
+  | 'letter_by_letter'
+  | 'line_slide_reveal'
+  | 'soft_glow_bloom';
+
+export interface TypographyConfig {
+  fontStyle: TypographyFontStyle;
+  fontSizeScale: TypographySizeScale;
+  colorTheme: TypographyColorTheme;
+  textAnimation: TypographyAnimation;
+}
+
+export interface CharacterAppearanceSpec {
+  role: 'sender' | 'recipient';
+  genderPresentation: 'feminine' | 'masculine' | 'neutral';
+  skinToneHex: string;
+  skinShadowHex: string;
+  hairStyle: 'long_flowing' | 'braided_waves' | 'curly_bob' | 'short_tapered' | 'side_parted' | 'messy_waves';
+  hairColorHex: string;
+  outfitStyle: 'flowing_dress' | 'traditional_saree' | 'casual_knit' | 'tailored_coat' | 'festive_kurta' | 'hoodie_casual';
+  outfitPrimaryHex: string;
+  outfitAccentHex: string;
+  eyeColorHex: string;
+  hasGlasses: boolean;
+  ageScale: number;
+}
+
+export interface CharacterIdentityDNA {
+  consistencySeed: number;
+  sender: CharacterAppearanceSpec;
+  recipient: CharacterAppearanceSpec;
+}
+
+export interface SceneBeat {
+  sceneIndex: number;
+  phase: 'beginning' | 'middle' | 'climax' | 'ending';
+  startFraction: number;
+  endFraction: number;
+  environment: VisualEnvironment;
+  lighting: LightingMood;
+  cameraShot: CameraShotType;
+  characterAction: CharacterActionType;
+  expression: FacialExpressionType;
+  weatherEffect: WeatherEffectType;
+  storyCaptionHint: string;
+}
+
+export interface VideoQualityReport {
+  passed: boolean;
+  originalMessageExactMatch: boolean;
+  segmentsRenderedCount: number;
+  framesRendered: number;
+  nonEmptyMotionVerified: boolean;
+  animationEngineUsed: '2d_canvas' | '3d_webgl_composite';
+  mp4SizeBytes: number;
+  notes: string[];
+  validatedAt: string;
+}
+
 export interface OptionalPersonalization {
   recipientAge?: string;
   recipientGender?: 'unspecified' | 'female' | 'male' | 'non_binary';
@@ -134,6 +264,9 @@ export interface OptionalPersonalization {
   preferredEnvironment?: VisualEnvironment | 'auto';
   preferredPalette?: ColorPaletteId | 'auto';
   preferredLighting?: LightingMood | 'auto';
+  preferredAnimationCategory?: AnimationCategory | 'auto';
+  preferredCharacterStyle?: CharacterVisualStyle | 'auto';
+  preferredTypography?: Partial<TypographyConfig>;
   extraPersonalContext?: string;
 }
 
@@ -186,6 +319,11 @@ export interface EmotionAnalysis {
   recommendedPalette: ColorPaletteId;
   recommendedLighting: LightingMood;
   recommendedMusic: MusicTrackId;
+  recommendedAnimationCategory?: AnimationCategory;
+  recommendedCharacterStyle?: CharacterVisualStyle;
+  recommendedTypography?: TypographyConfig;
+  characterDNA?: CharacterIdentityDNA;
+  storyboard?: SceneBeat[];
   recommendedFormat: VideoFormat;
   recommendedQuality: VideoQuality;
   recommendedDurationSeconds: number;
@@ -209,6 +347,11 @@ export interface SceneVisualSettings {
   musicVolume: number;
   includeSfx: boolean;
   seed: number;
+  animationCategory?: AnimationCategory;
+  characterStyle?: CharacterVisualStyle;
+  typography?: TypographyConfig;
+  characterDNA?: CharacterIdentityDNA;
+  storyboard?: SceneBeat[];
 }
 
 export interface IntegrityVerification {
@@ -217,6 +360,7 @@ export interface IntegrityVerification {
   endingTextExactMatch: boolean;
   renderedSegmentsCount: number;
   verifiedAt: string;
+  qualityReport?: VideoQualityReport;
 }
 
 export interface RenderPlan {

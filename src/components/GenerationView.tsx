@@ -134,6 +134,7 @@ export const GenerationView: React.FC<GenerationViewProps> = ({
         const committed = await commitClientVideo(clientPlan.renderToken, rendered.videoMp4Blob, {
           observedSegments: rendered.observedSegments,
           observedEndingMessage: rendered.observedEndingMessage,
+          qualityReport: rendered.qualityReport,
         });
 
         if (cancelled) return;

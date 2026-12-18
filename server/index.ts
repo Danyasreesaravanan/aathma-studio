@@ -574,6 +574,59 @@ app.post('/api/videos/prepare-client', requireHostAuth, async (req: Authenticate
   });
 });
 
+function mergeRegeneratedSettings(
+  baseSettings: SceneVisualSettings,
+  settingsPatch: Partial<SceneVisualSettings> | undefined,
+  mode: 'full' | 'selective',
+  freshAnalysis?: EmotionAnalysis
+): { newSettings: SceneVisualSettings; visualsChanged: boolean } {
+  const patch = settingsPatch || {};
+  const preservedDNA = mode === 'selective' ? baseSettings.characterDNA : freshAnalysis?.characterDNA || baseSettings.characterDNA;
+  let mergedStoryboard = patch.storyboard ?? (mode === 'full' ? freshAnalysis?.storyboard : baseSettings.storyboard);
+
+  if (
+    mode === 'selective' &&
+    !patch.storyboard &&
+    mergedStoryboard &&
+    mergedStoryboard.length > 0 &&
+    (patch.environment || patch.lighting)
+  ) {
+    mergedStoryboard = mergedStoryboard.map((beat) => ({
+      ...beat,
+      environment: patch.environment ?? beat.environment,
+      lighting: patch.lighting ?? beat.lighting,
+    }));
+  }
+
+  const newSettings: SceneVisualSettings = {
+    ...baseSettings,
+    ...patch,
+    ...(preservedDNA && !patch.characterDNA ? { characterDNA: preservedDNA } : {}),
+    ...(mergedStoryboard ? { storyboard: mergedStoryboard } : {}),
+    seed: mode === 'full' ? Math.floor(Math.random() * 999999) + 1 : baseSettings.seed,
+  };
+
+  if (newSettings.quality === '4k' && os.totalmem() < 7.5 * 1024 ** 3) {
+    newSettings.quality = '1080p';
+  }
+
+  const visualsChanged =
+    mode === 'full' ||
+    newSettings.environment !== baseSettings.environment ||
+    newSettings.animationStyle !== baseSettings.animationStyle ||
+    newSettings.palette !== baseSettings.palette ||
+    newSettings.lighting !== baseSettings.lighting ||
+    newSettings.format !== baseSettings.format ||
+    newSettings.quality !== baseSettings.quality ||
+    newSettings.durationSeconds !== baseSettings.durationSeconds ||
+    newSettings.animationCategory !== baseSettings.animationCategory ||
+    newSettings.characterStyle !== baseSettings.characterStyle ||
+    JSON.stringify(newSettings.typography) !== JSON.stringify(baseSettings.typography) ||
+    JSON.stringify(newSettings.storyboard) !== JSON.stringify(baseSettings.storyboard);
+
+  return { newSettings, visualsChanged };
+}
+
 app.post('/api/videos/:videoId/prepare-client-regen', requireHostAuth, async (req: AuthenticatedRequest, res) => {
   sweepExpiredStagedRenders();
   if (!config.ffmpegPath) {
@@ -603,15 +656,6 @@ app.post('/api/videos/:videoId/prepare-client-regen', requireHostAuth, async (re
   const existingVersions = await db.getVersionsForVideo(videoId);
   const nextVersionNumber = (existingVersions[0]?.version_number ?? 1) + 1;
 
-  const newSettings: SceneVisualSettings = {
-    ...baseSettings,
-    ...(settingsPatch || {}),
-    seed: mode === 'full' ? Math.floor(Math.random() * 999999) + 1 : baseSettings.seed,
-  };
-  if (newSettings.quality === '4k' && os.totalmem() < 7.5 * 1024 ** 3) {
-    newSettings.quality = '1080p';
-  }
-
   const input = db.getVideoInput(video);
   input.originalMessage = video.original_message;
   const freshAnalysis =
@@ -621,6 +665,8 @@ app.post('/api/videos/:videoId/prepare-client-regen', requireHostAuth, async (re
           excludeClosingTa: baseAnalysis.closingLineTa,
         })
       : baseAnalysis;
+
+  const { newSettings } = mergeRegeneratedSettings(baseSettings, settingsPatch, mode, freshAnalysis);
   const segments = segmentOriginalMessage(video.original_message);
   const renderToken = crypto.randomUUID();
   const label =
@@ -699,6 +745,7 @@ app.post(
       const proof = JSON.parse(Buffer.from(proofHeader, 'base64').toString('utf8')) as {
         observedSegments: string[];
         observedEndingMessage: string;
+        qualityReport?: import('../shared/types').VideoQualityReport;
       };
       const { width, height } = getDimensionsForFormatAndQuality(staged.settings.format, staged.settings.quality);
 
@@ -710,6 +757,7 @@ app.post(
         expectedSha256: staged.expectedSha256,
         observedSegments: proof.observedSegments,
         observedEndingMessage: proof.observedEndingMessage,
+        qualityReport: proof.qualityReport,
         width,
         height,
       });
@@ -771,29 +819,23 @@ app.post('/api/videos/:videoId/regenerate', requireHostAuth, async (req: Authent
   };
 
   const baseSettings = JSON.parse(activeVer.settings_json) as SceneVisualSettings;
-  const baseAnalysis = JSON.parse(activeVer.analysis_json) as ReturnType<typeof Object>;
+  const baseAnalysis = JSON.parse(activeVer.analysis_json) as EmotionAnalysis;
   const existingVersions = await db.getVersionsForVideo(videoId);
   const nextVersionNumber = (existingVersions[0]?.version_number ?? 1) + 1;
 
-  const newSettings: SceneVisualSettings = {
-    ...baseSettings,
-    ...(settingsPatch || {}),
-    seed: mode === 'full' ? Math.floor(Math.random() * 999999) + 1 : baseSettings.seed,
-  };
+  const input = db.getVideoInput(video);
+  // Enforce non-negotiable invariant: exact stored original_message from DB
+  input.originalMessage = video.original_message;
 
-  if (newSettings.quality === '4k' && os.totalmem() < 7.5 * 1024 ** 3) {
-    newSettings.quality = '1080p';
-  }
+  const versionAnalysis =
+    mode === 'full'
+      ? await analyzeEmotionalContext(input, {
+          excludeClosingEn: baseAnalysis.closingLineEn,
+          excludeClosingTa: baseAnalysis.closingLineTa,
+        })
+      : baseAnalysis;
 
-  const visualsChanged =
-    mode === 'full' ||
-    newSettings.environment !== baseSettings.environment ||
-    newSettings.animationStyle !== baseSettings.animationStyle ||
-    newSettings.palette !== baseSettings.palette ||
-    newSettings.lighting !== baseSettings.lighting ||
-    newSettings.format !== baseSettings.format ||
-    newSettings.quality !== baseSettings.quality ||
-    newSettings.durationSeconds !== baseSettings.durationSeconds;
+  const { newSettings, visualsChanged } = mergeRegeneratedSettings(baseSettings, settingsPatch, mode, versionAnalysis);
 
   const hostUserId = req.hostUserId!;
   const jobId = crypto.randomUUID();
@@ -816,18 +858,6 @@ app.post('/api/videos/:videoId/regenerate', requireHostAuth, async (req: Authent
   (async () => {
     let cleanupDir: string | null = null;
     try {
-      const input = db.getVideoInput(video);
-      // Enforce non-negotiable invariant: exact stored original_message from DB
-      input.originalMessage = video.original_message;
-
-      const versionAnalysis =
-        mode === 'full'
-          ? await analyzeEmotionalContext(input, {
-              excludeClosingEn: (baseAnalysis as { closingLineEn?: string }).closingLineEn,
-              excludeClosingTa: (baseAnalysis as { closingLineTa?: string }).closingLineTa,
-            })
-          : (baseAnalysis as Awaited<ReturnType<typeof analyzeEmotionalContext>>);
-
       let rendered;
       if (!visualsChanged) {
         const existingMp4Buffer = await storageProvider.getBuffer(activeVer.video_storage_key);

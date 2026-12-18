@@ -1,19 +1,105 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sliders, Music, Play, Square, Sparkles, Volume2 } from 'lucide-react';
 import type {
+  AnimationCategory,
   AnimationStyle,
+  CameraShotType,
+  CharacterActionType,
+  CharacterVisualStyle,
   ColorPaletteId,
+  FacialExpressionType,
   LightingMood,
   MusicTrackId,
+  SceneBeat,
   SceneVisualSettings,
   SystemCapabilities,
+  TypographyAnimation,
+  TypographyColorTheme,
+  TypographyFontStyle,
+  TypographySizeScale,
   UILanguage,
   VideoFormat,
   VideoQuality,
   VisualEnvironment,
+  WeatherEffectType,
 } from '../../shared/types';
 import { getI18n } from '../../shared/i18n';
 import { getAudioPreviewUrl } from '../api/client';
+
+const ANIM_CATEGORIES: AnimationCategory[] = ['2d_cinematic', '3d_animation', 'cinematic_hybrid'];
+const CHAR_STYLES: CharacterVisualStyle[] = [
+  'stylized_3d',
+  'illustrated_2d',
+  'painterly_anime',
+  'realistic_cinematic',
+  'warm_storybook',
+  'silhouette_poetic',
+];
+const FONT_STYLES: TypographyFontStyle[] = [
+  'romantic_serif',
+  'elegant_cinema',
+  'handwritten_script',
+  'modern_clean',
+  'bold_expressive',
+];
+const FONT_SIZES: TypographySizeScale[] = ['comfortable', 'large', 'cinema_xl'];
+const TEXT_COLORS: TypographyColorTheme[] = [
+  'auto_palette',
+  'warm_gold_glow',
+  'pure_ivory_contrast',
+  'rose_petal_gradient',
+  'ice_silver_glow',
+];
+const TEXT_ANIMS: TypographyAnimation[] = [
+  'cinematic_fade',
+  'letter_by_letter',
+  'line_slide_reveal',
+  'soft_glow_bloom',
+];
+const CAMERA_SHOTS: CameraShotType[] = [
+  'wide_establishing',
+  'medium_two_shot',
+  'tracking_side',
+  'dolly_push_in',
+  'emotional_closeup',
+  'gentle_orbit',
+  'low_angle_hero',
+  'pan_horizon',
+];
+const CHAR_ACTIONS: CharacterActionType[] = [
+  'walking_in',
+  'standing_gaze',
+  'looking_at_partner',
+  'holding_hands',
+  'hugging',
+  'dancing_sway',
+  'sitting_together',
+  'turning_around',
+  'kneeling_proposal',
+  'romantic_kiss',
+  'waving_celebrating',
+  'comfort_shoulder',
+];
+const EXPRESSIONS: FacialExpressionType[] = [
+  'smiling',
+  'tender_gaze',
+  'laughing',
+  'touched_amazed',
+  'teary_sad',
+  'blissful_closed',
+  'peaceful_calm',
+];
+const WEATHERS: WeatherEffectType[] = [
+  'stars_glow',
+  'floating_lanterns',
+  'sakura_petals',
+  'rain_puddles',
+  'snowflakes',
+  'fireflies',
+  'golden_embers',
+  'clouds_godrays',
+  'fireworks',
+];
 
 const ENVIRONMENTS: VisualEnvironment[] = [
   'starry_shoreline',
@@ -97,6 +183,27 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
   onApplySelective,
 }) => {
   const t = getI18n(uiLanguage);
+  const [animationCategory, setAnimationCategory] = useState<AnimationCategory>(
+    currentSettings.animationCategory || 'cinematic_hybrid'
+  );
+  const [characterStyle, setCharacterStyle] = useState<CharacterVisualStyle>(
+    currentSettings.characterStyle || 'illustrated_2d'
+  );
+  const [fontStyle, setFontStyle] = useState<TypographyFontStyle>(
+    currentSettings.typography?.fontStyle || 'romantic_serif'
+  );
+  const [fontSizeScale, setFontSizeScale] = useState<TypographySizeScale>(
+    currentSettings.typography?.fontSizeScale || 'large'
+  );
+  const [textColor, setTextColor] = useState<TypographyColorTheme>(
+    currentSettings.typography?.colorTheme || 'auto_palette'
+  );
+  const [textAnimation, setTextAnimation] = useState<TypographyAnimation>(
+    currentSettings.typography?.textAnimation || 'cinematic_fade'
+  );
+  const [storyboard, setStoryboard] = useState<SceneBeat[]>(currentSettings.storyboard || []);
+  const [selectedSceneIdx, setSelectedSceneIdx] = useState(0);
+
   const [environment, setEnvironment] = useState<VisualEnvironment>(currentSettings.environment);
   const [animationStyle, setAnimationStyle] = useState<AnimationStyle>(currentSettings.animationStyle);
   const [palette, setPalette] = useState<ColorPaletteId>(currentSettings.palette);
@@ -112,6 +219,14 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
   const [playingPreview, setPlayingPreview] = useState(false);
 
   useEffect(() => {
+    setAnimationCategory(currentSettings.animationCategory || 'cinematic_hybrid');
+    setCharacterStyle(currentSettings.characterStyle || 'illustrated_2d');
+    setFontStyle(currentSettings.typography?.fontStyle || 'romantic_serif');
+    setFontSizeScale(currentSettings.typography?.fontSizeScale || 'large');
+    setTextColor(currentSettings.typography?.colorTheme || 'auto_palette');
+    setTextAnimation(currentSettings.typography?.textAnimation || 'cinematic_fade');
+    setStoryboard(currentSettings.storyboard || []);
+    setSelectedSceneIdx(0);
     setEnvironment(currentSettings.environment);
     setAnimationStyle(currentSettings.animationStyle);
     setPalette(currentSettings.palette);
@@ -123,6 +238,10 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
     setQuality(currentSettings.quality);
     setDurationSeconds(currentSettings.durationSeconds);
   }, [currentSettings]);
+
+  const updateSelectedBeat = (patch: Partial<SceneBeat>) => {
+    setStoryboard((prev) => prev.map((b, i) => (i === selectedSceneIdx ? { ...b, ...patch } : b)));
+  };
 
   const toggleAudioPreview = () => {
     if (playingPreview) {
@@ -153,6 +272,15 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
     audioRef.current?.pause();
     setPlayingPreview(false);
     await onApplySelective({
+      animationCategory,
+      characterStyle,
+      typography: {
+        fontStyle,
+        fontSizeScale,
+        colorTheme: textColor,
+        textAnimation,
+      },
+      ...(storyboard.length > 0 ? { storyboard } : {}),
       environment,
       animationStyle,
       palette,
@@ -166,12 +294,192 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
     });
   };
 
+  const activeSceneBeat = storyboard[selectedSceneIdx];
+
   return (
     <div className="rounded-3xl border border-white/10 bg-[#120f1c] p-5 shadow-xl sm:p-6">
       <div className="mb-4 flex items-center gap-2">
         <Sliders className="h-4 w-4 text-amber-300" />
         <h3 className="font-display text-xl font-semibold text-white">{t.workspace.selectiveEditHeading}</h3>
       </div>
+
+      {/* Animation Engine & Character Style */}
+      <div className="mb-4 grid gap-3 rounded-2xl border border-white/10 bg-black/25 p-3.5 sm:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-amber-200">Animation Category</label>
+          <select
+            value={animationCategory}
+            onChange={(e) => setAnimationCategory(e.target.value as AnimationCategory)}
+            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+          >
+            {ANIM_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {t.animationCategories[cat]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-amber-200">Character Appearance Style</label>
+          <select
+            value={characterStyle}
+            onChange={(e) => setCharacterStyle(e.target.value as CharacterVisualStyle)}
+            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+          >
+            {CHAR_STYLES.map((cs) => (
+              <option key={cs} value={cs}>
+                {t.characterStyles[cs]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Typography Customization */}
+      <div className="mb-4 grid gap-3 rounded-2xl border border-white/10 bg-black/25 p-3.5 sm:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-[11px] text-stone-300">Font Style</label>
+          <select
+            value={fontStyle}
+            onChange={(e) => setFontStyle(e.target.value as TypographyFontStyle)}
+            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none"
+          >
+            {FONT_STYLES.map((f) => (
+              <option key={f} value={f}>
+                {t.fontStyles[f]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] text-stone-300">Font Size Scale</label>
+          <select
+            value={fontSizeScale}
+            onChange={(e) => setFontSizeScale(e.target.value as TypographySizeScale)}
+            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none"
+          >
+            {FONT_SIZES.map((s) => (
+              <option key={s} value={s}>
+                {t.fontSizes[s]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] text-stone-300">Text Color Theme</label>
+          <select
+            value={textColor}
+            onChange={(e) => setTextColor(e.target.value as TypographyColorTheme)}
+            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none"
+          >
+            {TEXT_COLORS.map((c) => (
+              <option key={c} value={c}>
+                {t.textColors[c]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] text-stone-300">Text Reveal Animation</label>
+          <select
+            value={textAnimation}
+            onChange={(e) => setTextAnimation(e.target.value as TypographyAnimation)}
+            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none"
+          >
+            {TEXT_ANIMS.map((a) => (
+              <option key={a} value={a}>
+                {t.textAnimations[a]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Selected Scene Editing (Preserves Character Identity DNA) */}
+      {storyboard.length > 0 && activeSceneBeat && (
+        <div className="mb-4 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-3.5">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-amber-200">
+              Selected Scene Editor (Preserves Character Consistency)
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {storyboard.map((beat, idx) => (
+                <button
+                  key={beat.sceneIndex}
+                  type="button"
+                  onClick={() => setSelectedSceneIdx(idx)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                    idx === selectedSceneIdx
+                      ? 'bg-amber-400 text-stone-950'
+                      : 'border border-white/15 bg-black/40 text-stone-300 hover:bg-white/10'
+                  }`}
+                >
+                  Scene {idx + 1} ({beat.phase})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] text-stone-300">Scene Camera Shot</label>
+              <select
+                value={activeSceneBeat.cameraShot}
+                onChange={(e) => updateSelectedBeat({ cameraShot: e.target.value as CameraShotType })}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+              >
+                {CAMERA_SHOTS.map((cam) => (
+                  <option key={cam} value={cam}>
+                    {t.cameraShots[cam]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-stone-300">Character Action</label>
+              <select
+                value={activeSceneBeat.characterAction}
+                onChange={(e) => updateSelectedBeat({ characterAction: e.target.value as CharacterActionType })}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs capitalize text-white outline-none"
+              >
+                {CHAR_ACTIONS.map((act) => (
+                  <option key={act} value={act}>
+                    {act.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-stone-300">Facial Expression</label>
+              <select
+                value={activeSceneBeat.expression}
+                onChange={(e) => updateSelectedBeat({ expression: e.target.value as FacialExpressionType })}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs capitalize text-white outline-none"
+              >
+                {EXPRESSIONS.map((ex) => (
+                  <option key={ex} value={ex}>
+                    {ex.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-stone-300">Scene Weather & VFX</label>
+              <select
+                value={activeSceneBeat.weatherEffect}
+                onChange={(e) => updateSelectedBeat({ weatherEffect: e.target.value as WeatherEffectType })}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs capitalize text-white outline-none"
+              >
+                {WEATHERS.map((w) => (
+                  <option key={w} value={w}>
+                    {w.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>

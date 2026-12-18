@@ -1,5 +1,8 @@
 import type {
+  AnimationCategory,
   AnimationStyle,
+  CameraShotType,
+  CharacterVisualStyle,
   ColorPaletteId,
   EmotionCategory,
   LightingMood,
@@ -7,6 +10,10 @@ import type {
   OccasionType,
   PurposeType,
   RelationshipType,
+  TypographyAnimation,
+  TypographyColorTheme,
+  TypographyFontStyle,
+  TypographySizeScale,
   UILanguage,
   VisualEnvironment,
 } from './types';
@@ -217,6 +224,13 @@ export interface I18nStrings {
   palettes: Record<ColorPaletteId, string>;
   lightings: Record<LightingMood, string>;
   musicTracks: Record<MusicTrackId, string>;
+  animationCategories: Record<AnimationCategory, string>;
+  characterStyles: Record<CharacterVisualStyle, string>;
+  fontStyles: Record<TypographyFontStyle, string>;
+  fontSizes: Record<TypographySizeScale, string>;
+  textColors: Record<TypographyColorTheme, string>;
+  textAnimations: Record<TypographyAnimation, string>;
+  cameraShots: Record<CameraShotType, string>;
 }
 
 const EN: I18nStrings = {
@@ -568,6 +582,54 @@ const EN: I18nStrings = {
     grand_cinema_orchestra: 'Grand Cinematic Love Overture',
     none: 'No Music (Silent Visual Experience)',
   },
+  animationCategories: {
+    '2d_cinematic': '2D Animated Movie (Illustrated Characters & Parallax)',
+    '3d_animation': '3D Animated World (WebGL 3D Characters & Depth)',
+    cinematic_hybrid: 'Cinematic Hybrid (3D Camera + Atmospheric Film Storytelling)',
+  },
+  characterStyles: {
+    stylized_3d: 'Stylized 3D Movie Characters',
+    realistic_cinematic: 'Realistic Proportioned Cinematic Characters',
+    illustrated_2d: '2D Movie Illustrated Characters',
+    painterly_anime: 'Painterly Anime Characters',
+    warm_storybook: 'Warm Storybook Cartoon Characters',
+    silhouette_poetic: 'Classic Backlit Poetic Silhouettes',
+  },
+  fontStyles: {
+    elegant_cinema: 'Elegant Cinema Serif (Cormorant / Tamil)',
+    modern_clean: 'Modern Clean Editorial (Jakarta Sans)',
+    handwritten_script: 'Handwritten Letter Script (Caveat)',
+    romantic_serif: 'Romantic Classic Display (Playfair)',
+    bold_expressive: 'Bold Dramatic Title (Cinzel / Bold Tamil)',
+  },
+  fontSizes: {
+    comfortable: 'Standard Crisp Readability',
+    large: 'Large Cinema Subtitle (Recommended)',
+    cinema_xl: 'Extra Large Bold Spotlight',
+  },
+  textColors: {
+    auto_palette: 'AI Palette Matched Contrast',
+    warm_gold_glow: 'Warm Gold Luminous Glow',
+    pure_ivory_contrast: 'Pure Ivory High Contrast',
+    rose_petal_gradient: 'Rose Petal Gradient Shimmer',
+    ice_silver_glow: 'Moonlit Silver Mist',
+  },
+  textAnimations: {
+    cinematic_fade: 'Smooth Cinematic Fade & Rise',
+    letter_by_letter: 'Grapheme-Safe Typewriter Reveal',
+    line_slide_reveal: 'Graceful Horizontal Drift Reveal',
+    soft_glow_bloom: 'Luminous Soft Bloom Reveal',
+  },
+  cameraShots: {
+    wide_establishing: 'Wide Establishing Panorama',
+    medium_two_shot: 'Medium Balanced Two-Shot',
+    tracking_side: 'Smooth Side Tracking Shot',
+    dolly_push_in: 'Dramatic Dolly Push-In',
+    emotional_closeup: 'Emotional Close-Up on Expressions',
+    gentle_orbit: 'Gentle 3D Orbital Sweep',
+    low_angle_hero: 'Low-Angle Skyward Hero Shot',
+    pan_horizon: 'Sweeping Horizon Pan',
+  },
 };
 
 const TA: I18nStrings = {
@@ -918,6 +980,54 @@ const TA: I18nStrings = {
     flute_breeze_serenade: 'மென் புல்லாங்குழல் தென்றல் இசை',
     grand_cinema_orchestra: 'பிரம்மாண்ட சினிமா ஆர்க்கெஸ்ட்ரா',
     none: 'இசை இல்லை (மௌனக் காட்சி)',
+  },
+  animationCategories: {
+    '2d_cinematic': '2D அனிமேஷன் திரைப்பட பாணி (வண்ணக் கதாபாத்திரங்கள்)',
+    '3d_animation': '3D அனிமேஷன் உலகம் (WebGL 3D கதாபாத்திரங்கள்)',
+    cinematic_hybrid: 'சினிமா ஹைப்ரிட் (3D கேமரா + காவியக் கதைசொல்லல்)',
+  },
+  characterStyles: {
+    stylized_3d: '3D ஸ்டைலைஸ்டு திரைப்படக் கதாபாத்திரங்கள்',
+    realistic_cinematic: 'இயல்பான சினிமா மனித வடிவம்',
+    illustrated_2d: '2D ஓவியத் திரைப்படக் கதாபாத்திரங்கள்',
+    painterly_anime: 'அனிமே ஓவியக் கதாபாத்திரங்கள்',
+    warm_storybook: 'கதைப்புத்தக கார்ட்டூன் பாணி',
+    silhouette_poetic: 'கவிதை நிழலுருவப் பாணி',
+  },
+  fontStyles: {
+    elegant_cinema: 'சினிமா செரிஃப் எழுத்துரு (Cormorant / தமிழ்)',
+    modern_clean: 'நவீன தெளிவான எழுத்துரு',
+    handwritten_script: 'கையெழுத்து பாணி (Handwritten)',
+    romantic_serif: 'காதல் காவிய எழுத்துரு (Playfair)',
+    bold_expressive: 'வலுவான தடித்த தலைப்பு எழுத்துரு',
+  },
+  fontSizes: {
+    comfortable: 'இயல்பான தெளிவான அளவு',
+    large: 'பெரிய சினிமா அளவு (பரிந்துரை)',
+    cinema_xl: 'மிகப் பெரிய தனித்துவ அளவு',
+  },
+  textColors: {
+    auto_palette: 'காட்சிக்கு ஏற்ப AI நிறம்',
+    warm_gold_glow: 'தங்க ஒளிர்வு நிறம்',
+    pure_ivory_contrast: 'தூய வெண்மை உயர் தெளிவு',
+    rose_petal_gradient: 'ரோஜா இதழ் நிறச் சாய்வு',
+    ice_silver_glow: 'வெள்ளி நிலாப் பிரகாசம்',
+  },
+  textAnimations: {
+    cinematic_fade: 'மென்மையான சினிமா தோற்றம்',
+    letter_by_letter: 'எழுத்து எழுத்தாக வெளிப்பாடு',
+    line_slide_reveal: 'மென் நகர்வு வரித் தோற்றம்',
+    soft_glow_bloom: 'ஒளிப் பிரகாசத் தோற்றம்',
+  },
+  cameraShots: {
+    wide_establishing: 'பரந்த காட்சி (Wide Shot)',
+    medium_two_shot: 'நடுத்தர இருவர் காட்சி',
+    tracking_side: 'பக்கவாட்டுப் பின்தொடரும் கேமரா',
+    dolly_push_in: 'நெருங்கிச் செல்லும் டாலி ஷாட்',
+    emotional_closeup: 'உணர்வுபூர்வ முக நெருக்கக் காட்சி (Close-up)',
+    gentle_orbit: 'மென்மையான 3D சுழல் காட்சி',
+    low_angle_hero: 'கீழிருந்து வான் நோக்கும் காட்சி',
+    pan_horizon: 'அடிவானப் பார்வை நகர்வு',
   },
 };
 

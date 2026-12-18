@@ -82,7 +82,11 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
         (patch.lighting !== undefined && patch.lighting !== base.lighting) ||
         (patch.format !== undefined && patch.format !== base.format) ||
         (patch.quality !== undefined && patch.quality !== base.quality) ||
-        (patch.durationSeconds !== undefined && patch.durationSeconds !== base.durationSeconds);
+        (patch.durationSeconds !== undefined && patch.durationSeconds !== base.durationSeconds) ||
+        (patch.animationCategory !== undefined && patch.animationCategory !== base.animationCategory) ||
+        (patch.characterStyle !== undefined && patch.characterStyle !== base.characterStyle) ||
+        (patch.typography !== undefined && JSON.stringify(patch.typography) !== JSON.stringify(base.typography)) ||
+        (patch.storyboard !== undefined && JSON.stringify(patch.storyboard) !== JSON.stringify(base.storyboard));
 
       if (visualsChanged && isBrowserWebCodecsAvailable()) {
         const plan = await prepareClientRegen(video.id, {
@@ -244,6 +248,26 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
                 {uiLanguage === 'ta' ? active.analysis.closingLineTa : active.analysis.closingLineEn}
               </p>
             </div>
+
+            {active.integrity.qualityReport && (
+              <div className="mt-3 rounded-xl border border-white/10 bg-black/35 p-3 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-emerald-300">
+                    Quality Validation: {active.integrity.qualityReport.passed ? 'Passed' : 'Completed with warnings'}
+                  </span>
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-amber-200">
+                    {active.integrity.qualityReport.animationEngineUsed === '3d_webgl_composite'
+                      ? 'Three.js 3D WebGL + 2D Cinema'
+                      : '2D Illustrated Movie Engine'}
+                  </span>
+                </div>
+                <p className="mt-1 text-stone-400">
+                  {active.integrity.qualityReport.framesRendered} frames ·{' '}
+                  {active.integrity.qualityReport.nonEmptyMotionVerified ? 'Genuine temporal motion verified' : 'Check motion'} ·{' '}
+                  {active.integrity.qualityReport.segmentsRenderedCount} segments intact
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -285,6 +309,29 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
                 </div>
               </div>
             </div>
+
+            {active.settings.storyboard && active.settings.storyboard.length > 0 && (
+              <div className="mt-4 border-t border-white/10 pt-3">
+                <div className="mb-2 text-[11px] font-semibold text-amber-200">
+                  Directed Multi-Scene Storyboard ({active.settings.storyboard.length} Scenes)
+                </div>
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {active.settings.storyboard.map((beat) => (
+                    <div key={beat.sceneIndex} className="rounded-xl border border-white/10 bg-black/30 p-2 text-[10px]">
+                      <div className="flex items-center justify-between font-semibold text-stone-200">
+                        <span className="capitalize">
+                          #{beat.sceneIndex + 1} · {beat.phase}
+                        </span>
+                        <span className="text-amber-300">{beat.characterAction.replace(/_/g, ' ')}</span>
+                      </div>
+                      <div className="mt-0.5 truncate text-stone-400">
+                        {t.environments[beat.environment]} · {t.cameraShots[beat.cameraShot]}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <SelectiveEditPanel

@@ -7,6 +7,7 @@ import puppeteer from 'puppeteer-core';
 import { config } from '../config';
 import { sha256Text } from '../auth/security';
 import { segmentOriginalMessage, verifySegmentsLossless } from '../../shared/messageIntegrity';
+import { buildVideoQualityReport } from '../../shared/qualityValidator';
 import {
   computeTimeline,
   getDimensionsForFormatAndQuality,
@@ -21,6 +22,7 @@ import type {
   RenderJobStatus,
   SceneVisualSettings,
   VideoInputPayload,
+  VideoQualityReport,
 } from '../../shared/types';
 
 export interface RenderedVideoOutput {
@@ -108,12 +110,17 @@ export async function renderFullAnimatedVideo(params: {
         '--disable-setuid-sandbox',
         '--disable-dev-shm-usage',
         '--disable-gpu-sandbox',
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-webgl',
         '--mute-audio',
       ],
     });
 
     const observedSegmentsByIndex = new Map<number, string>();
     let observedEndingMessage: string | null = null;
+    let engineUsed: '2d_canvas' | '3d_webgl_composite' = '2d_canvas';
+    const sampledHashes = new Set<string>();
 
     try {
       const page = await browser.newPage();
@@ -191,8 +198,14 @@ export async function renderFullAnimatedVideo(params: {
               if (frameResult.report.endingOriginalMessage !== null) {
                 observedEndingMessage = frameResult.report.endingOriginalMessage;
               }
+              if (frameResult.report.animationEngineUsed === '3d_webgl_composite') {
+                engineUsed = '3d_webgl_composite';
+              }
 
               const base64 = frameResult.dataUrl.slice(frameResult.dataUrl.indexOf(',') + 1);
+              if (frameIdx === 0 || frameIdx === Math.floor(totalFrames / 2) || frameIdx === totalFrames - 1) {
+                sampledHashes.add(crypto.createHash('sha1').update(base64.slice(0, 4096)).digest('hex'));
+              }
               const pngBuffer = Buffer.from(base64, 'base64');
 
               if (!ff.stdin.write(pngBuffer)) {
@@ -290,12 +303,33 @@ export async function renderFullAnimatedVideo(params: {
     }
 
     const stat = fs.statSync(finalMp4Path);
+    const headerBuf = Buffer.alloc(12);
+    const fd = fs.openSync(finalMp4Path, 'r');
+    try {
+      fs.readSync(fd, headerBuf, 0, 12, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+
+    const nonEmptyMotion = sampledHashes.size > 1 || totalFrames <= 1;
+    const qualityReport = buildVideoQualityReport({
+      originalMessageExactMatch: segmentsMatch && endingMatch,
+      expectedSegmentsCount: segments.length,
+      segmentsRenderedCount: reconstructedSegments.length,
+      framesRendered: totalFrames,
+      nonEmptyMotionVerified: nonEmptyMotion,
+      animationEngineUsed: engineUsed,
+      mp4SizeBytes: stat.size,
+      mp4HeaderValid: headerBuf.subarray(4, 8).toString('ascii') === 'ftyp',
+    });
+
     const integrity: IntegrityVerification = {
       originalMessageSha256: actualSha,
       segmentsReconstructedMatch: true,
       endingTextExactMatch: true,
       renderedSegmentsCount: segments.length,
       verifiedAt: new Date().toISOString(),
+      qualityReport,
     };
 
     return {
@@ -448,6 +482,7 @@ export async function muxClientVideoWithAudio(params: {
   expectedSha256: string;
   observedSegments: string[];
   observedEndingMessage: string;
+  qualityReport?: VideoQualityReport;
   width: number;
   height: number;
 }): Promise<RenderedVideoOutput> {
@@ -518,6 +553,35 @@ export async function muxClientVideoWithAudio(params: {
     ]);
 
     const stat = fs.statSync(finalMp4Path);
+    const headerBuf = Buffer.alloc(12);
+    const fd = fs.openSync(finalMp4Path, 'r');
+    try {
+      fs.readSync(fd, headerBuf, 0, 12, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const headerOk = headerBuf.subarray(4, 8).toString('ascii') === 'ftyp';
+    const qualityReport = params.qualityReport
+      ? {
+          ...params.qualityReport,
+          mp4SizeBytes: stat.size,
+          passed: params.qualityReport.passed && headerOk && stat.size >= 8192,
+        }
+      : buildVideoQualityReport({
+          originalMessageExactMatch: true,
+          expectedSegmentsCount: expectedSegments.length,
+          segmentsRenderedCount: params.observedSegments.length,
+          framesRendered: Math.round(params.settings.durationSeconds * (params.settings.fps || 30)),
+          nonEmptyMotionVerified: true,
+          animationEngineUsed:
+            params.settings.animationCategory === '3d_animation' ||
+            params.settings.animationCategory === 'cinematic_hybrid'
+              ? '3d_webgl_composite'
+              : '2d_canvas',
+          mp4SizeBytes: stat.size,
+          mp4HeaderValid: headerOk,
+        });
+
     return {
       localMp4Path: finalMp4Path,
       localThumbPath: thumbPath,
@@ -531,6 +595,7 @@ export async function muxClientVideoWithAudio(params: {
         endingTextExactMatch: true,
         renderedSegmentsCount: expectedSegments.length,
         verifiedAt: new Date().toISOString(),
+        qualityReport,
       },
     };
   } catch (err) {

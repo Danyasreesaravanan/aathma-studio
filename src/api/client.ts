@@ -145,7 +145,11 @@ function encodeUtf8Base64(str: string): string {
 export async function commitClientVideo(
   renderToken: string,
   videoBlob: Blob,
-  proof: { observedSegments: string[]; observedEndingMessage: string }
+  proof: {
+    observedSegments: string[];
+    observedEndingMessage: string;
+    qualityReport?: import('../../shared/types').VideoQualityReport;
+  }
 ): Promise<{ video: VideoRecordDTO }> {
   const res = await fetch(`/api/client-render/${encodeURIComponent(renderToken)}/commit`, {
     method: 'POST',

@@ -15,7 +15,9 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import type {
+  AnimationCategory,
   AnimationStyle,
+  CharacterVisualStyle,
   ColorPaletteId,
   EmotionAnalysis,
   LightingMood,
@@ -24,6 +26,10 @@ import type {
   PurposeType,
   RelationshipType,
   SystemCapabilities,
+  TypographyAnimation,
+  TypographyColorTheme,
+  TypographyFontStyle,
+  TypographySizeScale,
   UILanguage,
   VideoFormat,
   VideoInputPayload,
@@ -150,6 +156,48 @@ const LIGHTING_OPTIONS: Array<LightingMood | 'auto'> = [
   'dramatic_spotlight',
 ];
 
+const ANIMATION_CATEGORY_OPTIONS: Array<AnimationCategory | 'auto'> = [
+  'auto',
+  '2d_cinematic',
+  '3d_animation',
+  'cinematic_hybrid',
+];
+
+const CHARACTER_STYLE_OPTIONS: Array<CharacterVisualStyle | 'auto'> = [
+  'auto',
+  'stylized_3d',
+  'illustrated_2d',
+  'painterly_anime',
+  'realistic_cinematic',
+  'warm_storybook',
+  'silhouette_poetic',
+];
+
+const FONT_STYLE_OPTIONS: TypographyFontStyle[] = [
+  'romantic_serif',
+  'elegant_cinema',
+  'handwritten_script',
+  'modern_clean',
+  'bold_expressive',
+];
+
+const FONT_SIZE_OPTIONS: TypographySizeScale[] = ['comfortable', 'large', 'cinema_xl'];
+
+const TEXT_COLOR_OPTIONS: TypographyColorTheme[] = [
+  'auto_palette',
+  'warm_gold_glow',
+  'pure_ivory_contrast',
+  'rose_petal_gradient',
+  'ice_silver_glow',
+];
+
+const TEXT_ANIMATION_OPTIONS: TypographyAnimation[] = [
+  'cinematic_fade',
+  'letter_by_letter',
+  'line_slide_reveal',
+  'soft_glow_bloom',
+];
+
 interface CreateStudioProps {
   uiLanguage: UILanguage;
   capabilities: SystemCapabilities | null;
@@ -196,6 +244,12 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const [preferredEnvironment, setPreferredEnvironment] = useState<VisualEnvironment | 'auto'>('auto');
   const [preferredPalette, setPreferredPalette] = useState<ColorPaletteId | 'auto'>('auto');
   const [preferredLighting, setPreferredLighting] = useState<LightingMood | 'auto'>('auto');
+  const [preferredAnimationCategory, setPreferredAnimationCategory] = useState<AnimationCategory | 'auto'>('auto');
+  const [preferredCharacterStyle, setPreferredCharacterStyle] = useState<CharacterVisualStyle | 'auto'>('auto');
+  const [preferredFontStyle, setPreferredFontStyle] = useState<TypographyFontStyle | 'auto'>('auto');
+  const [preferredFontSizeScale, setPreferredFontSizeScale] = useState<TypographySizeScale>('large');
+  const [preferredTextColor, setPreferredTextColor] = useState<TypographyColorTheme>('auto_palette');
+  const [preferredTextAnimation, setPreferredTextAnimation] = useState<TypographyAnimation>('cinematic_fade');
   const [extraPersonalContext, setExtraPersonalContext] = useState('');
 
   // Cinema & audio settings
@@ -237,6 +291,12 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setPreferredEnvironment('auto');
     setPreferredPalette('auto');
     setPreferredLighting('auto');
+    setPreferredAnimationCategory('auto');
+    setPreferredCharacterStyle('auto');
+    setPreferredFontStyle('auto');
+    setPreferredFontSizeScale('large');
+    setPreferredTextColor('auto_palette');
+    setPreferredTextAnimation('cinematic_fade');
     setExtraPersonalContext('');
     setFormat('auto');
     setQuality('auto');
@@ -288,6 +348,14 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
         preferredEnvironment,
         preferredPalette,
         preferredLighting,
+        preferredAnimationCategory,
+        preferredCharacterStyle,
+        preferredTypography: {
+          ...(preferredFontStyle !== 'auto' ? { fontStyle: preferredFontStyle } : {}),
+          fontSizeScale: preferredFontSizeScale,
+          colorTheme: preferredTextColor,
+          textAnimation: preferredTextAnimation,
+        },
         extraPersonalContext: extraPersonalContext.trim() || undefined,
       },
       uiLanguage,
@@ -573,6 +641,40 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 <span className="font-semibold text-amber-200">Separate AI Closing Line Preview: </span>
                 {uiLanguage === 'ta' ? previewAnalysis.closingLineTa : previewAnalysis.closingLineEn}
               </div>
+
+              {previewAnalysis.recommendedAnimationCategory && previewAnalysis.recommendedCharacterStyle && (
+                <div className="mt-2.5 flex flex-wrap gap-2 text-[11px]">
+                  <span className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 text-amber-200">
+                    Style: {t.animationCategories[previewAnalysis.recommendedAnimationCategory]}
+                  </span>
+                  <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-stone-200">
+                    Characters: {t.characterStyles[previewAnalysis.recommendedCharacterStyle]}
+                  </span>
+                  {previewAnalysis.recommendedTypography && (
+                    <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-stone-200">
+                      Font: {t.fontStyles[previewAnalysis.recommendedTypography.fontStyle]}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {previewAnalysis.storyboard && previewAnalysis.storyboard.length > 0 && (
+                <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+                  {previewAnalysis.storyboard.map((beat) => (
+                    <div key={beat.sceneIndex} className="rounded-xl border border-white/10 bg-black/40 p-2 text-[10px]">
+                      <div className="flex items-center justify-between font-semibold text-amber-200">
+                        <span className="capitalize">
+                          Scene {beat.sceneIndex + 1} · {beat.phase}
+                        </span>
+                        <span className="text-stone-300">{beat.characterAction.replace(/_/g, ' ')}</span>
+                      </div>
+                      <div className="mt-0.5 truncate text-stone-400">
+                        {t.environments[beat.environment]} · {t.cameraShots[beat.cameraShot]}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -802,6 +904,102 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 {LIGHTING_OPTIONS.map((lit) => (
                   <option key={lit} value={lit}>
                     {lit === 'auto' ? t.create.autoRecommended : t.lightings[lit]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Animation Category, Character Style & Message Typography */}
+          <div className="mt-5 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-amber-200">
+                Animation Category (2D / 3D / Hybrid)
+              </label>
+              <select
+                value={preferredAnimationCategory}
+                onChange={(e) => setPreferredAnimationCategory(e.target.value as AnimationCategory | 'auto')}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                {ANIMATION_CATEGORY_OPTIONS.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat === 'auto' ? t.create.autoRecommended : t.animationCategories[cat]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-amber-200">Character Visual Style</label>
+              <select
+                value={preferredCharacterStyle}
+                onChange={(e) => setPreferredCharacterStyle(e.target.value as CharacterVisualStyle | 'auto')}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                {CHARACTER_STYLE_OPTIONS.map((cs) => (
+                  <option key={cs} value={cs}>
+                    {cs === 'auto' ? t.create.autoRecommended : t.characterStyles[cs]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">Message Font Style</label>
+              <select
+                value={preferredFontStyle}
+                onChange={(e) => setPreferredFontStyle(e.target.value as TypographyFontStyle | 'auto')}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                <option value="auto">{t.create.autoRecommended}</option>
+                {FONT_STYLE_OPTIONS.map((f) => (
+                  <option key={f} value={f}>
+                    {t.fontStyles[f]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">Message Font Size</label>
+              <select
+                value={preferredFontSizeScale}
+                onChange={(e) => setPreferredFontSizeScale(e.target.value as TypographySizeScale)}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                {FONT_SIZE_OPTIONS.map((s) => (
+                  <option key={s} value={s}>
+                    {t.fontSizes[s]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">Typography Color</label>
+              <select
+                value={preferredTextColor}
+                onChange={(e) => setPreferredTextColor(e.target.value as TypographyColorTheme)}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                {TEXT_COLOR_OPTIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {t.textColors[c]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">Text Animation Effect</label>
+              <select
+                value={preferredTextAnimation}
+                onChange={(e) => setPreferredTextAnimation(e.target.value as TypographyAnimation)}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                {TEXT_ANIMATION_OPTIONS.map((a) => (
+                  <option key={a} value={a}>
+                    {t.textAnimations[a]}
                   </option>
                 ))}
               </select>

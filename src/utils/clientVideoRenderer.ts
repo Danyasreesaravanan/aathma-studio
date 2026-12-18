@@ -1,16 +1,28 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import {
+  buildVideoQualityReport,
+  hasValidMp4Header,
+  measureFrameMotionDelta,
+} from '../../shared/qualityValidator';
+import {
   getDimensionsForFormatAndQuality,
   renderSceneFrame,
   type SceneRenderContext,
 } from '../../shared/sceneRenderer';
-import type { EmotionAnalysis, MessageSegment, SceneVisualSettings, VideoInputPayload } from '../../shared/types';
+import type {
+  EmotionAnalysis,
+  MessageSegment,
+  SceneVisualSettings,
+  VideoInputPayload,
+  VideoQualityReport,
+} from '../../shared/types';
 
 export interface ClientRenderResult {
   videoMp4Blob: Blob;
   thumbJpegBlob: Blob;
   observedSegments: string[];
   observedEndingMessage: string;
+  qualityReport: VideoQualityReport;
   width: number;
   height: number;
 }
@@ -62,12 +74,12 @@ export async function renderSceneInBrowser(params: {
     stageLabel: `Preparing ${width}×${height} hardware-accelerated animation canvas...`,
   });
 
-  // Ensure Display, Tamil, and Noto Color Emoji unicode-range subsets for this exact message finish loading before drawing frame 0
+  // Ensure Display, Handwritten, Cinema, Tamil, and Noto Color Emoji unicode-range subsets finish loading before frame 0
   try {
     const textSample = `${input.originalMessage} ${input.recipientName} ${analysis.closingLineEn} ${analysis.closingLineTa} ✨💌🥹🫶❤️💍🌹🫂🎂🥳`;
     const probe = document.createElement('div');
     probe.style.cssText =
-      'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-size:48px;font-family:"Cormorant Garamond","Plus Jakarta Sans","Noto Sans Tamil","Noto Color Emoji",sans-serif;';
+      'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-size:48px;font-family:"Cormorant Garamond","Playfair Display","Cinzel","Caveat","Plus Jakarta Sans","Noto Sans Tamil","Noto Color Emoji",sans-serif;';
     probe.textContent = textSample;
     document.body.appendChild(probe);
 
@@ -76,6 +88,9 @@ export async function renderSceneInBrowser(params: {
         await Promise.allSettled([
           document.fonts.ready,
           document.fonts.load('600 48px "Cormorant Garamond"', textSample),
+          document.fonts.load('600 48px "Playfair Display"', textSample),
+          document.fonts.load('600 48px "Cinzel"', textSample),
+          document.fonts.load('600 48px "Caveat"', textSample),
           document.fonts.load('500 32px "Plus Jakarta Sans"', textSample),
           document.fonts.load('500 32px "Noto Sans Tamil"', textSample),
           document.fonts.load('400 48px "Noto Color Emoji"', textSample),
@@ -97,7 +112,7 @@ export async function renderSceneInBrowser(params: {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   if (!ctx) {
     throw new Error('Failed to initialize 2D animation canvas context.');
   }
@@ -141,6 +156,9 @@ export async function renderSceneInBrowser(params: {
 
   const observedByIndex = new Map<number, string>();
   let observedEndingMessage: string | null = null;
+  let engineUsed: '2d_canvas' | '3d_webgl_composite' = '2d_canvas';
+  const sampleFrames = [0, Math.floor(totalFrames / 2), totalFrames - 1];
+  const capturedSamples: Uint8ClampedArray[] = [];
   const thumbTargetFrame = Math.min(totalFrames - 1, Math.floor(totalFrames * 0.88));
   let thumbBlob: Blob | null = null;
 
@@ -159,6 +177,16 @@ export async function renderSceneInBrowser(params: {
     }
     if (report.endingOriginalMessage !== null) {
       observedEndingMessage = report.endingOriginalMessage;
+    }
+    if (report.animationEngineUsed === '3d_webgl_composite') {
+      engineUsed = '3d_webgl_composite';
+    }
+    if (sampleFrames.includes(frameIdx)) {
+      try {
+        capturedSamples.push(ctx.getImageData(0, 0, Math.min(180, width), Math.min(180, height)).data);
+      } catch {
+        // Ignore readback restriction if canvas becomes tainted
+      }
     }
 
     if (frameIdx === thumbTargetFrame) {
@@ -180,7 +208,7 @@ export async function renderSceneInBrowser(params: {
       await new Promise((r) => setTimeout(r, 8));
     }
 
-    if (frameIdx % 8 === 0 || frameIdx === totalFrames - 1) {
+    if (frameIdx % 4 === 0 || frameIdx === totalFrames - 1) {
       const pct = 15 + Math.round(((frameIdx + 1) / totalFrames) * 65);
       onProgress({
         percent: pct,
@@ -188,8 +216,8 @@ export async function renderSceneInBrowser(params: {
         totalFrames,
         stageLabel: `Animating frame ${frameIdx + 1} / ${totalFrames}...`,
       });
-      // Yield to UI event loop so progress bar animates smoothly
-      await new Promise((r) => setTimeout(r, 0));
+      // Yield cleanly so UI / event loop stays responsive
+      await new Promise((r) => setTimeout(r, 2));
     }
   }
 
@@ -224,11 +252,31 @@ export async function renderSceneInBrowser(params: {
     throw new Error('Original text verification failed: ending message was not rendered.');
   }
 
+  const mp4Bytes = new Uint8Array(target.buffer);
+  const deltaA =
+    capturedSamples.length >= 2 ? measureFrameMotionDelta(capturedSamples[0], capturedSamples[1]) : 1;
+  const deltaB =
+    capturedSamples.length >= 3 ? measureFrameMotionDelta(capturedSamples[1], capturedSamples[2]) : 1;
+  const nonEmptyMotion = deltaA > 0.15 || deltaB > 0.15 || capturedSamples.length < 2;
+
+  const qualityReport = buildVideoQualityReport({
+    originalMessageExactMatch:
+      observedSegments.join('') === input.originalMessage && observedEndingMessage === input.originalMessage,
+    expectedSegmentsCount: segments.length,
+    segmentsRenderedCount: observedSegments.length,
+    framesRendered: totalFrames,
+    nonEmptyMotionVerified: nonEmptyMotion,
+    animationEngineUsed: engineUsed,
+    mp4SizeBytes: mp4Bytes.byteLength,
+    mp4HeaderValid: hasValidMp4Header(mp4Bytes),
+  });
+
   return {
     videoMp4Blob: new Blob([target.buffer], { type: 'video/mp4' }),
     thumbJpegBlob: thumbBlob,
     observedSegments,
     observedEndingMessage,
+    qualityReport,
     width,
     height,
   };

@@ -120,10 +120,12 @@ export const TransparencyModal: React.FC<TransparencyModalProps> = ({
             </div>
             <ul className="space-y-2.5 text-xs leading-relaxed text-stone-300">
               <li>
-                <strong className="text-white">1. Generative Video Diffusion Limitation (₹0):</strong> Real neural
-                text-to-video models (Sora, Runway, Veo, Wan2.1) require paid cloud APIs or dedicated 24GB+ NVIDIA GPUs.
-                Instead, this app renders <em>real, deterministic 30fps Canvas2D character & atmosphere animation</em>{' '}
-                into genuine H.264/AAC MP4 video—not slideshows or static zoom/pan images.
+                <strong className="text-white">1. Generative Video Diffusion Limitation (₹0):</strong> Photorealistic AI
+                text-to-video diffusion models (Sora, Runway, Veo, Kling) require paid cloud APIs or dedicated 24GB+ NVIDIA
+                GPUs unavailable on ₹0 free tiers. Instead, Aathma Studio renders real procedural{' '}
+                <em>Three.js WebGL 3D articulated characters & perspective camera shots</em> alongside{' '}
+                <em>2D illustrated movie animation, expressive facial poses, multi-scene storyboards, and stereo music</em> into
+                genuine H.264/AAC MP4 video—not slideshows or static zoom/pan images.
               </li>
               <li>
                 <strong className="text-white">2. Localhost vs. Off-Device Link Availability:</strong> If you run this app

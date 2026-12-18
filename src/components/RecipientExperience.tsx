@@ -206,12 +206,30 @@ export const RecipientExperience: React.FC<RecipientExperienceProps> = ({ shareS
     );
   }
 
+  const unlockedGlow =
+    stage !== 'gate'
+      ? meta.palette === 'midnight_sapphire'
+        ? { top: 'from-[#050818] via-[#0d1c3d] to-[#040712]', orbA: 'bg-sky-400/20', orbB: 'bg-indigo-500/20', card: 'border-sky-400/30 shadow-sky-900/40' }
+        : meta.palette === 'emerald_mist'
+          ? { top: 'from-[#051417] via-[#0d2d30] to-[#040d0f]', orbA: 'bg-emerald-400/20', orbB: 'bg-amber-300/15', card: 'border-emerald-400/30 shadow-emerald-950/40' }
+          : meta.palette === 'golden_honey'
+            ? { top: 'from-[#140b06] via-[#341c0d] to-[#090503]', orbA: 'bg-amber-400/22', orbB: 'bg-orange-400/18', card: 'border-amber-300/35 shadow-amber-950/40' }
+            : meta.palette === 'violet_twilight'
+              ? { top: 'from-[#090617] via-[#211240] to-[#06040f]', orbA: 'bg-purple-400/20', orbB: 'bg-pink-400/18', card: 'border-purple-300/30 shadow-purple-950/40' }
+              : meta.palette === 'crimson_sunset'
+                ? { top: 'from-[#140710] via-[#411224] to-[#090408]', orbA: 'bg-orange-400/22', orbB: 'bg-rose-500/22', card: 'border-rose-300/35 shadow-rose-950/40' }
+                : { top: 'from-[#100616] via-[#2b102c] to-[#08040e]', orbA: 'bg-rose-400/22', orbB: 'bg-amber-400/20', card: 'border-amber-300/30 shadow-rose-950/40' }
+      : { top: 'from-[#0b0714] via-[#130b20] to-[#07050c]', orbA: 'bg-amber-400/10', orbB: 'bg-rose-500/10', card: 'border-amber-400/25' };
+
   return (
-    <div className="relative min-h-screen overflow-hidden bg-gradient-to-b from-[#0b0714] via-[#130b20] to-[#07050c] text-white">
+    <div className={`relative min-h-screen overflow-hidden bg-gradient-to-b ${unlockedGlow.top} text-white transition-colors duration-700`}>
       {/* Ambient floating light orbs */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="animate-float-slow absolute left-1/4 top-1/4 h-72 w-72 rounded-full bg-amber-400/10 blur-3xl" />
-        <div className="animate-shimmer-pulse absolute bottom-1/4 right-1/4 h-96 w-96 rounded-full bg-rose-500/10 blur-3xl" />
+        <div className={`animate-float-slow absolute left-1/5 top-1/5 h-80 w-80 rounded-full blur-3xl ${unlockedGlow.orbA}`} />
+        <div className={`animate-shimmer-pulse absolute bottom-1/5 right-1/5 h-[26rem] w-[26rem] rounded-full blur-3xl ${unlockedGlow.orbB}`} />
+        {stage === 'welcome' && (
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_22%,rgba(255,215,150,0.08),transparent_60%)]" />
+        )}
       </div>
 
       {/* Top Language Bar */}
@@ -284,7 +302,7 @@ export const RecipientExperience: React.FC<RecipientExperienceProps> = ({ shareS
       {/* STAGE 2: PERSONALIZED WELCOME PAGE */}
       {stage === 'welcome' && (
         <div className="relative z-10 flex min-h-[82vh] items-center justify-center p-4">
-          <div className="w-full max-w-2xl rounded-[2rem] border border-amber-400/25 bg-[#120e1b]/85 p-8 text-center shadow-2xl backdrop-blur-xl sm:p-12">
+          <div className={`w-full max-w-2xl rounded-[2rem] border ${unlockedGlow.card} bg-[#110c1b]/80 p-8 text-center shadow-2xl backdrop-blur-2xl sm:p-12`}>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-400/10 px-4 py-1 text-xs font-medium text-amber-200">
               <Sparkles className="h-3.5 w-3.5" />
               {meta.occasion}

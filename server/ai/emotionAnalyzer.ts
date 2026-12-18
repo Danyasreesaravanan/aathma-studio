@@ -25,10 +25,10 @@ const EMOTION_LEXICON: LexiconRule[] = [
     emotion: 'love_romance',
     weight: 1.35,
     patterns: [
-      /\b(love|beloved|darling|sweetheart|soulmate|forever|adore|cherish|romance|romantic|heart|kiss|hug|marry|husband|wife|boyfriend|girlfriend|partner|crush|my everything|be mine)\b/gi,
-      /\b(kadhal|kaadhal|anbe|uyire|uyir|chellam|en uyir|kalyanam|en kadhal|love panren|un mela)\b/gi,
+      /\b(love|beloved|darling|sweetheart|soulmate|forever|adore|cherish|romance|romantic|heart|kiss|hug|marry|propose|proposal|engagement|ring|husband|wife|boyfriend|girlfriend|partner|crush|my everything|be mine|will you)\b/gi,
+      /\b(kadhal|kaadhal|anbe|uyire|uyir|chellam|en uyir|kalyanam|en kadhal|love panren|un mela|kalyanam pannikiriya)\b/gi,
       /(காதல்|அன்பே|உயிரே|செல்லம்|என் உயிர்|நேசம்|இதயம்|திருமணம்)/gu,
-      /[❤️💕💖💗💓💞💘💝😍🥰😘💑]/gu,
+      /[❤️💕💖💗💓💞💘💝😍🥰😘💑💍🌹🫶🥹🩷]/gu,
     ],
   },
   {
@@ -293,8 +293,8 @@ function applyContextualClauseAnalysis(input: VideoInputPayload): Record<Emotion
     scores.celebration += 2.1;
     scores.happiness += 1.3;
   }
-  if (/love confession|valentine|anniversary|romantic/.test(metaText)) {
-    scores.love_romance += 2.3;
+  if (/love confession|valentine|anniversary|romantic|propos|engage|marry/.test(metaText)) {
+    scores.love_romance += 2.5;
   }
   if (/missing|long distance/.test(metaText)) {
     scores.missing_someone += 2.4;
@@ -370,6 +370,9 @@ function chooseVisualDirection(
   let music: MusicTrackId = 'moonlit_piano';
   let arc: EmotionAnalysis['emotionalArc'] = 'steady_warm';
 
+  const fullContext = `${optText} ${input.purpose} ${input.occasion} ${input.originalMessage}`.toLowerCase();
+  const isProposal = /propos|marry|engagement|will you|spend my life|forever yours/.test(fullContext);
+
   if (primary === 'celebration' || primary === 'happiness') {
     environment = dynamic === 'platonic_companionship' ? 'festive_sparkle' : 'lantern_dusk';
     style = preferredStyle || 'luminous_vector';
@@ -378,12 +381,16 @@ function chooseVisualDirection(
     music = 'starlight_celebration';
     arc = 'joyful_crescendo';
   } else if (primary === 'love_romance') {
-    environment = dynamic === 'romantic_intimacy' ? 'starry_shoreline' : 'cherry_blossom_breeze';
-    style = preferredStyle || 'cinematic_watercolor';
-    palette = 'rose_amber';
+    environment = isProposal
+      ? 'lantern_dusk'
+      : dynamic === 'romantic_intimacy'
+        ? 'starry_shoreline'
+        : 'cherry_blossom_breeze';
+    style = preferredStyle || (isProposal ? 'celestial_glow' : 'cinematic_watercolor');
+    palette = isProposal ? 'rose_amber' : 'rose_amber';
     lighting = 'candlelight_warm';
     music = 'velvet_romance';
-    arc = 'steady_warm';
+    arc = isProposal ? 'joyful_crescendo' : 'steady_warm';
   } else if (primary === 'missing_someone' || primary === 'nostalgia') {
     environment = dynamic === 'romantic_intimacy' ? 'starry_shoreline' : 'rainy_window';
     style = preferredStyle || 'studio_dusk';
@@ -445,8 +452,11 @@ function chooseVisualDirection(
   // Personal context overrides when user explicitly describes scenery
   if (/beach|ocean|sea|shore|marina|waves/.test(optText)) environment = 'starry_shoreline';
   else if (/rain|monsoon|umbrella|window/.test(optText)) environment = 'rainy_window';
-  else if (/lantern|sky|night|stars|aurora/.test(optText)) environment = 'aurora_summit';
-  else if (/flower|blossom|garden|spring/.test(optText)) environment = 'cherry_blossom_breeze';
+  else if (/lantern|sky|festival|lights/.test(optText)) environment = 'lantern_dusk';
+  else if (/mountain|aurora|summit|hilltop/.test(optText)) environment = 'aurora_summit';
+  else if (/flower|cherry|sakura|blossom|garden|spring|rose/.test(optText)) environment = 'cherry_blossom_breeze';
+  else if (/meadow|field|sunset|nature|birds/.test(optText)) environment = 'golden_meadow';
+  else if (/firework|party|rooftop|sparkle/.test(optText)) environment = 'festive_sparkle';
 
   // Differentiate identical message for romantic partner vs best friend vs parent/teacher!
   if (dynamic === 'platonic_companionship' && (environment === 'starry_shoreline' || environment === 'cherry_blossom_breeze')) {

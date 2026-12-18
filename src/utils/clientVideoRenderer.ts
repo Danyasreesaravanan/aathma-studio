@@ -62,9 +62,19 @@ export async function renderSceneInBrowser(params: {
     stageLabel: `Preparing ${width}×${height} hardware-accelerated animation canvas...`,
   });
 
-  // Ensure Tamil & display fonts are loaded before drawing frames
+  // Ensure Display, Tamil, and Noto Color Emoji unicode-range subsets for this exact message load before drawing frame 0
   try {
-    await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+    const textSample = `${input.originalMessage} ${input.recipientName} ${analysis.closingLineEn} ${analysis.closingLineTa} ✨💌🥹🫶❤️💍🌹`;
+    await Promise.race([
+      Promise.allSettled([
+        document.fonts.ready,
+        document.fonts.load('600 48px "Cormorant Garamond"', textSample),
+        document.fonts.load('500 32px "Plus Jakarta Sans"', textSample),
+        document.fonts.load('500 32px "Noto Sans Tamil"', textSample),
+        document.fonts.load('400 48px "Noto Color Emoji"', textSample),
+      ]),
+      new Promise((r) => setTimeout(r, 3000)),
+    ]);
   } catch {
     // proceed with OS fonts
   }

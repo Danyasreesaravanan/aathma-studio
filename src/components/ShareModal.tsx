@@ -65,9 +65,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const isLocalOrigin =
     shareUrl.includes('localhost') || shareUrl.includes('127.0.0.1') || !capabilities?.isRemoteHosted;
 
-  const bundleText = knownPlainPassword
-    ? `I created a private animated video surprise for ${video.recipientName} (${video.occasion}).\n\nOpen Link: ${shareUrl}\nPassword: ${knownPlainPassword}`
-    : `I created a private animated video surprise for ${video.recipientName} (${video.occasion}).\n\nOpen Link: ${shareUrl}\n(Use the private password I shared with you)`;
+  const bundleText =
+    uiLanguage === 'ta'
+      ? knownPlainPassword
+        ? `${video.recipientName}, உங்களுக்காக ஒரு தனிப்பட்ட அனிமேஷன் சர்ப்ரைஸ் காத்திருக்கிறது ✨💌\n\nOpen Link: ${shareUrl}\nPassword: ${knownPlainPassword}`
+        : `${video.recipientName}, உங்களுக்காக ஒரு தனிப்பட்ட அனிமேஷன் சர்ப்ரைஸ் காத்திருக்கிறது ✨💌\n\nOpen Link: ${shareUrl}\n(நான் பகிர்ந்த தனிப்பட்ட password-ஐ பயன்படுத்தவும்)`
+      : knownPlainPassword
+        ? `I created a private animated surprise for ${video.recipientName} ✨💌\n\nOpen Link: ${shareUrl}\nPassword: ${knownPlainPassword}`
+        : `I created a private animated surprise for ${video.recipientName} ✨💌\n\nOpen Link: ${shareUrl}\n(Use the private password I shared with you)`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
@@ -159,6 +164,12 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               {copiedKey === 'bundle' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               <span>{copiedKey === 'bundle' ? t.shareModal.copied : t.shareModal.copyBundleBtn}</span>
             </button>
+
+            <p className="mt-2 text-[11px] leading-relaxed text-emerald-300/90">
+              {uiLanguage === 'ta'
+                ? '✓ சர்ப்ரைஸை பாதுகாக்க, Invite மெசேஜில் occasion / purpose மறைக்கப்பட்டுள்ளது.'
+                : '✓ Surprise-safe: Occasion & purpose stay hidden from the invite message until unlocked.'}
+            </p>
 
             <p className="mt-2.5 text-[11px] leading-relaxed text-stone-400">
               {t.shareModal.plaintextSecurityNote}

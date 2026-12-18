@@ -1,8 +1,9 @@
 FROM node:22-bookworm-slim
 
-# Install FFmpeg for fast low-RAM audio muxing (-c:v copy + AAC)
+# Install FFmpeg for fast low-RAM audio muxing (-c:v copy + AAC) + full Unicode color emoji support
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
+    fonts-noto-color-emoji \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 

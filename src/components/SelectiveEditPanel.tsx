@@ -1,16 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sliders, Music, Play, Square, Sparkles, Volume2 } from 'lucide-react';
+import { Sliders, Music, Play, Square, Sparkles, Volume2, Users } from 'lucide-react';
 import type {
   AnimationCategory,
   AnimationStyle,
   CameraShotType,
   CharacterActionType,
+  CharacterAppearanceSpec,
+  CharacterIdentityDNA,
   CharacterVisualStyle,
   ColorPaletteId,
   FacialExpressionType,
   LightingMood,
   MusicTrackId,
+  NarrativeStoryStructure,
   SceneBeat,
+  SceneTransitionType,
   SceneVisualSettings,
   SystemCapabilities,
   TypographyAnimation,
@@ -62,12 +66,15 @@ const CAMERA_SHOTS: CameraShotType[] = [
   'tracking_side',
   'dolly_push_in',
   'emotional_closeup',
+  'extreme_closeup',
+  'follow_character',
   'gentle_orbit',
   'low_angle_hero',
   'pan_horizon',
 ];
 const CHAR_ACTIONS: CharacterActionType[] = [
   'walking_in',
+  'running_towards',
   'standing_gaze',
   'looking_at_partner',
   'holding_hands',
@@ -79,7 +86,71 @@ const CHAR_ACTIONS: CharacterActionType[] = [
   'romantic_kiss',
   'waving_celebrating',
   'comfort_shoulder',
+  'crying_comfort',
 ];
+const STORY_STRUCTURES: NarrativeStoryStructure[] = [
+  'visual_poetry',
+  'short_film_arc',
+  'character_journey',
+  'cinematic_montage',
+  'fantasy_odyssey',
+];
+const TRANSITIONS: SceneTransitionType[] = [
+  'smooth_dissolve',
+  'stars_to_particles',
+  'rain_to_blossoms',
+  'light_iris_reveal',
+  'portal_walkthrough',
+  'petal_sweep',
+  'golden_dissolve',
+];
+const HAIR_STYLES: Array<CharacterAppearanceSpec['hairStyle']> = [
+  'long_flowing',
+  'braided_waves',
+  'curly_bob',
+  'short_tapered',
+  'side_parted',
+  'messy_waves',
+];
+const OUTFIT_STYLES: Array<CharacterAppearanceSpec['outfitStyle']> = [
+  'flowing_dress',
+  'traditional_saree',
+  'casual_knit',
+  'tailored_coat',
+  'festive_kurta',
+  'hoodie_casual',
+];
+const DEFAULT_CHARACTER_DNA: CharacterIdentityDNA = {
+  consistencySeed: 4201,
+  sender: {
+    role: 'sender',
+    genderPresentation: 'neutral',
+    skinToneHex: '#d7a17d',
+    skinShadowHex: '#b27a57',
+    hairStyle: 'side_parted',
+    hairColorHex: '#231b1c',
+    outfitStyle: 'tailored_coat',
+    outfitPrimaryHex: '#29354d',
+    outfitAccentHex: '#f6d27a',
+    eyeColorHex: '#2a1d19',
+    hasGlasses: false,
+    ageScale: 1,
+  },
+  recipient: {
+    role: 'recipient',
+    genderPresentation: 'neutral',
+    skinToneHex: '#dfa985',
+    skinShadowHex: '#b98360',
+    hairStyle: 'long_flowing',
+    hairColorHex: '#281d1d',
+    outfitStyle: 'flowing_dress',
+    outfitPrimaryHex: '#a34767',
+    outfitAccentHex: '#fde8cb',
+    eyeColorHex: '#281c18',
+    hasGlasses: false,
+    ageScale: 1,
+  },
+};
 const EXPRESSIONS: FacialExpressionType[] = [
   'smiling',
   'tender_gaze',
@@ -114,6 +185,12 @@ const ENVIRONMENTS: VisualEnvironment[] = [
   'firefly_bamboo_forest',
   'monsoon_rooftop',
   'cosmic_nebula_dream',
+  'emerald_waterfall',
+  'rainy_neon_street',
+  'fantasy_kingdom',
+  'sunlit_beach',
+  'cozy_indoor_window',
+  'futuristic_skyline',
 ];
 
 const STYLES: AnimationStyle[] = [
@@ -139,6 +216,10 @@ const PALETTES: ColorPaletteId[] = [
   'royal_burgundy',
   'ocean_bioluminescent',
   'ivory_champagne',
+  'sunlit_sky_azure',
+  'spring_pastel_bloom',
+  'cyber_neon_indigo',
+  'hearth_amber_home',
 ];
 
 const LIGHTINGS: LightingMood[] = [
@@ -189,6 +270,12 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
   const [characterStyle, setCharacterStyle] = useState<CharacterVisualStyle>(
     currentSettings.characterStyle || 'illustrated_2d'
   );
+  const [storyStructure, setStoryStructure] = useState<NarrativeStoryStructure>(
+    currentSettings.storyStructure || 'short_film_arc'
+  );
+  const [characterDNA, setCharacterDNA] = useState<CharacterIdentityDNA>(
+    currentSettings.characterDNA || DEFAULT_CHARACTER_DNA
+  );
   const [fontStyle, setFontStyle] = useState<TypographyFontStyle>(
     currentSettings.typography?.fontStyle || 'romantic_serif'
   );
@@ -221,6 +308,8 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
   useEffect(() => {
     setAnimationCategory(currentSettings.animationCategory || 'cinematic_hybrid');
     setCharacterStyle(currentSettings.characterStyle || 'illustrated_2d');
+    setStoryStructure(currentSettings.storyStructure || 'short_film_arc');
+    setCharacterDNA(currentSettings.characterDNA || DEFAULT_CHARACTER_DNA);
     setFontStyle(currentSettings.typography?.fontStyle || 'romantic_serif');
     setFontSizeScale(currentSettings.typography?.fontSizeScale || 'large');
     setTextColor(currentSettings.typography?.colorTheme || 'auto_palette');
@@ -268,12 +357,33 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
     );
   };
 
+  const updateCharacterSpec = (
+    role: 'sender' | 'recipient',
+    patch: Partial<CharacterAppearanceSpec>
+  ) => {
+    setCharacterDNA((prev) => ({
+      ...prev,
+      [role]: { ...prev[role], ...patch },
+    }));
+  };
+
+  const handleCharactersOnly = async () => {
+    audioRef.current?.pause();
+    setPlayingPreview(false);
+    await onApplySelective(
+      { characterStyle, characterDNA },
+      'Characters Updated (Identity & Wardrobe)'
+    );
+  };
+
   const handleFullSelective = async () => {
     audioRef.current?.pause();
     setPlayingPreview(false);
     await onApplySelective({
       animationCategory,
       characterStyle,
+      storyStructure,
+      characterDNA,
       typography: {
         fontStyle,
         fontSizeScale,
@@ -303,8 +413,8 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         <h3 className="font-display text-xl font-semibold text-white">{t.workspace.selectiveEditHeading}</h3>
       </div>
 
-      {/* Animation Engine & Character Style */}
-      <div className="mb-4 grid gap-3 rounded-2xl border border-white/10 bg-black/25 p-3.5 sm:grid-cols-2">
+      {/* Animation Engine, Character Style & Story Structure */}
+      <div className="mb-4 grid gap-3 rounded-2xl border border-white/10 bg-black/25 p-3.5 sm:grid-cols-3">
         <div>
           <label className="mb-1 block text-[11px] font-medium text-amber-200">Animation Category</label>
           <select
@@ -332,6 +442,110 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
               </option>
             ))}
           </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-amber-200">Story Structure</label>
+          <select
+            value={storyStructure}
+            onChange={(e) => setStoryStructure(e.target.value as NarrativeStoryStructure)}
+            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+          >
+            {STORY_STRUCTURES.map((st) => (
+              <option key={st} value={st}>
+                {t.storyStructures[st]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Change Only Characters (Identity & Wardrobe DNA) */}
+      <div className="mb-4 rounded-2xl border border-white/10 bg-black/25 p-3.5">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
+            <Users className="h-3.5 w-3.5" />
+            <span>Characters Identity DNA (Consistent Across Scenes)</span>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleCharactersOnly}
+            className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/20 disabled:opacity-50"
+          >
+            Change Only Characters
+          </button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(['sender', 'recipient'] as const).map((roleKey) => {
+            const spec = characterDNA[roleKey];
+            return (
+              <div key={roleKey} className="rounded-xl border border-white/10 bg-black/30 p-2.5">
+                <div className="mb-2 text-[11px] font-semibold capitalize text-stone-200">
+                  {roleKey === 'sender' ? 'Sender Character' : 'Recipient Character'}
+                </div>
+                <div className="grid gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-0.5 block text-[10px] text-stone-400">Hair Style</label>
+                      <select
+                        value={spec.hairStyle}
+                        onChange={(e) =>
+                          updateCharacterSpec(roleKey, {
+                            hairStyle: e.target.value as CharacterAppearanceSpec['hairStyle'],
+                          })
+                        }
+                        className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] capitalize text-white outline-none"
+                      >
+                        {HAIR_STYLES.map((hs) => (
+                          <option key={hs} value={hs}>
+                            {hs.replace(/_/g, ' ')}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-0.5 block text-[10px] text-stone-400">Outfit</label>
+                      <select
+                        value={spec.outfitStyle}
+                        onChange={(e) =>
+                          updateCharacterSpec(roleKey, {
+                            outfitStyle: e.target.value as CharacterAppearanceSpec['outfitStyle'],
+                          })
+                        }
+                        className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] capitalize text-white outline-none"
+                      >
+                        {OUTFIT_STYLES.map((os) => (
+                          <option key={os} value={os}>
+                            {os.replace(/_/g, ' ')}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-stone-300">
+                    <label className="flex items-center gap-1.5">
+                      <span>Outfit Tone</span>
+                      <input
+                        type="color"
+                        value={spec.outfitPrimaryHex}
+                        onChange={(e) => updateCharacterSpec(roleKey, { outfitPrimaryHex: e.target.value })}
+                        className="h-5 w-7 cursor-pointer rounded border border-white/20 bg-transparent"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={spec.hasGlasses}
+                        onChange={(e) => updateCharacterSpec(roleKey, { hasGlasses: e.target.checked })}
+                        className="h-3.5 w-3.5 accent-amber-400"
+                      />
+                      <span>Glasses</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -473,6 +687,34 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
                 {WEATHERS.map((w) => (
                   <option key={w} value={w}>
                     {w.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-stone-300">Scene Environment</label>
+              <select
+                value={activeSceneBeat.environment}
+                onChange={(e) => updateSelectedBeat({ environment: e.target.value as VisualEnvironment })}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+              >
+                {ENVIRONMENTS.map((env) => (
+                  <option key={env} value={env}>
+                    {t.environments[env]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-stone-300">Scene Transition</label>
+              <select
+                value={activeSceneBeat.transitionIn || 'smooth_dissolve'}
+                onChange={(e) => updateSelectedBeat({ transitionIn: e.target.value as SceneTransitionType })}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+              >
+                {TRANSITIONS.map((tr) => (
+                  <option key={tr} value={tr}>
+                    {t.transitions[tr]}
                   </option>
                 ))}
               </select>

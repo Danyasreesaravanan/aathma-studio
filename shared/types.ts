@@ -77,7 +77,13 @@ export type VisualEnvironment =
   | 'mountain_temple_dawn'
   | 'firefly_bamboo_forest'
   | 'monsoon_rooftop'
-  | 'cosmic_nebula_dream';
+  | 'cosmic_nebula_dream'
+  | 'emerald_waterfall'
+  | 'rainy_neon_street'
+  | 'fantasy_kingdom'
+  | 'sunlit_beach'
+  | 'cozy_indoor_window'
+  | 'futuristic_skyline';
 
 export type AnimationStyle =
   | 'cinematic_watercolor'
@@ -100,7 +106,11 @@ export type ColorPaletteId =
   | 'peach_blossom'
   | 'royal_burgundy'
   | 'ocean_bioluminescent'
-  | 'ivory_champagne';
+  | 'ivory_champagne'
+  | 'sunlit_sky_azure'
+  | 'spring_pastel_bloom'
+  | 'cyber_neon_indigo'
+  | 'hearth_amber_home';
 
 export type LightingMood =
   | 'candlelight_warm'
@@ -136,18 +146,37 @@ export type CharacterVisualStyle =
   | 'warm_storybook'
   | 'silhouette_poetic';
 
+export type NarrativeStoryStructure =
+  | 'visual_poetry'
+  | 'short_film_arc'
+  | 'character_journey'
+  | 'cinematic_montage'
+  | 'fantasy_odyssey';
+
+export type SceneTransitionType =
+  | 'smooth_dissolve'
+  | 'stars_to_particles'
+  | 'rain_to_blossoms'
+  | 'light_iris_reveal'
+  | 'portal_walkthrough'
+  | 'petal_sweep'
+  | 'golden_dissolve';
+
 export type CameraShotType =
   | 'wide_establishing'
   | 'medium_two_shot'
   | 'tracking_side'
   | 'dolly_push_in'
   | 'emotional_closeup'
+  | 'extreme_closeup'
+  | 'follow_character'
   | 'gentle_orbit'
   | 'low_angle_hero'
   | 'pan_horizon';
 
 export type CharacterActionType =
   | 'walking_in'
+  | 'running_towards'
   | 'standing_gaze'
   | 'looking_at_partner'
   | 'holding_hands'
@@ -158,7 +187,8 @@ export type CharacterActionType =
   | 'kneeling_proposal'
   | 'romantic_kiss'
   | 'waving_celebrating'
-  | 'comfort_shoulder';
+  | 'comfort_shoulder'
+  | 'crying_comfort';
 
 export type FacialExpressionType =
   | 'smiling'
@@ -241,6 +271,7 @@ export interface SceneBeat {
   characterAction: CharacterActionType;
   expression: FacialExpressionType;
   weatherEffect: WeatherEffectType;
+  transitionIn?: SceneTransitionType;
   storyCaptionHint: string;
 }
 
@@ -266,6 +297,7 @@ export interface OptionalPersonalization {
   preferredLighting?: LightingMood | 'auto';
   preferredAnimationCategory?: AnimationCategory | 'auto';
   preferredCharacterStyle?: CharacterVisualStyle | 'auto';
+  preferredStoryStructure?: NarrativeStoryStructure | 'auto';
   preferredTypography?: Partial<TypographyConfig>;
   extraPersonalContext?: string;
 }
@@ -321,6 +353,8 @@ export interface EmotionAnalysis {
   recommendedMusic: MusicTrackId;
   recommendedAnimationCategory?: AnimationCategory;
   recommendedCharacterStyle?: CharacterVisualStyle;
+  recommendedStoryStructure?: NarrativeStoryStructure;
+  creativeConceptNote?: string;
   recommendedTypography?: TypographyConfig;
   characterDNA?: CharacterIdentityDNA;
   storyboard?: SceneBeat[];
@@ -349,6 +383,7 @@ export interface SceneVisualSettings {
   seed: number;
   animationCategory?: AnimationCategory;
   characterStyle?: CharacterVisualStyle;
+  storyStructure?: NarrativeStoryStructure;
   typography?: TypographyConfig;
   characterDNA?: CharacterIdentityDNA;
   storyboard?: SceneBeat[];

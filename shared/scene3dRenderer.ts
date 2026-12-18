@@ -116,7 +116,7 @@ function parseColor(hex: string, fallback = '#ffffff'): THREE.Color {
 }
 
 function getWebGLScale(width: number, height: number, isSoftwareGL: boolean): number {
-  if (isSoftwareGL) return 0.38;
+  if (isSoftwareGL) return 0.54;
   // At 1080p/4K keep smooth hardware fill-rate while Canvas2D renders razor-sharp vector typography on top
   if (Math.max(width, height) >= 1800) return 0.72;
   return 1.0;
@@ -743,24 +743,49 @@ function rebuildWorldStage(
   state.skyMesh = skyMesh;
   scene.fog = new THREE.FogExp2(palette.skyHorizon, 0.022);
 
-  // Sun / Moon orb
-  const isDawnOrGolden = env === 'mountain_temple_dawn' || env === 'golden_meadow' || env === 'cherry_blossom_breeze';
-  const sunMoonGeo = new THREE.SphereGeometry(2.6, 24, 24);
+  // Sun / Moon orb (warm sunlit disk in daylight/beach/waterfall, soft moon at night)
+  const isDawnOrGolden =
+    palette.isDaylight ||
+    env === 'mountain_temple_dawn' ||
+    env === 'golden_meadow' ||
+    env === 'cherry_blossom_breeze' ||
+    env === 'sunlit_beach' ||
+    env === 'emerald_waterfall';
+  const sunMoonGeo = new THREE.SphereGeometry(isDawnOrGolden ? 3.1 : 2.5, 20, 16);
   const sunMoonMat = new THREE.MeshBasicMaterial({
     color: isDawnOrGolden ? palette.accentPrimary : '#fff7ed',
   });
   const sunMoonMesh = new THREE.Mesh(sunMoonGeo, sunMoonMat);
-  sunMoonMesh.position.set(0, 7.2, -26);
+  sunMoonMesh.position.set(env === 'cozy_indoor_window' ? 2.4 : 0, 7.2, -26);
+  sunMoonMesh.visible = env !== 'futuristic_skyline';
   scene.add(sunMoonMesh);
   state.sunMoonMesh = sunMoonMesh;
 
-  // 2. Ground / Water Plane (low poly count keeps software SwiftShader 10x faster with identical look!)
-  const isWaterStage = env === 'starry_shoreline' || env === 'rainy_window' || env === 'monsoon_rooftop';
+  // 2. Ground / Water / Indoor Hardwood Stage
+  const isWaterStage =
+    env === 'starry_shoreline' ||
+    env === 'sunlit_beach' ||
+    env === 'emerald_waterfall' ||
+    env === 'rainy_window' ||
+    env === 'monsoon_rooftop' ||
+    env === 'rainy_neon_street';
   const groundGeo = new THREE.PlaneGeometry(58, 42, 6, 4);
+  const groundColor =
+    env === 'sunlit_beach'
+      ? '#0ea5e9'
+      : env === 'emerald_waterfall'
+        ? '#0d9488'
+        : env === 'rainy_neon_street'
+          ? '#0f172a'
+          : env === 'cozy_indoor_window'
+            ? '#451a03'
+            : isWaterStage
+              ? palette.skyMid
+              : palette.silhouetteMid;
   const groundMat = new THREE.MeshStandardMaterial({
-    color: isWaterStage ? palette.skyMid : palette.silhouetteMid,
-    roughness: isWaterStage ? 0.12 : 0.82,
-    metalness: isWaterStage ? 0.65 : 0.06,
+    color: groundColor,
+    roughness: env === 'rainy_neon_street' ? 0.08 : isWaterStage ? 0.14 : 0.78,
+    metalness: env === 'rainy_neon_street' ? 0.85 : isWaterStage ? 0.62 : 0.08,
   });
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
@@ -769,27 +794,29 @@ function rebuildWorldStage(
   if (isWaterStage) {
     ground.position.y = -0.02;
     state.waterPlane = ground;
-    // Shoreline pebble stage for standing dry
+    const stageColor = env === 'sunlit_beach' ? '#f5d0a9' : env === 'rainy_neon_street' ? '#1e293b' : palette.silhouetteFar;
     const sandStage = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.2, 3.6, 0.14, 28),
-      new THREE.MeshStandardMaterial({ color: palette.silhouetteFar, roughness: 0.9 })
+      new THREE.CylinderGeometry(3.4, 3.8, 0.14, 48),
+      new THREE.MeshStandardMaterial({ color: stageColor, roughness: 0.88 })
     );
     sandStage.position.set(0, -0.04, 0);
     sandStage.receiveShadow = true;
     scene.add(sandStage);
   }
 
-  // 3. Distant Sculpted Mountains / Horizon Hills
-  const mtnMat = new THREE.MeshStandardMaterial({
-    color: palette.silhouetteFar,
-    roughness: 0.92,
-    flatShading: true,
-  });
-  for (let i = 0; i < 9; i++) {
-    const h = 3.2 + rng() * 4.8;
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(3.8 + rng() * 2.4, h, 5), mtnMat);
-    peak.position.set(-16 + i * 4.0 + (rng() - 0.5) * 1.4, h * 0.45, -16 - rng() * 7);
-    scene.add(peak);
+  // 3. Distant Hills / Skyline Backdrop (omitted cleanly for indoor room!)
+  if (env !== 'cozy_indoor_window' && env !== 'rainy_neon_street' && env !== 'futuristic_skyline') {
+    const mtnMat = new THREE.MeshStandardMaterial({
+      color: palette.silhouetteFar,
+      roughness: 0.92,
+      flatShading: true,
+    });
+    for (let i = 0; i < 9; i++) {
+      const h = 3.2 + rng() * 4.8;
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(3.8 + rng() * 2.4, h, 5), mtnMat);
+      peak.position.set(-16 + i * 4.0 + (rng() - 0.5) * 1.4, h * 0.45, -16 - rng() * 7);
+      scene.add(peak);
+    }
   }
 
   // 4. Environment-specific Landmarks
@@ -874,22 +901,133 @@ function rebuildWorldStage(
     }
   }
 
-  // 5. 3D Starfield & Weather Particle System
-  const isSW = state.canvas.dataset.sw === '1';
-  const starGeo = new THREE.BufferGeometry();
-  const starCount = isSW ? 110 : 240;
-  const starPos = new Float32Array(starCount * 3);
-  for (let i = 0; i < starCount; i++) {
-    starPos[i * 3] = (rng() - 0.5) * 56;
-    starPos[i * 3 + 1] = 2.0 + rng() * 24;
-    starPos[i * 3 + 2] = -12 - rng() * 28;
+  // New Worlds: Waterfall, Sunlit Beach, Rainy Neon City, Fantasy Kingdom, Cozy Indoor, Futuristic Skyline
+  if (env === 'emerald_waterfall') {
+    const cliffMat = new THREE.MeshStandardMaterial({ color: '#064e3b', roughness: 0.85, flatShading: true });
+    for (const cx of [-2.8, 2.8]) {
+      const cliff = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.4, 6.2, 6), cliffMat);
+      cliff.position.set(cx, 2.8, -6.5);
+      scene.add(cliff);
+    }
+    const fallMat = new THREE.MeshStandardMaterial({
+      color: '#67e8f9',
+      emissive: '#0891b2',
+      emissiveIntensity: 0.65,
+      transparent: true,
+      opacity: 0.82,
+    });
+    const falls = new THREE.Mesh(new THREE.BoxGeometry(2.1, 6.2, 0.35), fallMat);
+    falls.position.set(0, 2.9, -6.4);
+    scene.add(falls);
+  } else if (env === 'sunlit_beach') {
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.85 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.6 });
+    for (const [px, tilt] of [[-3.3, 0.14], [3.4, -0.15]] as Array<[number, number]>) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.2, 3.8, 8), trunkMat);
+      trunk.position.set(px, 1.8, -2.8);
+      trunk.rotation.z = tilt;
+      scene.add(trunk);
+      for (let f = 0; f < 5; f++) {
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.5, 5), leafMat);
+        frond.position.set(px - tilt * 2.2, 3.6, -2.8);
+        frond.rotation.z = Math.PI * 0.4 + f * 0.9;
+        frond.rotation.y = f * 1.25;
+        scene.add(frond);
+      }
+    }
+  } else if (env === 'rainy_neon_street' || env === 'futuristic_skyline') {
+    const bldgMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.45, metalness: 0.4 });
+    const neonMat = new THREE.MeshBasicMaterial({ color: env === 'futuristic_skyline' ? '#22d3ee' : '#f472b6' });
+    for (let i = 0; i < 12; i++) {
+      const bw = 1.1 + rng() * 1.2;
+      const bh = 3.2 + rng() * 7.2;
+      const bx = -13 + i * 2.35;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 1.6), bldgMat);
+      b.position.set(bx, bh / 2, -10 - rng() * 4);
+      scene.add(b);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.72, 0.12, 0.08), neonMat);
+      strip.position.set(bx, bh * 0.72, b.position.z + 0.85);
+      scene.add(strip);
+    }
+    if (env === 'rainy_neon_street') {
+      const poleMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.8 });
+      const lampMat = new THREE.MeshBasicMaterial({ color: '#fde68a' });
+      for (const lx of [-2.4, 2.4]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 3.4, 8), poleMat);
+        pole.position.set(lx, 1.7, -1.8);
+        scene.add(pole);
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), lampMat);
+        globe.position.set(lx, 3.45, -1.8);
+        scene.add(globe);
+        state.fireflyOrbs.push(globe);
+      }
+    } else {
+      const haloRing = new THREE.Mesh(
+        new THREE.TorusGeometry(6.2, 0.08, 8, 48),
+        new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.72 })
+      );
+      haloRing.position.set(0, 4.2, -12);
+      haloRing.rotation.x = 1.28;
+      scene.add(haloRing);
+    }
+  } else if (env === 'fantasy_kingdom') {
+    const stoneMat = new THREE.MeshStandardMaterial({ color: '#3b2d54', roughness: 0.75 });
+    const spireMat = new THREE.MeshStandardMaterial({ color: '#a855f7', emissive: '#7e22ce', emissiveIntensity: 0.35 });
+    for (const [fx, fy, fz, sc] of [[-4.2, 3.6, -9, 1.0], [4.3, 4.1, -10.5, 1.2], [0, 5.2, -14, 1.4]]) {
+      const isle = new THREE.Mesh(new THREE.ConeGeometry(1.5 * sc, 1.4 * sc, 6), stoneMat);
+      isle.position.set(fx, fy - 0.8 * sc, fz);
+      isle.rotation.z = Math.PI;
+      scene.add(isle);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * sc, 0.34 * sc, 1.6 * sc, 8), stoneMat);
+      tower.position.set(fx, fy + 0.6 * sc, fz);
+      scene.add(tower);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.4 * sc, 0.9 * sc, 8), spireMat);
+      roof.position.set(fx, fy + 1.8 * sc, fz);
+      scene.add(roof);
+    }
+  } else if (env === 'cozy_indoor_window') {
+    const wallMat = new THREE.MeshStandardMaterial({ color: '#2c1810', roughness: 0.85 });
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(16, 9, 0.4), wallMat);
+    backWall.position.set(0, 4.2, -4.5);
+    scene.add(backWall);
+    const windowGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 3.0),
+      new THREE.MeshBasicMaterial({ color: '#fed7aa' })
+    );
+    windowGlow.position.set(0, 2.7, -4.25);
+    scene.add(windowGlow);
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.1, 0.12), wallMat);
+    mullion.position.set(0, 2.7, -4.2);
+    scene.add(mullion);
+    const vertMullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.1, 0.12), wallMat);
+    vertMullion.position.set(0, 2.7, -4.2);
+    scene.add(vertMullion);
   }
-  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  const starPoints = new THREE.Points(
-    starGeo,
-    new THREE.PointsMaterial({ color: '#fef9c3', size: 0.16, transparent: true, opacity: 0.85 })
-  );
-  scene.add(starPoints);
+
+  // 5. 3D Starfield (ONLY when night/cosmic outdoors — never on bright daylight or indoor room!)
+  const isSW = state.canvas.dataset.sw === '1';
+  const showStars3D =
+    !palette.isDaylight &&
+    env !== 'sunlit_beach' &&
+    env !== 'emerald_waterfall' &&
+    env !== 'cozy_indoor_window' &&
+    env !== 'rainy_neon_street';
+  if (showStars3D) {
+    const starGeo = new THREE.BufferGeometry();
+    const starCount = isSW ? 110 : 240;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      starPos[i * 3] = (rng() - 0.5) * 56;
+      starPos[i * 3 + 1] = 2.0 + rng() * 24;
+      starPos[i * 3 + 2] = -12 - rng() * 28;
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const starPoints = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({ color: '#fef9c3', size: 0.16, transparent: true, opacity: 0.85 })
+    );
+    scene.add(starPoints);
+  }
 
   const particleGeo =
     weather === 'rain_puddles'
@@ -1226,8 +1364,50 @@ function choreographPair3D(
       s.root.rotation.y = 0.45;
       r.root.rotation.y = -0.45;
 
-      s.leftShoulder.rotation.z = 2.4 + Math.sin(tSec * 6) * 0.35;
-      r.rightShoulder.rotation.z = -2.4 - Math.sin(tSec * 6) * 0.35;
+      s.leftShoulder.rotation.z = -(2.35 + Math.sin(tSec * 6) * 0.35);
+      r.rightShoulder.rotation.z = 2.35 + Math.sin(tSec * 6) * 0.35;
+      break;
+    }
+
+    case 'running_towards': {
+      const dist = 2.8 - ease * 2.25;
+      const stride = Math.sin(tSec * 9.5) * (1 - smoothstep(clamp01((localProgress - 0.82) / 0.18)));
+      s.root.position.set(-dist, Math.abs(stride) * 0.08, 0);
+      r.root.position.set(dist, Math.abs(stride) * 0.08, 0);
+      s.root.rotation.y = 1.38 - ease * 0.45;
+      r.root.rotation.y = -1.38 + ease * 0.45;
+      s.torso.rotation.x = 0.22 * (1 - ease * 0.7);
+      r.torso.rotation.x = 0.22 * (1 - ease * 0.7);
+      s.leftHip.rotation.x = stride * 0.72;
+      s.rightHip.rotation.x = -stride * 0.72;
+      s.leftKnee.rotation.x = Math.max(0, -stride * 0.85);
+      s.rightKnee.rotation.x = Math.max(0, stride * 0.85);
+      s.rightShoulder.rotation.x = stride * 0.65 - 0.3;
+      s.leftShoulder.rotation.x = -stride * 0.65 - 0.3;
+
+      r.leftHip.rotation.x = -stride * 0.72;
+      r.rightHip.rotation.x = stride * 0.72;
+      r.leftKnee.rotation.x = Math.max(0, stride * 0.85);
+      r.rightKnee.rotation.x = Math.max(0, -stride * 0.85);
+      r.leftShoulder.rotation.x = stride * 0.65 - 0.3;
+      r.rightShoulder.rotation.x = -stride * 0.65 - 0.3;
+      break;
+    }
+
+    case 'crying_comfort': {
+      s.root.position.set(-0.36, 0, 0);
+      r.root.position.set(0.34, 0, 0);
+      s.root.rotation.y = 0.88;
+      r.root.rotation.y = -0.75;
+      r.torso.rotation.x = 0.14;
+      r.headGroup.rotation.x = 0.18;
+      r.leftShoulder.rotation.x = -1.35;
+      r.leftElbow.rotation.x = -1.45;
+      // Sender gently wraps comforting arm around shoulder + reaches reassuringly
+      s.torso.rotation.x = 0.1;
+      s.rightShoulder.rotation.x = -0.72;
+      s.rightShoulder.rotation.z = -0.82;
+      s.rightElbow.rotation.x = -0.58;
       break;
     }
 
@@ -1267,7 +1447,12 @@ function choreographPair3D(
   }
 
   applyFacialExpression(s, expression, tSec, 0.3);
-  applyFacialExpression(r, action === 'kneeling_proposal' ? 'touched_amazed' : expression, tSec, 1.9);
+  applyFacialExpression(
+    r,
+    action === 'kneeling_proposal' ? 'touched_amazed' : action === 'crying_comfort' ? 'teary_sad' : expression,
+    tSec,
+    1.9
+  );
 }
 
 function positionCamera3D(
@@ -1296,6 +1481,20 @@ function positionCamera3D(
       const closeZ = (2.7 - ease * 0.25) * (aspect < 0.8 ? 1.35 : 1.0);
       camera.position.set(Math.sin(tSec * 0.3) * 0.12, focusY + 0.24, closeZ);
       camera.lookAt(0, focusY + 0.22, 0);
+      break;
+    }
+    case 'extreme_closeup': {
+      camera.fov = 23;
+      const extZ = (2.05 - ease * 0.2) * (aspect < 0.8 ? 1.35 : 1.0);
+      camera.position.set(Math.sin(tSec * 0.25) * 0.08, focusY + 0.28, extZ);
+      camera.lookAt(0, focusY + 0.26, 0);
+      break;
+    }
+    case 'follow_character': {
+      camera.fov = 40;
+      const leadX = (1 - ease) * -1.45;
+      camera.position.set(leadX + 0.65, focusY + 0.22, (4.3 - ease * 0.8) * portraitBoost);
+      camera.lookAt(leadX * 0.85, focusY + 0.1, 0);
       break;
     }
     case 'dolly_push_in': {

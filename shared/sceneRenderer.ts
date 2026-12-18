@@ -12,6 +12,7 @@ import type {
   LightingMood,
   MessageSegment,
   SceneBeat,
+  SceneTransitionType,
   SceneVisualSettings,
   TypographyConfig,
   TypographyFontStyle,
@@ -187,7 +188,7 @@ const FONT_FALLBACK_SUFFIX =
   '"Noto Sans Tamil", "Nirmala UI", "Lohit Tamil", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", Georgia, serif';
 const FONT_STACK_SERIF = `"Cormorant Garamond", ${FONT_FALLBACK_SUFFIX}`;
 const FONT_STACK_ROMANTIC = `"Playfair Display", "Cormorant Garamond", ${FONT_FALLBACK_SUFFIX}`;
-const FONT_STACK_CINEMA = `"Cinzel", "Cormorant Garamond", ${FONT_FALLBACK_SUFFIX}`;
+const FONT_STACK_CINEMA = `"Cormorant Garamond", "Playfair Display", ${FONT_FALLBACK_SUFFIX}`;
 const FONT_STACK_HANDWRITTEN = `"Caveat", "Cormorant Garamond", ${FONT_FALLBACK_SUFFIX}`;
 const FONT_STACK_SANS =
   '"Plus Jakarta Sans", "Noto Sans Tamil", "Nirmala UI", "Lohit Tamil", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", system-ui, sans-serif';
@@ -1360,6 +1361,86 @@ function drawRelationshipCharacters(
       return;
     }
 
+    if (act === 'running_towards') {
+      const gap = lerp(185, 36, bp);
+      const runCycle = bp < 0.88 ? Math.sin(tSec * 9.5) * 1.15 : 0;
+      const strideLift = Math.abs(runCycle) * 7 * charScale;
+      drawBodyRig(ctx, {
+        x: centerX - gap * charScale,
+        y: charBaseY - strideLift,
+        scale: charScale,
+        facing: 1,
+        t: tSec,
+        kneelFactor: 0,
+        walkSwing: runCycle,
+        torsoLean: 0.2 * (1 - bp * 0.7),
+        headTilt: -0.05,
+        eyesClosed: false,
+        armReachX: 38,
+        armReachY: -116,
+        backArmX: -12,
+        backArmY: -94,
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + gap * charScale,
+        y: charBaseY - strideLift * 0.9,
+        scale: charScale,
+        facing: -1,
+        t: tSec + 0.35,
+        kneelFactor: 0,
+        walkSwing: -runCycle,
+        torsoLean: 0.2 * (1 - bp * 0.7),
+        headTilt: 0.05,
+        eyesClosed: false,
+        armReachX: 38,
+        armReachY: -116,
+        backArmX: -12,
+        backArmY: -94,
+        style: styleB,
+      });
+      return;
+    }
+
+    if (act === 'crying_comfort') {
+      const halfGap = 19 * charScale;
+      drawBodyRig(ctx, {
+        x: centerX - halfGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: 1,
+        t: tSec,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: 0.12,
+        headTilt: 0.1,
+        eyesClosed: false,
+        armReachX: 36,
+        armReachY: -130,
+        backArmX: 28,
+        backArmY: -108,
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + halfGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: -1,
+        t: tSec + 0.4,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: 0.16,
+        headTilt: -0.18,
+        eyesClosed: true,
+        armReachX: 14,
+        armReachY: -146,
+        backArmX: 26,
+        backArmY: -118,
+        style: { ...styleB, expression: 'teary_sad' },
+      });
+      return;
+    }
+
     if (act === 'walking_in' || act === 'holding_hands' || act === 'waving_celebrating' || act === 'looking_at_partner' || act === 'turning_around' || act === 'standing_gaze') {
       const walkGap = act === 'walking_in' ? lerp(155, 42, bp) : act === 'standing_gaze' ? 92 : 44;
       const walkSwing = act === 'walking_in' && bp < 0.92 ? Math.sin(tSec * 4.8) : 0;
@@ -1674,6 +1755,94 @@ function drawRelationshipCharacters(
 /**
  * Renders one deterministic high-atmosphere cinema frame at time `tSec` onto `ctx`.
  */
+function drawCreativeTransitionEffect(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  transition: SceneTransitionType | undefined,
+  boundaryAlpha: number,
+  localProgress: number,
+  tSec: number,
+  seed: number,
+  palette: PaletteColors,
+  scaleUnit: number
+): void {
+  const mode = transition || 'smooth_dissolve';
+  const entryWindow = localProgress < 0.18 ? 1 - smoothstep(0, 0.18, localProgress) : 0;
+  const exitWindow = localProgress > 0.88 ? smoothstep(0.88, 1.0, localProgress) : 0;
+  const strength = Math.max(entryWindow, exitWindow, boundaryAlpha < 1 ? 1 - boundaryAlpha : 0);
+  if (strength <= 0.01) return;
+
+  ctx.save();
+  if (mode === 'rain_to_blossoms' && entryWindow > 0.02) {
+    const parts = createSceneParticles(seed + 88, 28);
+    const morph = clamp01(localProgress / 0.18);
+    for (const p of parts) {
+      const px = p.x * width;
+      const py = ((p.y * height + tSec * 220 * (1 - morph)) % height);
+      if (morph < 0.48) {
+        ctx.strokeStyle = '#93c5fd';
+        ctx.globalAlpha = entryWindow * 0.7;
+        ctx.lineWidth = 2 * scaleUnit;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - 6 * scaleUnit, py + 28 * scaleUnit);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = palette.accentSecondary;
+        ctx.globalAlpha = entryWindow * 0.85;
+        ctx.beginPath();
+        ctx.ellipse(px, py, 9 * scaleUnit, 5 * scaleUnit, morph * 2 + p.phase, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (mode === 'stars_to_particles') {
+    const parts = createSceneParticles(seed + 91, 24);
+    ctx.globalCompositeOperation = 'screen';
+    for (const p of parts) {
+      const px = p.x * width + Math.sin(tSec * 2 + p.phase) * 24 * scaleUnit;
+      const py = lerp(height * 0.15, height * 0.78, p.y) + (1 - entryWindow) * 35 * scaleUnit;
+      ctx.globalAlpha = strength * 0.75;
+      ctx.fillStyle = palette.accentPrimary;
+      ctx.beginPath();
+      ctx.arc(px, py, (3 + p.size * 5) * scaleUnit, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (mode === 'light_iris_reveal') {
+    const maxR = Math.hypot(width, height) * 0.75;
+    const irisR = maxR * (0.25 + (1 - entryWindow) * 0.9);
+    const iris = ctx.createRadialGradient(width * 0.5, height * 0.5, irisR * 0.65, width * 0.5, height * 0.5, irisR);
+    iris.addColorStop(0, 'rgba(255,255,255,0)');
+    iris.addColorStop(1, 'rgba(8, 5, 16, 0.78)');
+    ctx.fillStyle = iris;
+    ctx.globalAlpha = strength;
+    ctx.fillRect(0, 0, width, height);
+  } else if (mode === 'portal_walkthrough') {
+    const r = Math.min(width, height) * (0.42 + (1 - entryWindow) * 0.35);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.strokeStyle = palette.accentPrimary;
+    ctx.lineWidth = (4 + strength * 6) * scaleUnit;
+    ctx.globalAlpha = strength * 0.65;
+    ctx.beginPath();
+    ctx.arc(width * 0.5, height * 0.62, r, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (mode === 'petal_sweep') {
+    const sweepX = (1 - entryWindow) * width * 1.15;
+    const grad = ctx.createLinearGradient(sweepX - 180 * scaleUnit, 0, sweepX + 180 * scaleUnit, 0);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.5, palette.glowSoft);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.globalAlpha = strength * 0.85;
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    ctx.fillStyle = mode === 'golden_dissolve' ? 'rgba(251, 191, 36, 0.16)' : 'rgba(6, 3, 14, 0.28)';
+    ctx.globalAlpha = strength;
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.restore();
+}
+
 export function renderSceneFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -1732,10 +1901,18 @@ export function renderSceneFrame(
       ctx.fillStyle = vig3d;
       ctx.fillRect(0, 0, width, height);
 
-      if (boundaryAlpha < 1) {
-        ctx.fillStyle = `rgba(6, 3, 14, ${(1 - boundaryAlpha) * 0.25})`;
-        ctx.fillRect(0, 0, width, height);
-      }
+      drawCreativeTransitionEffect(
+        ctx,
+        width,
+        height,
+        beat.transitionIn,
+        boundaryAlpha,
+        localProgress,
+        tSec,
+        settings.seed,
+        basePalette,
+        scaleUnit
+      );
 
       const report = drawKineticMessageLayer(
         ctx,
@@ -1773,9 +1950,21 @@ export function renderSceneFrame(
 
   switch (beat.cameraShot) {
     case 'emotional_closeup':
-      camZoom = lerp(1.56, 1.82, localProgress);
-      focusY = height * (isPortrait ? 0.61 : 0.63);
+      camZoom = lerp(1.62, 1.88, localProgress);
+      focusY = height * (isPortrait ? 0.62 : 0.63);
+      camPanY = -height * 0.065;
       camPanX = Math.sin(tSec * 0.35) * 6 * scaleUnit;
+      break;
+    case 'extreme_closeup':
+      camZoom = lerp(2.15, 2.48, localProgress);
+      focusY = height * (isPortrait ? 0.62 : 0.63);
+      camPanY = -height * 0.115;
+      camPanX = Math.sin(tSec * 0.25) * 4 * scaleUnit;
+      break;
+    case 'follow_character':
+      camZoom = 1.24;
+      camPanX = lerp(width * 0.08, -width * 0.08, localProgress);
+      focusY = height * 0.6;
       break;
     case 'dolly_push_in':
       camZoom = lerp(1.0, 1.28, localProgress);
@@ -1973,35 +2162,43 @@ export function renderSceneFrame(
     ctx.restore();
   }
 
-  // Starfield + Shooting star
-  const stars = createSceneParticles(settings.seed, 95);
-  ctx.save();
-  for (const s of stars) {
-    if (s.y > 0.68) continue;
-    const twinkle = 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(tSec * (1.5 + s.speed * 2.1) + s.phase));
-    ctx.globalAlpha = twinkle * (settings.lighting === 'golden_hour' ? 0.5 : 0.94);
-    ctx.fillStyle = s.layer > 0.8 ? '#ffffff' : basePalette.particleColor;
-    ctx.beginPath();
-    ctx.arc(s.x * width, s.y * height, s.size * 1.9 * scaleUnit, 0, Math.PI * 2);
-    ctx.fill();
+  // Starfield + Shooting star (ONLY on night/cosmic skies — omitted on daylight, sunny beach, waterfalls, neon city & indoor!)
+  const showStars2D =
+    !basePalette.isDaylight &&
+    activeEnv !== 'sunlit_beach' &&
+    activeEnv !== 'emerald_waterfall' &&
+    activeEnv !== 'cozy_indoor_window' &&
+    activeEnv !== 'rainy_neon_street';
+  if (showStars2D) {
+    const stars = createSceneParticles(settings.seed, 95);
+    ctx.save();
+    for (const s of stars) {
+      if (s.y > 0.68) continue;
+      const twinkle = 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(tSec * (1.5 + s.speed * 2.1) + s.phase));
+      ctx.globalAlpha = twinkle * (activeLighting === 'golden_hour' ? 0.5 : 0.94);
+      ctx.fillStyle = s.layer > 0.8 ? '#ffffff' : basePalette.particleColor;
+      ctx.beginPath();
+      ctx.arc(s.x * width, s.y * height, s.size * 1.9 * scaleUnit, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const shootMod = (tSec + (settings.seed % 7)) % 7;
+    if (shootMod < 1.35) {
+      const sp = shootMod / 1.35;
+      const sx = width * (0.16 + sp * 0.6);
+      const sy = height * (0.1 + sp * 0.22);
+      const grad = ctx.createLinearGradient(sx, sy, sx - 150 * scaleUnit, sy - 58 * scaleUnit);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.globalAlpha = Math.sin(sp * Math.PI);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.6 * scaleUnit;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - 150 * scaleUnit, sy - 58 * scaleUnit);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
-  const shootMod = (tSec + (settings.seed % 7)) % 7;
-  if (shootMod < 1.35) {
-    const sp = shootMod / 1.35;
-    const sx = width * (0.16 + sp * 0.6);
-    const sy = height * (0.1 + sp * 0.22);
-    const grad = ctx.createLinearGradient(sx, sy, sx - 150 * scaleUnit, sy - 58 * scaleUnit);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.globalAlpha = Math.sin(sp * Math.PI);
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = 2.6 * scaleUnit;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(sx - 150 * scaleUnit, sy - 58 * scaleUnit);
-    ctx.stroke();
-  }
-  ctx.restore();
 
   // 3. Environment Background & Scenery
   drawEnvironmentLayer(
@@ -2067,10 +2264,18 @@ export function renderSceneFrame(
   drawStyleOverlay(ctx, width, height, tSec, settings.animationStyle, basePalette, scaleUnit);
   ctx.restore();
 
-  if (boundaryAlpha < 1) {
-    ctx.fillStyle = `rgba(6, 3, 14, ${(1 - boundaryAlpha) * 0.25})`;
-    ctx.fillRect(0, 0, width, height);
-  }
+  drawCreativeTransitionEffect(
+    ctx,
+    width,
+    height,
+    beat.transitionIn,
+    boundaryAlpha,
+    localProgress,
+    tSec,
+    settings.seed,
+    basePalette,
+    scaleUnit
+  );
 
   const vig = ctx.createRadialGradient(
     width / 2,
@@ -2457,6 +2662,208 @@ function drawEnvironmentLayer(
       ctx.lineWidth = 2.2 * scaleUnit;
       ctx.beginPath();
       ctx.ellipse(px, py, pr * 2.1, pr * 0.45, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (env === 'emerald_waterfall') {
+      // Sculpted organic emerald cliff crags + soft misty waterfall + crescent plunge lagoon
+      ctx.save();
+      const fallX = width * 0.5;
+      const fallW = 128 * scaleUnit;
+      const crestY = horizonY - 175 * scaleUnit;
+
+      // Left sculpted mountain cliff ledge
+      ctx.fillStyle = palette.silhouetteFar;
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY + 12 * scaleUnit);
+      ctx.lineTo(0, crestY + 35 * scaleUnit);
+      ctx.quadraticCurveTo(width * 0.16, crestY - 30 * scaleUnit, width * 0.33, crestY - 8 * scaleUnit);
+      ctx.quadraticCurveTo(fallX - fallW * 0.42, crestY + 8 * scaleUnit, fallX - fallW * 0.38, horizonY + 8 * scaleUnit);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right sculpted cliff ledge
+      ctx.beginPath();
+      ctx.moveTo(width, horizonY + 12 * scaleUnit);
+      ctx.lineTo(width, crestY + 42 * scaleUnit);
+      ctx.quadraticCurveTo(width * 0.84, crestY - 26 * scaleUnit, width * 0.67, crestY - 4 * scaleUnit);
+      ctx.quadraticCurveTo(fallX + fallW * 0.42, crestY + 10 * scaleUnit, fallX + fallW * 0.38, horizonY + 8 * scaleUnit);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cascading turquoise waterfall veil behind the characters
+      const wfGrad = ctx.createLinearGradient(0, crestY, 0, horizonY + 18 * scaleUnit);
+      wfGrad.addColorStop(0, 'rgba(207, 250, 254, 0.92)');
+      wfGrad.addColorStop(0.55, 'rgba(45, 212, 191, 0.72)');
+      wfGrad.addColorStop(1, 'rgba(255, 255, 255, 0.85)');
+      ctx.fillStyle = wfGrad;
+      ctx.beginPath();
+      ctx.moveTo(fallX - fallW * 0.42, crestY + 8 * scaleUnit);
+      ctx.quadraticCurveTo(fallX, crestY, fallX + fallW * 0.42, crestY + 8 * scaleUnit);
+      ctx.lineTo(fallX + fallW * 0.56, horizonY + 14 * scaleUnit);
+      ctx.lineTo(fallX - fallW * 0.56, horizonY + 14 * scaleUnit);
+      ctx.closePath();
+      ctx.fill();
+
+      // Flowing foam ribbons
+      ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+      for (let s = 0; s < 7; s++) {
+        const sx = fallX - fallW * 0.36 + (s / 6) * fallW * 0.72;
+        const span = horizonY - crestY;
+        const offset = (tSec * 185 + s * 39) % Math.max(40, span - 24 * scaleUnit);
+        ctx.lineWidth = 2.6 * scaleUnit;
+        ctx.beginPath();
+        ctx.moveTo(sx, crestY + 12 * scaleUnit + offset);
+        ctx.lineTo(sx, Math.min(horizonY + 10 * scaleUnit, crestY + 42 * scaleUnit + offset));
+        ctx.stroke();
+      }
+
+      // Soft splash mist halo at base of falls
+      const sprayGrad = ctx.createRadialGradient(fallX, horizonY + 8 * scaleUnit, 4 * scaleUnit, fallX, horizonY + 8 * scaleUnit, fallW * 1.15);
+      sprayGrad.addColorStop(0, 'rgba(236, 254, 255, 0.55)');
+      sprayGrad.addColorStop(1, 'rgba(236, 254, 255, 0)');
+      ctx.fillStyle = sprayGrad;
+      ctx.beginPath();
+      ctx.ellipse(fallX, horizonY + 8 * scaleUnit, fallW * 1.15, 34 * scaleUnit, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (env === 'sunlit_beach') {
+      // Turquoise daytime waves & gently swaying tropical palms!
+      ctx.save();
+      const seaGrad = ctx.createLinearGradient(0, horizonY, 0, height * 0.88);
+      seaGrad.addColorStop(0, '#0284c7');
+      seaGrad.addColorStop(0.6, '#2dd4bf');
+      seaGrad.addColorStop(1, '#fde68a');
+      ctx.fillStyle = seaGrad;
+      ctx.fillRect(0, horizonY, width, height * 0.88 - horizonY);
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6 * scaleUnit;
+      for (let w = 0; w < 3; w++) {
+        const wy = horizonY + (22 + w * 28) * scaleUnit + Math.sin(tSec * 1.8 + w) * 6 * scaleUnit;
+        ctx.globalAlpha = 0.45 - w * 0.1;
+        ctx.beginPath();
+        for (let px = 0; px <= width; px += width / 16) {
+          ctx.lineTo(px, wy + Math.sin(px * 0.012 + tSec * 2.2 + w) * 5 * scaleUnit);
+        }
+        ctx.stroke();
+      }
+      // Coconut palms along shore edges
+      ctx.fillStyle = '#451a03';
+      for (const [bx, lean] of [[width * 0.08, 28], [width * 0.92, -28]] as Array<[number, number]>) {
+        ctx.beginPath();
+        ctx.moveTo(bx, height);
+        ctx.quadraticCurveTo(bx + lean * scaleUnit, horizonY, bx + lean * 1.6 * scaleUnit, horizonY - 145 * scaleUnit);
+        ctx.lineWidth = 10 * scaleUnit;
+        ctx.strokeStyle = '#451a03';
+        ctx.stroke();
+        const tipX = bx + lean * 1.6 * scaleUnit;
+        const tipY = horizonY - 145 * scaleUnit;
+        ctx.fillStyle = '#15803d';
+        for (let f = 0; f < 5; f++) {
+          const ang = -Math.PI * 0.85 + f * 0.45 + Math.sin(tSec * 1.3 + f) * 0.05;
+          ctx.beginPath();
+          ctx.ellipse(tipX + Math.cos(ang) * 32 * scaleUnit, tipY + Math.sin(ang) * 18 * scaleUnit, 34 * scaleUnit, 9 * scaleUnit, ang, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    } else if (env === 'rainy_neon_street' || env === 'futuristic_skyline') {
+      // Illuminated skyline skyscrapers + neon signs + streetlamps / wet reflections!
+      ctx.save();
+      const rng = seededRand(seed + 44);
+      const bCount = 11;
+      for (let i = 0; i < bCount; i++) {
+        const bw = width * (0.075 + rng() * 0.045);
+        const bh = (110 + rng() * 190) * scaleUnit;
+        const bx = (i / bCount) * width;
+        ctx.fillStyle = '#090d1e';
+        ctx.fillRect(bx, horizonY - bh, bw - 3 * scaleUnit, bh);
+        // Illuminated city windows
+        ctx.fillStyle = i % 2 === 0 ? palette.accentPrimary : palette.accentSecondary;
+        for (let wy = horizonY - bh + 18 * scaleUnit; wy < horizonY - 16 * scaleUnit; wy += 20 * scaleUnit) {
+          for (let wx = bx + 8 * scaleUnit; wx < bx + bw - 14 * scaleUnit; wx += 14 * scaleUnit) {
+            if (rng() > 0.38) {
+              ctx.globalAlpha = 0.52;
+              ctx.fillRect(wx, wy, 7 * scaleUnit, 10 * scaleUnit);
+            }
+          }
+        }
+      }
+      if (env === 'futuristic_skyline') {
+        ctx.globalCompositeOperation = 'screen';
+        ctx.strokeStyle = palette.accentPrimary;
+        ctx.lineWidth = 3 * scaleUnit;
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.ellipse(width * 0.5, horizonY - 165 * scaleUnit, width * 0.38, 42 * scaleUnit, -0.06, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // Warm streetlamps reflecting onto wet street pavement
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, horizonY, width, height - horizonY);
+        for (const lx of [width * 0.14, width * 0.86]) {
+          const glow = ctx.createRadialGradient(lx, horizonY - 105 * scaleUnit, 2, lx, horizonY - 105 * scaleUnit, 68 * scaleUnit);
+          glow.addColorStop(0, '#fffbeb');
+          glow.addColorStop(0.4, palette.accentSecondary);
+          glow.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = glow;
+          ctx.globalAlpha = 0.65;
+          ctx.beginPath();
+          ctx.arc(lx, horizonY - 105 * scaleUnit, 68 * scaleUnit, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    } else if (env === 'fantasy_kingdom') {
+      // Floating sky islands + castle silhouettes + magical aurora rings
+      ctx.save();
+      for (const [ix, iy, sc] of [[width * 0.18, horizonY - 150 * scaleUnit, 0.9], [width * 0.82, horizonY - 170 * scaleUnit, 1.05]]) {
+        const hover = Math.sin(tSec * 1.1 + ix) * 8 * scaleUnit;
+        ctx.fillStyle = palette.silhouetteMid;
+        ctx.beginPath();
+        ctx.moveTo(ix - 56 * sc * scaleUnit, iy + hover);
+        ctx.lineTo(ix + 56 * sc * scaleUnit, iy + hover);
+        ctx.lineTo(ix, iy + hover + 52 * sc * scaleUnit);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(ix - 18 * sc * scaleUnit, iy + hover - 48 * sc * scaleUnit, 36 * sc * scaleUnit, 48 * sc * scaleUnit);
+        ctx.fillStyle = palette.accentPrimary;
+        ctx.beginPath();
+        ctx.moveTo(ix - 24 * sc * scaleUnit, iy + hover - 48 * sc * scaleUnit);
+        ctx.lineTo(ix, iy + hover - 92 * sc * scaleUnit);
+        ctx.lineTo(ix + 24 * sc * scaleUnit, iy + hover - 48 * sc * scaleUnit);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (env === 'cozy_indoor_window') {
+      // Warm walnut-toned room framing a sunlit/moonlit bay window + gentle drapes
+      ctx.save();
+      const wallGrad = ctx.createLinearGradient(0, 0, 0, height);
+      wallGrad.addColorStop(0, '#2a160c');
+      wallGrad.addColorStop(1, '#120804');
+      ctx.fillStyle = wallGrad;
+      ctx.fillRect(0, 0, width * 0.21, horizonY + 12 * scaleUnit);
+      ctx.fillRect(width * 0.79, 0, width * 0.21, horizonY + 12 * scaleUnit);
+      ctx.fillRect(0, 0, width, height * 0.08);
+      // Warm floorplank sheen
+      const floorGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+      floorGrad.addColorStop(0, '#3b1d0f');
+      floorGrad.addColorStop(1, '#160a05');
+      ctx.fillStyle = floorGrad;
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(0, horizonY, width, height - horizonY);
+      // Window mullions & soft glow frame
+      ctx.strokeStyle = palette.accentPrimary;
+      ctx.lineWidth = 5 * scaleUnit;
+      ctx.globalAlpha = 0.52;
+      ctx.strokeRect(width * 0.21, height * 0.08, width * 0.58, horizonY - height * 0.08);
+      ctx.lineWidth = 3 * scaleUnit;
+      ctx.beginPath();
+      ctx.moveTo(width * 0.5, height * 0.08);
+      ctx.lineTo(width * 0.5, horizonY);
+      ctx.moveTo(width * 0.21, height * 0.36);
+      ctx.lineTo(width * 0.79, height * 0.36);
       ctx.stroke();
       ctx.restore();
     }
@@ -2971,7 +3378,8 @@ function drawKineticMessageLayer(
   const displayFont = getTypographyFontStack(typo.fontStyle);
   const maxTextW = width * 0.86;
   const isPortrait = height > width;
-  const isCloseup = activeBeat?.cameraShot === 'emotional_closeup';
+  const isCloseup =
+    activeBeat?.cameraShot === 'emotional_closeup' || activeBeat?.cameraShot === 'extreme_closeup';
   const textCenterY = height * (isCloseup ? (isPortrait ? 0.21 : 0.19) : isPortrait ? 0.28 : 0.26);
 
   // ACT 1: Opening Title Slate

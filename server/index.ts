@@ -621,6 +621,8 @@ function mergeRegeneratedSettings(
     newSettings.durationSeconds !== baseSettings.durationSeconds ||
     newSettings.animationCategory !== baseSettings.animationCategory ||
     newSettings.characterStyle !== baseSettings.characterStyle ||
+    newSettings.storyStructure !== baseSettings.storyStructure ||
+    JSON.stringify(newSettings.characterDNA) !== JSON.stringify(baseSettings.characterDNA) ||
     JSON.stringify(newSettings.typography) !== JSON.stringify(baseSettings.typography) ||
     JSON.stringify(newSettings.storyboard) !== JSON.stringify(baseSettings.storyboard);
 

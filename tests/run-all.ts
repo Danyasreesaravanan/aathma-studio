@@ -134,7 +134,87 @@ async function testContextualEmotionAnalysis() {
     const builtSettings = buildDefaultVisualSettings(payload, res);
     assert.equal(builtSettings.animationCategory, res.recommendedAnimationCategory);
     assert.equal(builtSettings.characterDNA?.consistencySeed, res.characterDNA?.consistencySeed);
+    assert.ok(res.recommendedStoryStructure, `${item.label} must select NarrativeStoryStructure`);
+    assert.ok(res.creativeConceptNote && res.creativeConceptNote.length > 10, `${item.label} must explain creative direction`);
+    assert.ok(res.storyboard!.some((b) => Boolean(b.transitionIn)), `${item.label} must include creative scene transitions`);
   }
+
+  // Creative World Diversity & Non-Repetitive Direction Tests (Daylight, Beach, Waterfall, Fantasy, Neon Street, Indoor)
+  const worldPrompts: Array<{ desc: string; input: VideoInputPayload; expectedEnvs: string[] }> = [
+    {
+      desc: 'Beach sunrise gratitude',
+      input: {
+        ...basePayload,
+        originalMessage: 'Morning waves at the sunlit ocean beach reminded me how grateful I am for our laughter!',
+        purpose: 'Thank you',
+        purposeCategory: 'Thank you',
+        occasion: 'Friendship Day',
+        occasionCategory: 'Friendship Day',
+        relationship: 'Best friend',
+        relationshipCategory: 'Best friend',
+      },
+      expectedEnvs: ['sunlit_beach', 'golden_meadow', 'emerald_waterfall'],
+    },
+    {
+      desc: 'Fantasy odyssey dream',
+      input: {
+        ...basePayload,
+        originalMessage: 'Imagine walking across floating sky islands in a dream kingdom together under magic light!',
+        purpose: 'Expressing feelings',
+        purposeCategory: 'Expressing feelings',
+        occasion: 'Just Because / Random Day',
+        occasionCategory: 'Just Because / Random Day',
+      },
+      expectedEnvs: ['fantasy_kingdom', 'cosmic_nebula_dream', 'aurora_summit'],
+    },
+    {
+      desc: 'Rainy street sorrow',
+      input: {
+        ...basePayload,
+        originalMessage: 'Walking down the rainy city street under neon lights missing your voice tonight.',
+        purpose: 'Apology',
+        purposeCategory: 'Apology',
+        occasion: 'Apology / Reconciliation',
+        occasionCategory: 'Apology / Reconciliation',
+      },
+      expectedEnvs: ['rainy_neon_street', 'rainy_window', 'monsoon_rooftop'],
+    },
+    {
+      desc: 'Cozy home family warmth',
+      input: {
+        ...basePayload,
+        originalMessage: 'Sitting warm inside our cozy kitchen home drinking tea beside the window thank you Amma!',
+        recipientName: 'Amma',
+        relationship: 'Mother / Father',
+        relationshipCategory: 'Mother / Father',
+        purpose: 'Thank you',
+        purposeCategory: 'Thank you',
+        occasion: 'Mother’s / Father’s Day',
+        occasionCategory: 'Mother’s / Father’s Day',
+      },
+      expectedEnvs: ['cozy_indoor_window', 'candlelight_garden', 'mountain_temple_dawn'],
+    },
+  ];
+
+  const distinctWorlds = new Set<string>();
+  const distinctStructures = new Set<string>();
+  const distinctTransitions = new Set<string>();
+  for (const wp of worldPrompts) {
+    const analysis = await analyzeEmotionalContext(wp.input);
+    distinctWorlds.add(analysis.recommendedEnvironment);
+    if (analysis.recommendedStoryStructure) distinctStructures.add(analysis.recommendedStoryStructure);
+    for (const beat of analysis.storyboard || []) {
+      distinctWorlds.add(beat.environment);
+      if (beat.transitionIn) distinctTransitions.add(beat.transitionIn);
+    }
+    assert.ok(
+      wp.expectedEnvs.includes(analysis.recommendedEnvironment),
+      `Expected one of [${wp.expectedEnvs.join(', ')}] for "${wp.desc}", got "${analysis.recommendedEnvironment}"`
+    );
+  }
+  assert.ok(distinctWorlds.size >= 4, 'Creative engine must span multiple varied worlds rather than repeating stars/silhouettes');
+  assert.ok(distinctStructures.size >= 2, 'Creative engine must adapt NarrativeStoryStructure across contexts');
+  assert.ok(distinctTransitions.size >= 2, 'Storyboards must employ varied creative scene transitions');
 
   // Quality validator verification
   const frameA = new Uint8ClampedArray([10, 20, 30, 255, 10, 20, 30, 255]);
@@ -377,6 +457,117 @@ async function testFullEndToEndServerWorkflow() {
       await new Promise((r) => setTimeout(r, 300));
     }
     assert.equal(regenJob?.status, 'completed', `Music remux failed: ${regenJob?.error}`);
+
+    // Verify Selective "Change Only Characters" + StoryStructure + Scene Upgrade Regeneration
+    const charRegenRes = await fetch(`${baseUrl}/api/videos/${videoId}/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({
+        mode: 'selective',
+        settingsPatch: {
+          storyStructure: 'character_journey',
+          environment: 'emerald_waterfall',
+          characterDNA: {
+            consistencySeed: 7771,
+            sender: {
+              role: 'sender',
+              genderPresentation: 'masculine',
+              skinToneHex: '#d7a17d',
+              skinShadowHex: '#b27a57',
+              hairStyle: 'curly_bob',
+              hairColorHex: '#231b1c',
+              outfitStyle: 'festive_kurta',
+              outfitPrimaryHex: '#0f766e',
+              outfitAccentHex: '#fde68a',
+              eyeColorHex: '#2a1d19',
+              hasGlasses: true,
+              ageScale: 1,
+            },
+            recipient: {
+              role: 'recipient',
+              genderPresentation: 'feminine',
+              skinToneHex: '#dfa985',
+              skinShadowHex: '#b98360',
+              hairStyle: 'braided_waves',
+              hairColorHex: '#281d1d',
+              outfitStyle: 'traditional_saree',
+              outfitPrimaryHex: '#be185d',
+              outfitAccentHex: '#fde8cb',
+              eyeColorHex: '#281c18',
+              hasGlasses: false,
+              ageScale: 1,
+            },
+          },
+          storyboard: [
+            {
+              sceneIndex: 0,
+              phase: 'beginning',
+              startFraction: 0,
+              endFraction: 0.5,
+              environment: 'emerald_waterfall',
+              lighting: 'golden_hour',
+              cameraShot: 'follow_character',
+              characterAction: 'running_towards',
+              expression: 'smiling',
+              weatherEffect: 'sakura_petals',
+              transitionIn: 'rain_to_blossoms',
+              storyCaptionHint: 'running joyfully beside emerald falls',
+            },
+            {
+              sceneIndex: 1,
+              phase: 'ending',
+              startFraction: 0.5,
+              endFraction: 1,
+              environment: 'cozy_indoor_window',
+              lighting: 'candlelight_warm',
+              cameraShot: 'extreme_closeup',
+              characterAction: 'crying_comfort',
+              expression: 'touched_amazed',
+              weatherEffect: 'golden_embers',
+              transitionIn: 'portal_walkthrough',
+              storyCaptionHint: 'warm comfort close-up indoors',
+            },
+          ],
+        },
+      }),
+    });
+    assert.equal(charRegenRes.status, 202);
+    const charRegenData = (await charRegenRes.json()) as { jobId: string };
+    let charRegenJob: { status: string; error?: string } | null = null;
+    for (let i = 0; i < 360; i++) {
+      const jr = await fetch(`${baseUrl}/api/jobs/${charRegenData.jobId}`, { headers: { Cookie: hostCookie } });
+      charRegenJob = (await jr.json()) as { status: string; error?: string };
+      if (charRegenJob.status === 'completed' || charRegenJob.status === 'failed') break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    assert.equal(charRegenJob?.status, 'completed', `Character/Scene selective regen failed: ${charRegenJob?.error}`);
+
+    const postCharLib = await fetch(`${baseUrl}/api/library`, { headers: { Cookie: hostCookie } });
+    const postCharData = (await postCharLib.json()) as {
+      videos: Array<{
+        originalMessage: string;
+        originalMessageSha256: string;
+        versions: unknown[];
+        activeVersion: {
+          settings: {
+            storyStructure?: string;
+            environment: string;
+            characterDNA?: { consistencySeed: number };
+            storyboard?: Array<{ transitionIn?: string }>;
+          };
+          integrity: { segmentsReconstructedMatch: boolean; endingTextExactMatch: boolean };
+        };
+      }>;
+    };
+    const updatedVid = postCharData.videos[0];
+    assert.equal(updatedVid.originalMessage, originalMessage, 'Original message must remain 100% invariant across character regeneration');
+    assert.equal(updatedVid.originalMessageSha256, sha256Text(originalMessage));
+    assert.equal(updatedVid.activeVersion.integrity.segmentsReconstructedMatch, true);
+    assert.equal(updatedVid.activeVersion.integrity.endingTextExactMatch, true);
+    assert.equal(updatedVid.activeVersion.settings.storyStructure, 'character_journey');
+    assert.equal(updatedVid.activeVersion.settings.characterDNA?.consistencySeed, 7771);
+    assert.equal(updatedVid.activeVersion.settings.storyboard?.[0]?.transitionIn, 'rain_to_blossoms');
+    assert.ok(updatedVid.versions.length >= 3, 'Version history must preserve initial + music + character/scene versions');
 
     // Verify Recipient Password Protection Gate (no host cookie!)
     const lockedMeta = await fetch(`${baseUrl}/api/share/${shareSlug}/meta`);

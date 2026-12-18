@@ -7,9 +7,11 @@ import type {
   EmotionCategory,
   LightingMood,
   MusicTrackId,
+  NarrativeStoryStructure,
   OccasionType,
   PurposeType,
   RelationshipType,
+  SceneTransitionType,
   TypographyAnimation,
   TypographyColorTheme,
   TypographyFontStyle,
@@ -231,6 +233,8 @@ export interface I18nStrings {
   textColors: Record<TypographyColorTheme, string>;
   textAnimations: Record<TypographyAnimation, string>;
   cameraShots: Record<CameraShotType, string>;
+  storyStructures: Record<NarrativeStoryStructure, string>;
+  transitions: Record<SceneTransitionType, string>;
 }
 
 const EN: I18nStrings = {
@@ -534,6 +538,12 @@ const EN: I18nStrings = {
     firefly_bamboo_forest: 'Bioluminescent Firefly Bamboo Forest',
     monsoon_rooftop: 'Monsoon Terrace & Rain Puddle Lights',
     cosmic_nebula_dream: 'Deep Cosmic Nebula & Shooting Stars',
+    emerald_waterfall: 'Emerald Cliffs & Cascading Waterfall',
+    rainy_neon_street: 'Illuminated Rainy City Street & Reflections',
+    fantasy_kingdom: 'Dreamy Fantasy Castle & Floating Isles',
+    sunlit_beach: 'Sunlit Turquoise Beach & Ocean Waves',
+    cozy_indoor_window: 'Warm Cozy Indoor Room & Hearth Window',
+    futuristic_skyline: 'Futuristic Neon Horizon & Floating Rings',
   },
   styles: {
     cinematic_watercolor: 'Cinematic Watercolor Glow',
@@ -557,6 +567,10 @@ const EN: I18nStrings = {
     royal_burgundy: 'Royal Wine & Ivory Gold',
     ocean_bioluminescent: 'Bioluminescent Ocean Pearl',
     ivory_champagne: 'Velvet Espresso & Diamond Cream',
+    sunlit_sky_azure: 'Sunlit Azure Daylight Sky',
+    spring_pastel_bloom: 'Morning Pastel Bloom',
+    cyber_neon_indigo: 'Cyber Neon Electric Indigo',
+    hearth_amber_home: 'Warm Cozy Indoor Amber',
   },
   lightings: {
     candlelight_warm: 'Candlelight Warmth',
@@ -626,9 +640,27 @@ const EN: I18nStrings = {
     tracking_side: 'Smooth Side Tracking Shot',
     dolly_push_in: 'Dramatic Dolly Push-In',
     emotional_closeup: 'Emotional Close-Up on Expressions',
+    extreme_closeup: 'Extreme Close-Up (Eyes & Gesture)',
+    follow_character: 'Dynamic Character-Following Shot',
     gentle_orbit: 'Gentle 3D Orbital Sweep',
     low_angle_hero: 'Low-Angle Skyward Hero Shot',
     pan_horizon: 'Sweeping Horizon Pan',
+  },
+  storyStructures: {
+    visual_poetry: 'Poetic Visual Storytelling',
+    short_film_arc: 'Complete 4-Act Short Film Story',
+    character_journey: 'Emotional Character Journey',
+    cinematic_montage: 'Dynamic Cinema World Montage',
+    fantasy_odyssey: 'Imaginative Fantasy Dream Journey',
+  },
+  transitions: {
+    smooth_dissolve: 'Seamless Cinema Cross-Dissolve',
+    stars_to_particles: 'Stars Transforming into Glowing Particles',
+    rain_to_blossoms: 'Raindrops Morphing into Petals',
+    light_iris_reveal: 'Luminous Sunbeam Iris Reveal',
+    portal_walkthrough: 'Glowing World Portal Walkthrough',
+    petal_sweep: 'Drifting Blossom Wind Sweep',
+    golden_dissolve: 'Golden Horizon Radiance Blend',
   },
 };
 
@@ -933,6 +965,12 @@ const TA: I18nStrings = {
     firefly_bamboo_forest: 'மின்மினிப் பூச்சி மூங்கில் காடு',
     monsoon_rooftop: 'மழை மொட்டைமாடி & சரவிளக்கு ஒளி',
     cosmic_nebula_dream: 'விண்மீன் நெபுலா & எரிநட்சத்திரக் கனவு',
+    emerald_waterfall: 'பசுமை மலை & அருவி நீரோடை',
+    rainy_neon_street: 'மழை நகர வீதி & ஒளிப் பிரதிபலிப்பு',
+    fantasy_kingdom: 'கனவுக் கோட்டை & மிதக்கும் தீவுகள்',
+    sunlit_beach: 'பகல் நீலக் கடற்கரை & அலைகள்',
+    cozy_indoor_window: 'இதமான அறை & கணப்பு ஜன்னல் ஒளி',
+    futuristic_skyline: 'எதிர்கால நகரம் & ஒளி வளைய வானம்',
   },
   styles: {
     cinematic_watercolor: 'சினிமா நீர்வண்ண ஓவியம்',
@@ -956,6 +994,10 @@ const TA: I18nStrings = {
     royal_burgundy: 'அரச வைன் சிவப்பு & தந்தப் பொன்',
     ocean_bioluminescent: 'ஒளிரும் கடல் நீலம் & முத்து',
     ivory_champagne: 'வெல்வெட் எஸ்பிரெசோ & வைர ஒளி',
+    sunlit_sky_azure: 'பகல் நீல வானம் & பொன் வெயில்',
+    spring_pastel_bloom: 'காலை வசந்த மலர் வண்ணம்',
+    cyber_neon_indigo: 'எதிர்கால நியான் நீல ஒளி',
+    hearth_amber_home: 'இதமான இல்ல அம்பர் ஒளி',
   },
   lightings: {
     candlelight_warm: 'மெழுகுவர்த்தி இளம் வெப்ப ஒளி',
@@ -1025,9 +1067,27 @@ const TA: I18nStrings = {
     tracking_side: 'பக்கவாட்டுப் பின்தொடரும் கேமரா',
     dolly_push_in: 'நெருங்கிச் செல்லும் டாலி ஷாட்',
     emotional_closeup: 'உணர்வுபூர்வ முக நெருக்கக் காட்சி (Close-up)',
+    extreme_closeup: 'மிக நெருக்க உணர்வுக் காட்சி (Extreme Close-Up)',
+    follow_character: 'கதாபாத்திரத்தைப் பின்தொடரும் கேமரா',
     gentle_orbit: 'மென்மையான 3D சுழல் காட்சி',
     low_angle_hero: 'கீழிருந்து வான் நோக்கும் காட்சி',
     pan_horizon: 'அடிவானப் பார்வை நகர்வு',
+  },
+  storyStructures: {
+    visual_poetry: 'கவிதை காட்சி ஓவியம்',
+    short_film_arc: '4-காட்சி குறும்படக் கதை',
+    character_journey: 'உணர்வுப்பூர்வ கதாபாத்திரப் பயணம்',
+    cinematic_montage: 'பல்வேறு உலகங்களின் சினிமா தொகுப்பு',
+    fantasy_odyssey: 'கற்பனை & மாயாஜாலப் பயணம்',
+  },
+  transitions: {
+    smooth_dissolve: 'மென்மையான சினிமா மாற்றம்',
+    stars_to_particles: 'நட்சத்திரங்கள் ஒளித் துகள்களாக மாறும் காட்சி',
+    rain_to_blossoms: 'மழைத்துளிகள் மலர்களாக மாறும் காட்சி',
+    light_iris_reveal: 'ஒளி வட்டம் விரிந்து திறக்கும் புதிய உலகம்',
+    portal_walkthrough: 'ஒளிரும் வாசல் வழியே புதிய உலகப் பயணம்',
+    petal_sweep: 'பூவிதழ் தென்றல் திரை மாற்றம்',
+    golden_dissolve: 'பொன் ஒளி இணைப்பு மாற்றம்',
   },
 };
 

@@ -22,6 +22,7 @@ import type {
   EmotionAnalysis,
   LightingMood,
   MusicTrackId,
+  NarrativeStoryStructure,
   OccasionType,
   PurposeType,
   RelationshipType,
@@ -114,6 +115,12 @@ const ENVIRONMENT_OPTIONS: Array<VisualEnvironment | 'auto'> = [
   'firefly_bamboo_forest',
   'monsoon_rooftop',
   'cosmic_nebula_dream',
+  'emerald_waterfall',
+  'rainy_neon_street',
+  'fantasy_kingdom',
+  'sunlit_beach',
+  'cozy_indoor_window',
+  'futuristic_skyline',
 ];
 
 const STYLE_OPTIONS: Array<AnimationStyle | 'auto'> = [
@@ -141,6 +148,10 @@ const PALETTE_OPTIONS: Array<ColorPaletteId | 'auto'> = [
   'royal_burgundy',
   'ocean_bioluminescent',
   'ivory_champagne',
+  'sunlit_sky_azure',
+  'spring_pastel_bloom',
+  'cyber_neon_indigo',
+  'hearth_amber_home',
 ];
 
 const LIGHTING_OPTIONS: Array<LightingMood | 'auto'> = [
@@ -171,6 +182,15 @@ const CHARACTER_STYLE_OPTIONS: Array<CharacterVisualStyle | 'auto'> = [
   'realistic_cinematic',
   'warm_storybook',
   'silhouette_poetic',
+];
+
+const STORY_STRUCTURE_OPTIONS: Array<NarrativeStoryStructure | 'auto'> = [
+  'auto',
+  'visual_poetry',
+  'short_film_arc',
+  'character_journey',
+  'cinematic_montage',
+  'fantasy_odyssey',
 ];
 
 const FONT_STYLE_OPTIONS: TypographyFontStyle[] = [
@@ -246,6 +266,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const [preferredLighting, setPreferredLighting] = useState<LightingMood | 'auto'>('auto');
   const [preferredAnimationCategory, setPreferredAnimationCategory] = useState<AnimationCategory | 'auto'>('auto');
   const [preferredCharacterStyle, setPreferredCharacterStyle] = useState<CharacterVisualStyle | 'auto'>('auto');
+  const [preferredStoryStructure, setPreferredStoryStructure] = useState<NarrativeStoryStructure | 'auto'>('auto');
   const [preferredFontStyle, setPreferredFontStyle] = useState<TypographyFontStyle | 'auto'>('auto');
   const [preferredFontSizeScale, setPreferredFontSizeScale] = useState<TypographySizeScale>('large');
   const [preferredTextColor, setPreferredTextColor] = useState<TypographyColorTheme>('auto_palette');
@@ -293,6 +314,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setPreferredLighting('auto');
     setPreferredAnimationCategory('auto');
     setPreferredCharacterStyle('auto');
+    setPreferredStoryStructure('auto');
     setPreferredFontStyle('auto');
     setPreferredFontSizeScale('large');
     setPreferredTextColor('auto_palette');
@@ -350,6 +372,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
         preferredLighting,
         preferredAnimationCategory,
         preferredCharacterStyle,
+        preferredStoryStructure,
         preferredTypography: {
           ...(preferredFontStyle !== 'auto' ? { fontStyle: preferredFontStyle } : {}),
           fontSizeScale: preferredFontSizeScale,
@@ -650,11 +673,22 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-stone-200">
                     Characters: {t.characterStyles[previewAnalysis.recommendedCharacterStyle]}
                   </span>
+                  {previewAnalysis.recommendedStoryStructure && (
+                    <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-stone-200">
+                      Structure: {t.storyStructures[previewAnalysis.recommendedStoryStructure]}
+                    </span>
+                  )}
                   {previewAnalysis.recommendedTypography && (
                     <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-stone-200">
                       Font: {t.fontStyles[previewAnalysis.recommendedTypography.fontStyle]}
                     </span>
                   )}
+                </div>
+              )}
+
+              {previewAnalysis.creativeConceptNote && (
+                <div className="mt-2 rounded-xl border border-amber-400/15 bg-amber-400/5 px-3 py-1.5 text-[11px] text-amber-100/90">
+                  {previewAnalysis.creativeConceptNote}
                 </div>
               )}
 
@@ -670,6 +704,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                       </div>
                       <div className="mt-0.5 truncate text-stone-400">
                         {t.environments[beat.environment]} · {t.cameraShots[beat.cameraShot]}
+                        {beat.transitionIn ? ` · ${t.transitions[beat.transitionIn]}` : ''}
                       </div>
                     </div>
                   ))}
@@ -939,6 +974,21 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 {CHARACTER_STYLE_OPTIONS.map((cs) => (
                   <option key={cs} value={cs}>
                     {cs === 'auto' ? t.create.autoRecommended : t.characterStyles[cs]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-amber-200">Story Structure</label>
+              <select
+                value={preferredStoryStructure}
+                onChange={(e) => setPreferredStoryStructure(e.target.value as NarrativeStoryStructure | 'auto')}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                {STORY_STRUCTURE_OPTIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st === 'auto' ? t.create.autoRecommended : t.storyStructures[st]}
                   </option>
                 ))}
               </select>

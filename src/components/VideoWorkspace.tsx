@@ -85,6 +85,8 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
         (patch.durationSeconds !== undefined && patch.durationSeconds !== base.durationSeconds) ||
         (patch.animationCategory !== undefined && patch.animationCategory !== base.animationCategory) ||
         (patch.characterStyle !== undefined && patch.characterStyle !== base.characterStyle) ||
+        (patch.storyStructure !== undefined && patch.storyStructure !== base.storyStructure) ||
+        (patch.characterDNA !== undefined && JSON.stringify(patch.characterDNA) !== JSON.stringify(base.characterDNA)) ||
         (patch.typography !== undefined && JSON.stringify(patch.typography) !== JSON.stringify(base.typography)) ||
         (patch.storyboard !== undefined && JSON.stringify(patch.storyboard) !== JSON.stringify(base.storyboard));
 
@@ -308,6 +310,15 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
                   {active.analysis.emotionalArc.replace(/_/g, ' ')}
                 </div>
               </div>
+              <div className="rounded-xl bg-black/30 p-3 sm:col-span-2">
+                <div className="text-[11px] text-stone-400">Story Structure & Creative Direction</div>
+                <div className="mt-0.5 font-semibold text-amber-200">
+                  {t.storyStructures[active.settings.storyStructure || 'short_film_arc']}
+                </div>
+                {active.analysis.creativeConceptNote && (
+                  <div className="mt-1 text-[11px] text-stone-300">{active.analysis.creativeConceptNote}</div>
+                )}
+              </div>
             </div>
 
             {active.settings.storyboard && active.settings.storyboard.length > 0 && (
@@ -326,6 +337,7 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
                       </div>
                       <div className="mt-0.5 truncate text-stone-400">
                         {t.environments[beat.environment]} · {t.cameraShots[beat.cameraShot]}
+                        {beat.transitionIn ? ` · ${t.transitions[beat.transitionIn]}` : ''}
                       </div>
                     </div>
                   ))}

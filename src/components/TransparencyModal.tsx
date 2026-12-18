@@ -120,12 +120,13 @@ export const TransparencyModal: React.FC<TransparencyModalProps> = ({
             </div>
             <ul className="space-y-2.5 text-xs leading-relaxed text-stone-300">
               <li>
-                <strong className="text-white">1. Generative Video Diffusion Limitation (₹0):</strong> Photorealistic AI
-                text-to-video diffusion models (Sora, Runway, Veo, Kling) require paid cloud APIs or dedicated 24GB+ NVIDIA
-                GPUs unavailable on ₹0 free tiers. Instead, Aathma Studio renders real procedural{' '}
-                <em>Three.js WebGL 3D articulated characters & perspective camera shots</em> alongside{' '}
-                <em>2D illustrated movie animation, expressive facial poses, multi-scene storyboards, and stereo music</em> into
-                genuine H.264/AAC MP4 video—not slideshows or static zoom/pan images.
+                <strong className="text-white">1. Implemented vs. Unavailable Capabilities (₹0 Budget):</strong>
+                <span className="mt-1 block text-stone-300">
+                  <strong>Implemented at ₹0:</strong> Creative AI storyboard direction across 18 worlds (sunset, daylight beaches, waterfalls, neon rainy cities, fantasy kingdoms, cozy interiors, stars), morphing transitions, procedural Three.js 3D WebGL &amp; 2D illustrated movie animation, character identity customization, multi-style Tamil/English/Emoji typography, stereo music synthesis, and local WebCodecs / Chromium H.264 MP4 rendering.
+                </span>
+                <span className="mt-1 block text-stone-300">
+                  <strong>Unavailable at ₹0:</strong> Neural photorealistic video diffusion (Sora, Runway, Veo, Kling) and commercial voice actors, which require paid cloud APIs or dedicated 24GB+ GPUs unavailable on ₹0 free tiers.
+                </span>
               </li>
               <li>
                 <strong className="text-white">2. Localhost vs. Off-Device Link Availability:</strong> If you run this app

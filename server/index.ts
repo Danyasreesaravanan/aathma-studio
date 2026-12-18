@@ -499,6 +499,10 @@ function sweepExpiredStagedRenders() {
 
 app.post('/api/videos/prepare-client', requireHostAuth, async (req: AuthenticatedRequest, res) => {
   sweepExpiredStagedRenders();
+  if (!config.ffmpegPath) {
+    res.status(503).json({ error: 'FFmpeg binary is missing on the server. Audio/video muxing cannot proceed.' });
+    return;
+  }
   const body = req.body as { input?: VideoInputPayload; sharePassword?: string };
   const input = body?.input;
   const sharePassword = body?.sharePassword;
@@ -572,6 +576,10 @@ app.post('/api/videos/prepare-client', requireHostAuth, async (req: Authenticate
 
 app.post('/api/videos/:videoId/prepare-client-regen', requireHostAuth, async (req: AuthenticatedRequest, res) => {
   sweepExpiredStagedRenders();
+  if (!config.ffmpegPath) {
+    res.status(503).json({ error: 'FFmpeg binary is missing on the server. Audio/video muxing cannot proceed.' });
+    return;
+  }
   const videoId = String(req.params.videoId);
   const video = await db.getVideoById(videoId);
   if (!video || video.host_user_id !== req.hostUserId) {

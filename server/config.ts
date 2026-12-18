@@ -93,7 +93,14 @@ function isValidExecutable(filePath: string | null | undefined): filePath is str
   if (!filePath) return false;
   try {
     const stat = fs.statSync(filePath);
-    return stat.isFile() && stat.size > 1_000_000;
+    if (!stat.isFile() || stat.size < 10_000) {
+      return false;
+    }
+    if (process.platform !== 'win32') {
+      fs.accessSync(filePath, fs.constants.X_OK);
+    }
+    execFileSync(filePath, ['-version'], { stdio: 'ignore', timeout: 8000 });
+    return true;
   } catch {
     return false;
   }

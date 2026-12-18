@@ -104,11 +104,19 @@ class S3RemoteStorage implements StorageProvider {
     if (!config.s3.bucket || !config.s3.accessKeyId || !config.s3.secretAccessKey) {
       throw new Error('S3 configuration incomplete');
     }
+    const normalizedEndpoint = config.s3.endpoint
+      ? /^https?:\/\//i.test(config.s3.endpoint)
+        ? config.s3.endpoint
+        : `https://${config.s3.endpoint}`
+      : undefined;
     this.bucket = config.s3.bucket;
     this.client = new S3Client({
       region: config.s3.region,
-      endpoint: config.s3.endpoint || undefined,
+      endpoint: normalizedEndpoint,
       forcePathStyle: config.s3.forcePathStyle,
+      // Disable AWS SDK v3 default flexible trailing checksums that break Backblaze B2 streamed PutObject/Range requests
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: {
         accessKeyId: config.s3.accessKeyId,
         secretAccessKey: config.s3.secretAccessKey,

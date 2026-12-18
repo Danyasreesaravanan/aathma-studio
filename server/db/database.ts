@@ -1,5 +1,5 @@
-import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
 import pg from 'pg';
 import { config } from '../config';
 import type {
@@ -83,16 +83,20 @@ class AppDatabase {
       this.readyPromise = this.migratePostgres();
     } else {
       this.mode = 'sqlite_local';
-      this.sqlite = new DatabaseSync(config.sqlitePath);
-      this.sqlite.exec('PRAGMA journal_mode = WAL;');
-      this.sqlite.exec('PRAGMA foreign_keys = ON;');
-      this.migrateSqlite();
-      this.readyPromise = Promise.resolve();
+      this.readyPromise = this.initSqlite();
     }
   }
 
   public async ready(): Promise<void> {
     return this.readyPromise;
+  }
+
+  private async initSqlite(): Promise<void> {
+    const { DatabaseSync: SqliteDatabaseSync } = await import('node:sqlite');
+    this.sqlite = new SqliteDatabaseSync(config.sqlitePath);
+    this.sqlite.exec('PRAGMA journal_mode = WAL;');
+    this.sqlite.exec('PRAGMA foreign_keys = ON;');
+    this.migrateSqlite();
   }
 
   private migrateSqlite(): void {

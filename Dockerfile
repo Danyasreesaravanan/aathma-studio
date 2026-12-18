@@ -7,18 +7,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 ENV FFMPEG_PATH=/usr/bin/ffmpeg
-ENV NODE_ENV=production
 ENV PORT=10000
 ENV HOME=/home/node
 
 WORKDIR /app
 
+# Install ALL dependencies (including vite & tsx) before setting NODE_ENV=production
 COPY --chown=node:node package*.json ./
-RUN npm ci --ignore-scripts
+RUN npm ci --include=dev --ignore-scripts
 
 COPY --chown=node:node . .
 RUN npm run build && mkdir -p /app/data/objects && chown -R node:node /app
 
+ENV NODE_ENV=production
 USER node
 
 EXPOSE 10000

@@ -53,17 +53,29 @@ export function buildHeadlessRenderHtml(params: {
           ' ' + String((__SCENE && __SCENE.input && __SCENE.input.recipientName) || '') +
           ' ' + String((__SCENE && __SCENE.analysis && __SCENE.analysis.closingLineEn) || '') +
           ' ' + String((__SCENE && __SCENE.analysis && __SCENE.analysis.closingLineTa) || '') +
-          ' ✨💌🥹🫶❤️💍🌹';
+          ' ✨💌🥹🫶❤️💍🌹🫂🎂🥳';
+        var probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-size:48px;font-family:"Cormorant Garamond","Plus Jakarta Sans","Noto Sans Tamil","Noto Color Emoji",sans-serif;';
+        probe.textContent = sample;
+        document.body.appendChild(probe);
+
         await Promise.race([
-          Promise.allSettled([
-            document.fonts.ready,
-            document.fonts.load('600 48px "Cormorant Garamond"', sample),
-            document.fonts.load('500 32px "Plus Jakarta Sans"', sample),
-            document.fonts.load('500 32px "Noto Sans Tamil"', sample),
-            document.fonts.load('400 48px "Noto Color Emoji"', sample),
-          ]),
-          new Promise(function(resolve) { setTimeout(resolve, 2800); })
+          (async function() {
+            await Promise.allSettled([
+              document.fonts.ready,
+              document.fonts.load('600 48px "Cormorant Garamond"', sample),
+              document.fonts.load('500 32px "Plus Jakarta Sans"', sample),
+              document.fonts.load('500 32px "Noto Sans Tamil"', sample),
+              document.fonts.load('400 48px "Noto Color Emoji"', sample),
+            ]);
+            var pending = Array.from(document.fonts).filter(function(f) { return f.status === 'loading'; });
+            if (pending.length > 0) {
+              await Promise.allSettled(pending.map(function(f) { return f.loaded; }));
+            }
+          })(),
+          new Promise(function(resolve) { setTimeout(resolve, 8000); })
         ]);
+        if (probe.parentNode) probe.parentNode.removeChild(probe);
       } catch (e) {}
       return true;
     };

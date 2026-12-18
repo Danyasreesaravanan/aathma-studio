@@ -206,6 +206,10 @@ function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
 
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp01((x - edge0) / (edge1 - edge0 || 1));
   return t * t * (3 - 2 * t);
@@ -224,10 +228,6 @@ function lerpColor(hexA: string, hexB: string, t: number): string {
   return `rgb(${Math.round(r1 + (r2 - r1) * k)}, ${Math.round(g1 + (g2 - g1) * k)}, ${Math.round(b1 + (b2 - b1) * k)})`;
 }
 
-/**
- * Splits a string into user-perceived grapheme clusters so multi-codepoint emojis
- * (e.g. heart-on-fire, ZWJ couples, skin-tone modifiers) are never torn across lines.
- */
 function splitGraphemes(text: string): string[] {
   if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
     const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -236,15 +236,7 @@ function splitGraphemes(text: string): string[] {
   return Array.from(text);
 }
 
-/**
- * Lossless line wrapper for Canvas2D: preserves `\n` line breaks verbatim,
- * handles Tamil/English/Emoji grapheme clusters cleanly without dropping any character.
- */
-function wrapTextLossless(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string[] {
+function wrapTextLossless(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const paragraphs = text.split('\n');
   const lines: string[] = [];
 
@@ -334,7 +326,7 @@ function detectStoryMotif(scene: SceneRenderContext): { motif: StoryMotif; hasFl
   const meta = `${input.purpose} ${input.occasion} ${input.originalMessage} ${input.optional.extraPersonalContext || ''} ${input.optional.appearanceOrCharacter || ''}`.toLowerCase();
   const hasFlowers = /flower|rose|bouquet|petal|blossom|garden|jasmine|malligai/.test(meta);
 
-  if (/propos|marry|engagement|will you|forever yours|spend my life|kalyanam/.test(meta)) {
+  if (/propos|marry|engagement|will you|forever yours|spend my life|kalyanam|💍/.test(meta)) {
     return { motif: 'proposal', hasFlowers: true };
   }
   if (analysis.primaryEmotion === 'celebration' || analysis.primaryEmotion === 'happiness') {
@@ -367,321 +359,806 @@ function drawSparkleFlare(
   ctx.globalCompositeOperation = 'screen';
   ctx.globalAlpha = clamp01(alpha);
 
-  const glow = ctx.createRadialGradient(x, y, 0.5, x, y, radius * 2.1);
+  const glow = ctx.createRadialGradient(x, y, 0.5, x, y, radius * 2.4);
   glow.addColorStop(0, '#ffffff');
   glow.addColorStop(0.28, color);
   glow.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(x, y, radius * 2.1, 0, Math.PI * 2);
+  ctx.arc(x, y, radius * 2.4, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.moveTo(x, y - radius * 1.45);
-  ctx.quadraticCurveTo(x + radius * 0.14, y - radius * 0.14, x + radius * 1.45, y);
-  ctx.quadraticCurveTo(x + radius * 0.14, y + radius * 0.14, x, y + radius * 1.45);
-  ctx.quadraticCurveTo(x - radius * 0.14, y + radius * 0.14, x - radius * 1.45, y);
-  ctx.quadraticCurveTo(x - radius * 0.14, y - radius * 0.14, x, y - radius * 1.45);
+  ctx.moveTo(x, y - radius * 1.55);
+  ctx.quadraticCurveTo(x + radius * 0.14, y - radius * 0.14, x + radius * 1.55, y);
+  ctx.quadraticCurveTo(x + radius * 0.14, y + radius * 0.14, x, y + radius * 1.55);
+  ctx.quadraticCurveTo(x - radius * 0.14, y + radius * 0.14, x - radius * 1.55, y);
+  ctx.quadraticCurveTo(x - radius * 0.14, y - radius * 0.14, x, y - radius * 1.55);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 }
 
+function drawFloatingHeartsAura(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  tSec: number,
+  scale: number,
+  accent: string,
+  intensity: number
+): void {
+  if (intensity <= 0.05) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 4; i++) {
+    const cycle = (tSec * 0.45 + i * 0.25) % 1;
+    const hx = cx + Math.sin(cycle * Math.PI * 2 + i * 1.7) * 26 * scale;
+    const hy = cy - cycle * 95 * scale;
+    const hs = (6.5 - cycle * 2.2) * scale;
+    const alpha = Math.sin(cycle * Math.PI) * 0.72 * intensity;
+    ctx.globalAlpha = clamp01(alpha);
+    ctx.fillStyle = i % 2 === 0 ? accent : '#fff1f2';
+    ctx.beginPath();
+    ctx.moveTo(hx, hy + hs * 0.35);
+    ctx.bezierCurveTo(hx - hs * 1.1, hy - hs * 0.45, hx - hs * 0.55, hy - hs * 1.35, hx, hy - hs * 0.55);
+    ctx.bezierCurveTo(hx + hs * 0.55, hy - hs * 1.35, hx + hs * 1.1, hy - hs * 0.45, hx, hy + hs * 0.35);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 /**
- * Draws an articulated animated silhouette character with natural neck/shoulders,
- * flowing garment drape, hair/scarf trails, expressive poses (including proposal kneel!), and rim light.
+ * Draws an expressive sculpted side-profile head (forehead, nose, lips, chin)
+ * so close gazes, tender hugs, and romantic silhouette kisses look unmistakably human.
+ * Local origin is head center `(0, 0)`, facing +X before parent flip.
  */
-function drawAnimatedCharacter(
+function drawProfileHead(
+  ctx: CanvasRenderingContext2D,
+  opts: {
+    t: number;
+    longHair: boolean;
+    hasGlasses: boolean;
+    eyesClosed: boolean;
+    headTilt: number;
+    fill: string;
+    rim: string;
+    accent: string;
+  }
+): void {
+  const { t, longHair, hasGlasses, eyesClosed, headTilt, fill, rim, accent } = opts;
+
+  ctx.save();
+  ctx.rotate(headTilt);
+
+  // Flowing hair silhouette behind crown/neck
+  ctx.fillStyle = fill;
+  if (longHair) {
+    const hairWave = Math.sin(t * 2.0) * 5;
+    ctx.beginPath();
+    ctx.moveTo(-10, -10);
+    ctx.bezierCurveTo(-24, -4, -30 - hairWave * 0.5, 20, -22 - hairWave, 52);
+    ctx.quadraticCurveTo(-7, 42, -2, 16);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft side hair bun / crown fullness
+    ctx.beginPath();
+    ctx.arc(-8, -6, 11, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-12, -3);
+    ctx.bezierCurveTo(-15, -18, 4, -20, 12.5, -11);
+    ctx.quadraticCurveTo(7, -8, -1, -5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Natural refined cranium + clear human profile (forehead -> delicate nose -> upper/lower lip -> chin -> jawline)
+  ctx.beginPath();
+  ctx.moveTo(-5, 13);
+  ctx.bezierCurveTo(-15.5, 9, -16.5, -12, -3, -15.5);
+  ctx.bezierCurveTo(6, -16, 11.5, -11, 11.8, -4.8);
+  ctx.lineTo(15.8, 0.4); // delicate nose bridge & tip
+  ctx.lineTo(12.6, 2.5); // under nose
+  ctx.quadraticCurveTo(14.0, 4.6, 12.4, 5.9); // upper lip
+  ctx.quadraticCurveTo(13.6, 7.6, 11.8, 9.2); // lower lip
+  ctx.quadraticCurveTo(12.0, 12.8, 7.6, 13.8); // chin
+  ctx.quadraticCurveTo(0, 15.0, -5, 13); // jaw into neck
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle moonlight/golden rim highlight tracing ONLY outer profile edge cleanly
+  ctx.save();
+  ctx.strokeStyle = rim;
+  ctx.globalAlpha = 0.42;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(4, -14.8);
+  ctx.quadraticCurveTo(11, -12, 11.8, -4.8);
+  ctx.lineTo(15.8, 0.4);
+  ctx.lineTo(12.6, 2.5);
+  ctx.quadraticCurveTo(13.4, 6.8, 11.6, 9.6);
+  ctx.quadraticCurveTo(11.8, 12.8, 7.6, 13.8);
+  ctx.stroke();
+  ctx.restore();
+
+  // Delicate closed/soft eye cue (minimal, classy)
+  if (!eyesClosed) {
+    const blinkCycle = (t * 0.42) % 1;
+    if (blinkCycle <= 0.94) {
+      ctx.save();
+      ctx.fillStyle = rim;
+      ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      ctx.arc(7.8, -3.8, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  if (hasGlasses) {
+    ctx.save();
+    ctx.strokeStyle = accent;
+    ctx.globalAlpha = 0.65;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(7.8, -3.8, 3.6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+interface CharacterStyleProps {
+  longHair: boolean;
+  hasGlasses: boolean;
+  hasScarf: boolean;
+  scaleMult: number;
+  fill: string;
+  rim: string;
+  accent: string;
+}
+
+/**
+ * Draws an articulated silhouette character from feet (`y = 0`) up to head (`y ~ -180`),
+ * supporting smooth interpolation into romantic kneeling (`kneelFactor 0..1`),
+ * arm angles (`upperArmDeg`, `forearmDeg`), torso lean, and profile head tilt.
+ */
+function drawBodyRig(
   ctx: CanvasRenderingContext2D,
   opts: {
     x: number;
     y: number;
     scale: number;
-    t: number;
     facing: 1 | -1;
-    pose:
-      | 'standing_warm'
-      | 'reaching'
-      | 'embracing'
-      | 'looking_up'
-      | 'walking_gentle'
-      | 'celebrating'
-      | 'proposing'
-      | 'surprised_warm';
-    longHair: boolean;
-    hasGlasses: boolean;
-    hasScarf: boolean;
-    hasBouquet?: boolean;
-    fill: string;
-    rim: string;
-    accent: string;
+    t: number;
+    kneelFactor: number; // 0 = standing, 1 = on one knee proposing
+    walkSwing: number;
+    torsoLean: number; // radians forward (+)
     headTilt: number;
+    eyesClosed: boolean;
+    armReachX: number; // relative hand X target from shoulder
+    armReachY: number; // relative hand Y target from shoulder
+    backArmX: number;
+    backArmY: number;
+    drawRingBox?: boolean;
+    drawBouquet?: boolean;
+    style: CharacterStyleProps;
   }
-): void {
-  const { x, y, scale, t, facing, pose, longHair, hasGlasses, hasScarf, hasBouquet, fill, rim, accent, headTilt } =
-    opts;
-  const breath = Math.sin(t * 2.1 + (facing > 0 ? 0 : 1.1)) * 2.0;
-  const sway = Math.sin(t * 1.3 + (facing > 0 ? 0.3 : 1.7)) * 2.8;
-  const walkPhase = pose === 'walking_gentle' ? Math.sin(t * 3.1) : 0;
+): { neckX: number; neckY: number; headX: number; headY: number; handX: number; handY: number } {
+  const {
+    x,
+    y,
+    scale,
+    facing,
+    t,
+    kneelFactor,
+    walkSwing,
+    torsoLean,
+    headTilt,
+    eyesClosed,
+    armReachX,
+    armReachY,
+    backArmX,
+    backArmY,
+    drawRingBox,
+    drawBouquet,
+    style,
+  } = opts;
+
+  const breath = Math.sin(t * 2.1 + (facing > 0 ? 0 : 1.1)) * 1.6;
+  const sway = Math.sin(t * 1.3 + (facing > 0 ? 0.3 : 1.7)) * 2.4;
+  const kf = clamp01(kneelFactor);
+  const kScale = scale * style.scaleMult;
 
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(scale * facing, scale);
-
-  // Soft ground shadow pool
-  const shadowGrad = ctx.createRadialGradient(0, 2, 2, 0, 2, 60);
-  shadowGrad.addColorStop(0, 'rgba(0,0,0,0.52)');
-  shadowGrad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = shadowGrad;
-  ctx.beginPath();
-  ctx.ellipse(0, 3, 56, 12, 0, 0, Math.PI * 2);
-  ctx.fill();
-
+  ctx.scale(kScale * facing, kScale);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  if (pose === 'proposing') {
-    // Graceful romantic kneeling silhouette offering radiant ring light
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = fill;
-    ctx.lineWidth = 10.5;
-    // Back kneeling leg + bent front leg
-    ctx.beginPath();
-    ctx.moveTo(-12, -52);
-    ctx.quadraticCurveTo(-24, -22, -32, -3);
-    ctx.moveTo(6, -54);
-    ctx.quadraticCurveTo(28, -54, 24, -4);
-    ctx.stroke();
-
-    // Tilted torso
-    ctx.beginPath();
-    ctx.moveTo(-18, -110 - breath * 0.4);
-    ctx.bezierCurveTo(-22, -85, -18, -62, -16, -46);
-    ctx.lineTo(18, -46);
-    ctx.bezierCurveTo(22, -66, 20, -88, 16, -110 - breath * 0.4);
-    ctx.closePath();
-    ctx.fill();
-
-    // Rim highlight on front chest
-    ctx.save();
-    ctx.strokeStyle = rim;
-    ctx.globalAlpha = 0.58;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(15, -108 - breath * 0.4);
-    ctx.quadraticCurveTo(20, -80, 17, -48);
-    ctx.stroke();
-    ctx.restore();
-
-    // Outstretched hand holding glowing ring spark
-    const offerBob = Math.sin(t * 2.4) * 2.5;
-    ctx.strokeStyle = fill;
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(12, -104 - breath * 0.4);
-    ctx.quadraticCurveTo(36, -102, 58, -118 + offerBob);
-    ctx.stroke();
-
-    // Tiny glowing ring case / shimmer flare at hand tip
-    ctx.fillStyle = accent;
-    ctx.fillRect(54, -121 + offerBob, 8, 5);
-    drawSparkleFlare(ctx, 60, -125 + offerBob, 11 + Math.sin(t * 4) * 2, accent, 0.9);
-
-    // Tilted affectionate head looking up
-    ctx.save();
-    ctx.translate(4, -130 - breath * 0.6);
-    ctx.rotate(-0.22);
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.arc(0, 0, 16.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = 0.72;
-    ctx.beginPath();
-    ctx.arc(0, 0, 16.5, -Math.PI * 0.4, Math.PI * 0.42);
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.restore();
-    return;
-  }
-
-  // Standing / walking legs
-  ctx.strokeStyle = fill;
-  ctx.lineWidth = 10.5;
+  // Soft ground shadow pool
+  const shadowGrad = ctx.createRadialGradient(0, 2, 2, 0, 2, 58 + kf * 18);
+  shadowGrad.addColorStop(0, 'rgba(0,0,0,0.46)');
+  shadowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = shadowGrad;
   ctx.beginPath();
-  ctx.moveTo(-9, -74);
-  ctx.quadraticCurveTo(-12 + walkPhase * 6, -38, -11 + walkPhase * 11, -2);
-  ctx.moveTo(9, -74);
-  ctx.quadraticCurveTo(12 - walkPhase * 6, -38, 11 - walkPhase * 11, -2);
+  ctx.ellipse(0, 3, 56 + kf * 14, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hip drop during kneel
+  const hipY = lerp(-76, -46, kf);
+  const shoulderY = hipY - 64 - breath * 0.4;
+
+  // Back leg (steps back / kneels smoothly with clear bent knee on ground)
+  ctx.strokeStyle = style.fill;
+  ctx.lineWidth = 10.0;
+  ctx.beginPath();
+  ctx.moveTo(-5, hipY);
+  if (kf > 0.05) {
+    const kneeX = lerp(-11, -18, kf);
+    const kneeY = lerp(-40, -5, kf);
+    const footX = lerp(-10, -48, kf);
+    const footY = lerp(-2, -3, kf);
+    ctx.quadraticCurveTo(kneeX - 4 * kf, kneeY - 10 * (1 - kf), kneeX, kneeY);
+    ctx.lineTo(footX, footY);
+  } else {
+    ctx.quadraticCurveTo(-12 + walkSwing * 7, -38, -10 + walkSwing * 14, -2);
+  }
   ctx.stroke();
 
-  // Flowing dress/coat silhouette with soft natural shoulder taper
-  ctx.fillStyle = fill;
+  // Front leg (plants cleanly forward with bent 90-degree knee during proposal kneel!)
   ctx.beginPath();
-  ctx.moveTo(-19, -142 - breath * 0.45);
-  ctx.quadraticCurveTo(-24, -136, -22, -116);
-  ctx.bezierCurveTo(-25, -92, -31 + sway * 0.4, -64, longHair ? -36 + sway * 0.55 : -20, -48);
-  ctx.quadraticCurveTo(0, -43, longHair ? 34 + sway * 0.45 : 21, -49);
-  ctx.bezierCurveTo(26, -72, 23, -104, 21, -118);
-  ctx.quadraticCurveTo(22, -136, 18, -142 - breath * 0.45);
+  ctx.moveTo(5, hipY);
+  if (kf > 0.05) {
+    const kneeX = lerp(11, 32, kf);
+    const kneeY = lerp(-38, -44, kf);
+    const footX = lerp(10, 30, kf);
+    ctx.quadraticCurveTo(kneeX * 0.7, kneeY - 2, kneeX, kneeY);
+    ctx.lineTo(footX, -2);
+  } else {
+    ctx.quadraticCurveTo(12 - walkSwing * 7, -38, 11 - walkSwing * 14, -2);
+  }
+  ctx.stroke();
+
+  // Back arm drawn behind torso
+  const shBackX = Math.sin(torsoLean) * 44 - 4;
+  ctx.strokeStyle = style.fill;
+  ctx.lineWidth = 8.2;
+  ctx.beginPath();
+  ctx.moveTo(shBackX, shoulderY + 6);
+  ctx.quadraticCurveTo((shBackX + backArmX) * 0.5 - 4, (shoulderY + backArmY) * 0.5 + 8, backArmX, backArmY);
+  ctx.stroke();
+
+  // Flowing sculpted torso (smooth dress drape even while kneeling, or fitted jacket)
+  const chestOff = Math.sin(torsoLean) * 46;
+  ctx.fillStyle = style.fill;
+  ctx.beginPath();
+  ctx.moveTo(chestOff - 14, shoulderY);
+  ctx.quadraticCurveTo(chestOff - 19, shoulderY + 12, -16, hipY - 12);
+  if (style.longHair) {
+    const skirtBackX = kf > 0.1 ? -34 : -34 + sway * 0.5;
+    const skirtFrontX = kf > 0.1 ? 18 : 31 + sway * 0.4;
+    const hemY = kf > 0.1 ? -8 : -14;
+    ctx.bezierCurveTo(-20, hipY + 10, skirtBackX, hemY - 6, skirtBackX, hemY);
+    ctx.quadraticCurveTo(0, hemY + 4, skirtFrontX, hemY);
+    ctx.bezierCurveTo(22, -38, 18, hipY, 15, hipY - 12);
+  } else {
+    ctx.bezierCurveTo(-18, hipY + 2, -15, hipY + 20, -12, hipY + 22);
+    ctx.lineTo(13, hipY + 20);
+    ctx.bezierCurveTo(17, hipY + 6, 18, hipY - 6, 15, hipY - 12);
+  }
+  ctx.quadraticCurveTo(chestOff + 18, shoulderY + 16, chestOff + 13, shoulderY);
   ctx.closePath();
   ctx.fill();
 
-  // Subtle neck silhouette
-  ctx.fillRect(-5.5, -152 - breath * 0.5, 11, 14);
-
-  // Soft moonlight/golden rim highlight along facing shoulder & torso
+  // Gentle rim glow along outer back/shoulder edge only
   ctx.save();
-  ctx.strokeStyle = rim;
-  ctx.globalAlpha = 0.56;
-  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = style.rim;
+  ctx.globalAlpha = 0.25;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.moveTo(17, -140 - breath * 0.45);
-  ctx.bezierCurveTo(22, -116, 24, -84, longHair ? 31 + sway * 0.4 : 20, -51);
+  ctx.moveTo(chestOff - 13, shoulderY + 2);
+  ctx.quadraticCurveTo(-17, shoulderY + 32, -15, hipY - 8);
   ctx.stroke();
   ctx.restore();
 
-  // Flowing silk shawl / scarf tail dancing in twilight breeze
-  if (hasScarf) {
+  // Flowing scarf tail when standing
+  if (style.hasScarf && kf < 0.4) {
     ctx.save();
-    ctx.fillStyle = accent;
-    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = style.accent;
+    ctx.globalAlpha = 0.68 * (1 - kf);
     ctx.beginPath();
-    ctx.moveTo(-11, -142 - breath * 0.45);
+    ctx.moveTo(chestOff - 10, shoulderY + 2);
     ctx.bezierCurveTo(
-      -34 - Math.sin(t * 2.5) * 10,
-      -134 + Math.cos(t * 2.0) * 7,
-      -54 - Math.sin(t * 2.9) * 14,
-      -114 + Math.sin(t * 2.4) * 11,
-      -68 - Math.sin(t * 2.3) * 16,
-      -96 + Math.cos(t * 2.6) * 9
+      chestOff - 34 - Math.sin(t * 2.4) * 9,
+      shoulderY + 10,
+      chestOff - 52 - Math.sin(t * 2.8) * 13,
+      shoulderY + 32,
+      chestOff - 64 - Math.sin(t * 2.3) * 15,
+      shoulderY + 48
     );
-    ctx.lineTo(-50 - Math.sin(t * 2.3) * 12, -91 + Math.cos(t * 2.6) * 7);
-    ctx.bezierCurveTo(-30, -116, -15, -128, 7, -139);
+    ctx.lineTo(chestOff - 47 - Math.sin(t * 2.3) * 11, shoulderY + 52);
+    ctx.bezierCurveTo(chestOff - 28, shoulderY + 26, chestOff - 14, shoulderY + 14, chestOff + 4, shoulderY + 4);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
 
-  // Expressive articulated arms
-  ctx.strokeStyle = fill;
-  ctx.lineWidth = 8.8;
+  // Neck + Sculpted Profile Head
+  const neckX = chestOff + 2;
+  const neckY = shoulderY - 11;
+  ctx.fillStyle = style.fill;
+  ctx.fillRect(neckX - 4.5, neckY, 9, 15);
+
+  const headX = chestOff + Math.sin(torsoLean) * 10 + 3;
+  const headY = neckY - 8 - breath * 0.25;
+  ctx.save();
+  ctx.translate(headX, headY);
+  drawProfileHead(ctx, {
+    t,
+    longHair: style.longHair,
+    hasGlasses: style.hasGlasses,
+    eyesClosed,
+    headTilt,
+    fill: style.fill,
+    rim: style.rim,
+    accent: style.accent,
+  });
+  ctx.restore();
+
+  // Front articulated arm reaching smoothly to interactive target, with soft rim highlight for hug depth clarity!
+  const shFrontX = chestOff + 6;
+  const shFrontY = shoulderY + 8;
+  const midArmX = (shFrontX + armReachX) * 0.5 + 3;
+  const midArmY = Math.max(shFrontY, armReachY) + 10;
+
+  ctx.strokeStyle = style.fill;
+  ctx.lineWidth = 8.4;
   ctx.beginPath();
-  if (pose === 'reaching') {
-    const reachWave = Math.sin(t * 2.0) * 3.5;
-    ctx.moveTo(15, -136 - breath * 0.45);
-    ctx.quadraticCurveTo(37, -137, 56, -141 + reachWave);
-    ctx.moveTo(-15, -136 - breath * 0.45);
-    ctx.quadraticCurveTo(-23, -108, -15, -84);
-  } else if (pose === 'embracing') {
-    ctx.moveTo(15, -135 - breath * 0.45);
-    ctx.quadraticCurveTo(35, -130, 46, -120 + Math.sin(t * 1.6) * 2);
-    ctx.moveTo(-15, -135 - breath * 0.45);
-    ctx.quadraticCurveTo(-21, -112, -9, -96);
-  } else if (pose === 'surprised_warm') {
-    // Tender hands clasped near heart in emotional warmth
-    ctx.moveTo(15, -135 - breath * 0.45);
-    ctx.quadraticCurveTo(28, -120, 14, -126 + Math.sin(t * 2.2) * 2);
-    ctx.moveTo(-14, -135 - breath * 0.45);
-    ctx.quadraticCurveTo(-4, -118, 11, -126 + Math.sin(t * 2.2) * 2);
-  } else if (pose === 'celebrating') {
-    const wave = Math.sin(t * 4.0) * 9;
-    ctx.moveTo(16, -136 - breath * 0.45);
-    ctx.quadraticCurveTo(32, -162, 43, -184 + wave);
-    ctx.moveTo(-16, -136 - breath * 0.45);
-    ctx.quadraticCurveTo(-30, -158, -42, -176 - wave * 0.7);
-  } else if (pose === 'looking_up') {
-    ctx.moveTo(15, -135 - breath * 0.45);
-    ctx.quadraticCurveTo(21, -106, 12, -84);
-    ctx.moveTo(-15, -135 - breath * 0.45);
-    ctx.quadraticCurveTo(-23, -106, -13, -84);
-  } else {
-    ctx.moveTo(15, -135 - breath * 0.45);
-    ctx.quadraticCurveTo(23, -105, 17 + Math.sin(t * 1.4) * 3, -78);
-    ctx.moveTo(-15, -135 - breath * 0.45);
-    ctx.quadraticCurveTo(-23, -105, -17 - Math.sin(t * 1.4) * 3, -78);
-  }
+  ctx.moveTo(shFrontX, shFrontY);
+  ctx.quadraticCurveTo(midArmX, midArmY, armReachX, armReachY);
   ctx.stroke();
 
-  // Optional romantic rose bouquet silhouette glow
-  if (hasBouquet) {
+  // Soft rim outline along arm so hugging/embracing arms read cleanly over overlapping partner body
+  ctx.save();
+  ctx.strokeStyle = style.rim;
+  ctx.globalAlpha = 0.34;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(shFrontX, shFrontY - 3);
+  ctx.quadraticCurveTo(midArmX, midArmY - 3, armReachX, armReachY - 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Crisp open proposal ring velvet box + visible golden diamond ring!
+  if (drawRingBox) {
     ctx.save();
-    ctx.translate(22, -118 - breath * 0.45);
-    ctx.fillStyle = accent;
-    ctx.globalAlpha = 0.85;
-    for (let b = 0; b < 3; b++) {
+    ctx.fillStyle = style.fill;
+    ctx.strokeStyle = style.rim;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(armReachX - 3, armReachY - 5, 13, 8, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(armReachX - 3, armReachY - 5);
+    ctx.lineTo(armReachX - 9, armReachY - 14);
+    ctx.lineTo(armReachX + 2, armReachY - 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Clear golden ring circle + tiny delicate gem glint on top
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(armReachX + 4.5, armReachY - 8.5, 4.0, 0, Math.PI * 2);
+    ctx.stroke();
+    drawSparkleFlare(ctx, armReachX + 4.5, armReachY - 13.5, 5.2 + Math.sin(t * 4.5) * 1.4, '#fef08a', 0.92);
+    ctx.restore();
+  }
+
+  // Optional glowing rose bouquet silhouette held tenderly
+  if (drawBouquet) {
+    ctx.save();
+    ctx.translate(armReachX, armReachY);
+    ctx.fillStyle = style.accent;
+    ctx.globalAlpha = 0.9;
+    for (let b = 0; b < 4; b++) {
       ctx.beginPath();
-      ctx.arc((b - 1) * 5, -Math.abs(b - 1) * 3, 4.8, 0, Math.PI * 2);
+      ctx.arc((b - 1.5) * 4.5, -5 - (b % 2) * 4, 4.6, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Head + Hair + Profile light
+  ctx.restore();
+
+  // Return world-space anchor points for coordinated overlaps (back arms, hands, lips!)
+  return {
+    neckX: x + neckX * kScale * facing,
+    neckY: y + neckY * kScale,
+    headX: x + (headX + 14 * Math.cos(headTilt)) * kScale * facing,
+    headY: y + (headY + 6 + 14 * Math.sin(headTilt)) * kScale,
+    handX: x + armReachX * kScale * facing,
+    handY: y + armReachY * kScale,
+  };
+}
+
+/**
+ * Coordinates two characters together cleanly:
+ * - Couples Proposal: Approach -> Kneel on 1 knee + open sparkling diamond ring box -> Rise into tender Kiss
+ * - Couples Love/Romance: Hold glowing interlaced hands -> Warm Embrace -> Silhouette Kiss
+ * - Brothers / Friends / Siblings / Family: Joyful approach -> Genuine two-armed Warm Hug -> Side-by-side shoulder embrace
+ * - Missing / Long Distance: Longing gaze across horizon -> Reaching luminous memory reunion embrace
+ * - Apology / Forgiveness: Humble rose offer -> Gentle hand lift -> Reconciling Warm Hug
+ */
+function drawStageBacklight(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  charBaseY: number,
+  charScale: number,
+  palette: PaletteColors
+): void {
+  // Radiant halo right behind characters so dark silhouettes, kneeling legs, hugs, and kissing profiles pop cleanly!
   ctx.save();
-  ctx.translate(2, -164 - breath * 0.7);
-  const lookAngle = pose === 'looking_up' ? -0.18 + headTilt : headTilt + Math.sin(t * 1.1) * 0.03;
-  ctx.rotate(lookAngle);
-
-  if (longHair) {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.moveTo(-13, -8);
-    ctx.bezierCurveTo(
-      -26 - Math.sin(t * 2.2) * 6,
-      10,
-      -34 - Math.sin(t * 2.5) * 9,
-      36,
-      -22 - Math.sin(t * 2.0) * 10,
-      58
-    );
-    ctx.quadraticCurveTo(-5, 46, -1, 16);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  ctx.fillStyle = fill;
+  ctx.globalCompositeOperation = 'screen';
+  const backY = charBaseY - 110 * charScale;
+  const backRadius = 240 * charScale;
+  const backGrad = ctx.createRadialGradient(centerX, backY, 10, centerX, backY, backRadius);
+  backGrad.addColorStop(0, palette.accentPrimary);
+  backGrad.addColorStop(0.45, palette.glowSoft);
+  backGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 0.44;
+  ctx.fillStyle = backGrad;
   ctx.beginPath();
-  ctx.arc(0, 0, 16.5, 0, Math.PI * 2);
+  ctx.ellipse(centerX, backY, backRadius * 1.15, backRadius * 0.85, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
 
-  ctx.strokeStyle = rim;
-  ctx.lineWidth = 2.0;
-  ctx.globalAlpha = 0.74;
+  // Subtle pier / ground stage platform right at feet level so figures stand firmly grounded
+  ctx.save();
+  ctx.fillStyle = 'rgba(7, 4, 12, 0.78)';
+  ctx.fillRect(0, charBaseY - 2 * charScale, ctx.canvas.width, ctx.canvas.height - charBaseY + 20);
+  ctx.strokeStyle = palette.accentPrimary;
+  ctx.globalAlpha = 0.3;
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.arc(0, 0, 16.5, -Math.PI * 0.35, Math.PI * 0.42);
+  ctx.moveTo(0, charBaseY - 2 * charScale);
+  ctx.lineTo(ctx.canvas.width, charBaseY - 2 * charScale);
   ctx.stroke();
+  ctx.restore();
+}
 
-  const blinkCycle = (t * 0.45 + (facing > 0 ? 0.1 : 0.6)) % 1;
-  const isBlinking = blinkCycle > 0.94;
-  ctx.globalAlpha = 0.85;
-  ctx.strokeStyle = rim;
-  ctx.lineWidth = 1.5;
-  if (isBlinking) {
-    ctx.beginPath();
-    ctx.moveTo(6, -3);
-    ctx.lineTo(11, -3);
-    ctx.stroke();
-  } else {
-    ctx.fillStyle = rim;
-    ctx.beginPath();
-    ctx.arc(9, -3, 1.7, 0, Math.PI * 2);
-    ctx.fill();
+function drawRelationshipCharacters(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  horizonY: number,
+  tSec: number,
+  progress: number,
+  scene: SceneRenderContext,
+  motif: StoryMotif,
+  hasFlowers: boolean,
+  palette: PaletteColors,
+  scaleUnit: number
+): void {
+  const { analysis, input } = scene;
+  const isPortrait = height > width;
+  const charBaseY = height * (isPortrait ? 0.895 : 0.915);
+  const charScale = scaleUnit * (isPortrait ? 1.95 : height === width ? 1.72 : 1.62);
+
+  const gender = input.optional.recipientGender || 'unspecified';
+  const appText = (input.optional.appearanceOrCharacter || '').toLowerCase();
+  const ageText = (input.optional.recipientAge || '').toLowerCase();
+
+  const recipientLongHair =
+    gender === 'female' || /long hair|braid|curl|saree|dupatta|ponytail/.test(appText);
+  const senderLongHair = gender === 'male' ? true : false;
+  const recipientGlasses = /glass|spectacle|specs/.test(appText);
+  const childScale = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${input.relationship}`) ? 0.78 : 0.96;
+
+  // Harmonize natural couple heights (taller gently leans down, partner gently tilts chin up for kiss!)
+  const leftIsFemale = senderLongHair && !recipientLongHair;
+  const heightA = leftIsFemale ? 0.95 : 1.03;
+  const heightB =
+    motif === 'romantic' || motif === 'proposal'
+      ? leftIsFemale
+        ? 1.03
+        : childScale
+      : childScale;
+
+  const styleA: CharacterStyleProps = {
+    longHair: senderLongHair,
+    hasGlasses: false,
+    hasScarf: motif !== 'proposal',
+    scaleMult: heightA,
+    fill: palette.characterFill,
+    rim: palette.characterRim,
+    accent: palette.accentPrimary,
+  };
+  const styleB: CharacterStyleProps = {
+    longHair: motif === 'romantic' || motif === 'proposal' ? recipientLongHair || gender === 'unspecified' : recipientLongHair,
+    hasGlasses: recipientGlasses,
+    hasScarf: false,
+    scaleMult: heightB,
+    fill: palette.characterFill,
+    rim: palette.characterRim,
+    accent: palette.accentSecondary,
+  };
+
+  const centerX = width * 0.5;
+  drawStageBacklight(ctx, centerX, charBaseY, charScale, palette);
+  const dynamic = analysis.relationshipDynamic;
+
+  // CASE 1: PROPOSAL CHOREOGRAPHY (Approach -> Kneel + Glowing Ring -> Rise into Clear Silhouette Kiss!)
+  if (motif === 'proposal' || (dynamic === 'romantic_intimacy' && /marry|ring|propos|💍/.test(input.originalMessage.toLowerCase()))) {
+    const approach = smoothstep(0.02, 0.22, progress);
+    const kneelIn = smoothstep(0.20, 0.30, progress);
+    const kneelOut = smoothstep(0.68, 0.77, progress);
+    const kneelFactor = kneelIn * (1 - kneelOut);
+    const kissBlend = smoothstep(0.76, 0.88, progress);
+
+    const walkSwing = approach < 0.98 ? Math.sin(tSec * 4.5) * (1 - kneelIn) : 0;
+
+    // Distance calibrates cleanly so side-profile lips meet warmly during climax kiss!
+    const halfGap = lerp(lerp(135, 62, approach), 14.6, kissBlend) * charScale;
+    const xA = centerX - halfGap;
+    const xB = centerX + halfGap;
+
+    const armAX = lerp(lerp(22, 46, kneelFactor), 34, kissBlend);
+    const armAY = lerp(lerp(-128, -118, kneelFactor), -120, kissBlend);
+
+    const handNearHeart = kneelFactor * (1 - kissBlend);
+    const armBX = lerp(lerp(20, 21, handNearHeart), 32, kissBlend);
+    const armBY = lerp(lerp(-105, -126, handNearHeart), -138, kissBlend);
+
+    const headTiltA = lerp(lerp(0.04, -0.22, kneelFactor), leftIsFemale ? -0.22 : 0.14, kissBlend);
+    const headTiltB = lerp(lerp(-0.04, 0.18, kneelFactor), leftIsFemale ? 0.16 : -0.18, kissBlend);
+
+    drawFloatingHeartsAura(ctx, centerX, charBaseY - 215 * charScale, tSec, charScale, palette.accentSecondary, kneelFactor * 0.55 + kissBlend);
+
+    drawBodyRig(ctx, {
+      x: xA,
+      y: charBaseY,
+      scale: charScale,
+      facing: 1,
+      t: tSec,
+      kneelFactor,
+      walkSwing,
+      torsoLean: lerp(0.04, 0.1, kissBlend),
+      headTilt: headTiltA,
+      eyesClosed: kissBlend > 0.55,
+      armReachX: armAX,
+      armReachY: armAY,
+      backArmX: kissBlend > 0.4 ? 30 : 12,
+      backArmY: kissBlend > 0.4 ? -115 : -82,
+      drawRingBox: kneelFactor > 0.35 && kissBlend < 0.3,
+      drawBouquet: kneelFactor < 0.2 && approach > 0.1,
+      style: styleA,
+    });
+
+    drawBodyRig(ctx, {
+      x: xB,
+      y: charBaseY,
+      scale: charScale,
+      facing: -1,
+      t: tSec + 0.4,
+      kneelFactor: 0,
+      walkSwing: -walkSwing * 0.6,
+      torsoLean: lerp(0.02, 0.11, kissBlend),
+      headTilt: headTiltB,
+      eyesClosed: kissBlend > 0.55,
+      armReachX: armBX,
+      armReachY: armBY,
+      backArmX: handNearHeart > 0.3 ? 11 : kissBlend > 0.4 ? 28 : 12,
+      backArmY: handNearHeart > 0.3 ? -130 : kissBlend > 0.4 ? -136 : -84,
+      style: styleB,
+    });
+    return;
   }
 
-  if (hasGlasses) {
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(9, -3, 4.3, 0, Math.PI * 2);
-    ctx.stroke();
+  // CASE 2: ROMANTIC COUPLE CHOREOGRAPHY (Holding hands -> Warm Embrace -> Clear Silhouette Kiss!)
+  if (dynamic === 'romantic_intimacy') {
+    const approach = smoothstep(0.04, 0.28, progress);
+    const embraceBlend = smoothstep(0.28, 0.44, progress);
+    const kissBlend = smoothstep(0.62, 0.78, progress);
+
+    const halfGap = lerp(lerp(95, 28, approach), 14.6, kissBlend) * charScale;
+    const xA = centerX - halfGap;
+    const xB = centerX + halfGap;
+
+    drawFloatingHeartsAura(ctx, centerX, charBaseY - 215 * charScale, tSec, charScale, palette.accentSecondary, embraceBlend * 0.7 + kissBlend);
+
+    const anchorA = drawBodyRig(ctx, {
+      x: xA,
+      y: charBaseY,
+      scale: charScale,
+      facing: 1,
+      t: tSec,
+      kneelFactor: 0,
+      walkSwing: (1 - approach) * Math.sin(tSec * 4.0) * 0.8,
+      torsoLean: lerp(0.03, 0.11, kissBlend),
+      headTilt: lerp(0.05, leftIsFemale ? -0.22 : 0.14, kissBlend),
+      eyesClosed: kissBlend > 0.45 || embraceBlend > 0.6,
+      armReachX: lerp(34, 34, embraceBlend),
+      armReachY: lerp(-96, -120, embraceBlend),
+      backArmX: embraceBlend > 0.4 ? 30 : 12,
+      backArmY: embraceBlend > 0.4 ? -110 : -85,
+      drawBouquet: hasFlowers && embraceBlend < 0.5,
+      style: styleA,
+    });
+
+    drawBodyRig(ctx, {
+      x: xB,
+      y: charBaseY,
+      scale: charScale,
+      facing: -1,
+      t: tSec + 0.5,
+      kneelFactor: 0,
+      walkSwing: -(1 - approach) * Math.sin(tSec * 4.0) * 0.6,
+      torsoLean: lerp(0.03, 0.11, kissBlend),
+      headTilt: lerp(-0.04, leftIsFemale ? 0.16 : -0.18, kissBlend),
+      eyesClosed: kissBlend > 0.45 || embraceBlend > 0.6,
+      armReachX: lerp(34, 32, embraceBlend),
+      armReachY: lerp(-96, -140, embraceBlend),
+      backArmX: embraceBlend > 0.4 ? 26 : 10,
+      backArmY: embraceBlend > 0.4 ? -136 : -84,
+      style: styleB,
+    });
+
+    if (embraceBlend < 0.5) {
+      drawSparkleFlare(ctx, anchorA.handX, anchorA.handY, 7, palette.accentPrimary, 0.55);
+    }
+    return;
   }
 
-  ctx.restore();
-  ctx.restore();
+  // CASE 3: BROTHERS / SISTERS / BEST FRIENDS / FAMILY CHOREOGRAPHY (Warm Joyful Hug & Shoulder Embrace!)
+  if (dynamic === 'platonic_companionship' || dynamic === 'familial_warmth' || dynamic === 'celebratory_bond') {
+    const approach = smoothstep(0.04, 0.28, progress);
+    const hugIn = smoothstep(0.26, 0.40, progress);
+    const hugHold = hugIn * (1 - smoothstep(0.76, 0.88, progress));
+    const sideJoy = smoothstep(0.76, 0.88, progress);
+
+    const halfGap = lerp(lerp(96, 22.5, hugIn), 36, sideJoy) * charScale;
+    const xA = centerX - halfGap;
+    const xB = centerX + halfGap;
+
+    const hugTilt = hugHold * 0.11;
+    const isCeleb = analysis.primaryEmotion === 'celebration' || analysis.primaryEmotion === 'happiness' || motif === 'friendship';
+
+    drawBodyRig(ctx, {
+      x: xA,
+      y: charBaseY,
+      scale: charScale,
+      facing: 1,
+      t: tSec,
+      kneelFactor: 0,
+      walkSwing: (1 - approach) * Math.sin(tSec * 4.2) * 0.8,
+      torsoLean: 0.04 + hugTilt,
+      headTilt: lerp(0.04, 0.12, hugHold),
+      eyesClosed: hugHold > 0.4,
+      armReachX: lerp(28, 40, hugIn),
+      armReachY: lerp(-102, -138, hugIn),
+      backArmX: hugHold > 0.3 ? 34 : isCeleb && sideJoy > 0.5 ? -24 : 14,
+      backArmY: hugHold > 0.3 ? -112 : isCeleb && sideJoy > 0.5 ? -185 + Math.sin(tSec * 4) * 6 : -84,
+      style: styleA,
+    });
+
+    drawBodyRig(ctx, {
+      x: xB,
+      y: charBaseY,
+      scale: charScale,
+      facing: -1,
+      t: tSec + 0.4,
+      kneelFactor: 0,
+      walkSwing: -(1 - approach) * Math.sin(tSec * 4.2) * 0.7,
+      torsoLean: 0.03 + hugTilt,
+      headTilt: lerp(-0.04, 0.11, hugHold),
+      eyesClosed: hugHold > 0.4,
+      armReachX: lerp(28, 38, hugIn),
+      armReachY: lerp(-98, -118, hugIn),
+      backArmX: hugHold > 0.3 ? 30 : isCeleb && sideJoy > 0.5 ? -26 : 12,
+      backArmY: hugHold > 0.3 ? -136 : isCeleb && sideJoy > 0.5 ? -180 - Math.sin(tSec * 4) * 6 : -84,
+      drawBouquet: hasFlowers && hugHold < 0.25,
+      style: styleB,
+    });
+    return;
+  }
+
+  // CASE 4: DISTANT LONGING REUNION (Reaching across twilight -> luminous memory hug!)
+  if (dynamic === 'distant_longing' || analysis.primaryEmotion === 'loneliness') {
+    const reunionBlend = smoothstep(0.55, 0.85, progress);
+    const xA = lerp(width * 0.36, centerX - 24 * charScale, reunionBlend);
+    const xB = lerp(width * 0.70, centerX + 24 * charScale, reunionBlend);
+
+    drawBodyRig(ctx, {
+      x: xA,
+      y: charBaseY,
+      scale: charScale,
+      facing: 1,
+      t: tSec,
+      kneelFactor: 0,
+      walkSwing: 0,
+      torsoLean: lerp(0.05, 0.12, reunionBlend),
+      headTilt: lerp(-0.14, 0.08, reunionBlend),
+      eyesClosed: reunionBlend > 0.5,
+      armReachX: lerp(38, 40, reunionBlend),
+      armReachY: lerp(-136, -124, reunionBlend),
+      backArmX: reunionBlend > 0.5 ? 30 : 12,
+      backArmY: reunionBlend > 0.5 ? -115 : -82,
+      drawBouquet: hasFlowers,
+      style: styleB,
+    });
+
+    ctx.save();
+    ctx.globalAlpha = 0.36 + reunionBlend * 0.58;
+    drawBodyRig(ctx, {
+      x: xB,
+      y: charBaseY - (1 - reunionBlend) * 14 * scaleUnit,
+      scale: charScale,
+      facing: -1,
+      t: tSec + 0.5,
+      kneelFactor: 0,
+      walkSwing: 0,
+      torsoLean: 0.08,
+      headTilt: 0.08,
+      eyesClosed: reunionBlend > 0.5,
+      armReachX: 38,
+      armReachY: lerp(-136, -138, reunionBlend),
+      backArmX: 28,
+      backArmY: -120,
+      style: { ...styleA, fill: palette.silhouetteFar, rim: palette.accentPrimary },
+    });
+    ctx.restore();
+    return;
+  }
+
+  // CASE 5: APOLOGY / FORGIVENESS / GRATITUDE (Humble gift/bow -> Reconciling Warm Hug!)
+  const reconcileBlend = smoothstep(0.42, 0.72, progress);
+  const halfGap = lerp(82, 23, reconcileBlend) * charScale;
+
+  drawBodyRig(ctx, {
+    x: centerX - halfGap,
+    y: charBaseY,
+    scale: charScale,
+    facing: 1,
+    t: tSec,
+    kneelFactor: 0,
+    walkSwing: reconcileBlend < 0.2 ? Math.sin(tSec * 3.5) * 0.4 : 0,
+    torsoLean: lerp(0.14, 0.1, reconcileBlend),
+    headTilt: lerp(0.18, 0.08, reconcileBlend),
+    eyesClosed: reconcileBlend > 0.5,
+    armReachX: 40,
+    armReachY: lerp(-124, -132, reconcileBlend),
+    backArmX: reconcileBlend > 0.4 ? 32 : 12,
+    backArmY: reconcileBlend > 0.4 ? -115 : -82,
+    drawBouquet: motif === 'apology' || hasFlowers,
+    style: styleA,
+  });
+
+  drawBodyRig(ctx, {
+    x: centerX + halfGap,
+    y: charBaseY,
+    scale: charScale,
+    facing: -1,
+    t: tSec + 0.3,
+    kneelFactor: 0,
+    walkSwing: 0,
+    torsoLean: lerp(0.02, 0.1, reconcileBlend),
+    headTilt: lerp(-0.04, 0.12, reconcileBlend),
+    eyesClosed: reconcileBlend > 0.5,
+    armReachX: lerp(20, 38, reconcileBlend),
+    armReachY: lerp(-102, -136, reconcileBlend),
+    backArmX: reconcileBlend > 0.4 ? 30 : 12,
+    backArmY: reconcileBlend > 0.4 ? -120 : -84,
+    style: styleB,
+  });
 }
 
 /**
@@ -694,7 +1171,7 @@ export function renderSceneFrame(
   tSec: number,
   scene: SceneRenderContext
 ): FrameDrawReport {
-  const { input, analysis, settings, segments, uiLanguage } = scene;
+  const { analysis, settings, segments } = scene;
   const timeline = computeTimeline(segments, settings.durationSeconds);
   const progress = clamp01(tSec / timeline.durationSec);
   const basePalette = PALETTES[settings.palette] || PALETTES.rose_amber;
@@ -714,10 +1191,9 @@ export function renderSceneFrame(
   const scaleUnit = Math.min(width, height) / 1080;
   const isPortrait = height > width;
 
-  // Smooth cinema dolly push + organic camera float
-  const camZoom = 1 + Math.sin(progress * Math.PI) * 0.04;
-  const camPanX = Math.sin(tSec * 0.25) * 12 * scaleUnit;
-  const camPanY = Math.cos(tSec * 0.19) * 7 * scaleUnit;
+  const camZoom = 1 + Math.sin(progress * Math.PI) * 0.038;
+  const camPanX = Math.sin(tSec * 0.25) * 10 * scaleUnit;
+  const camPanY = Math.cos(tSec * 0.19) * 6 * scaleUnit;
 
   ctx.save();
   ctx.clearRect(0, 0, width, height);
@@ -726,7 +1202,7 @@ export function renderSceneFrame(
   const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
   skyGrad.addColorStop(0, skyTop);
   skyGrad.addColorStop(0.38, skyMid);
-  skyGrad.addColorStop(0.76, skyHorizon);
+  skyGrad.addColorStop(0.74, skyHorizon);
   skyGrad.addColorStop(1, basePalette.silhouetteMid);
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, width, height);
@@ -736,11 +1212,11 @@ export function renderSceneFrame(
   ctx.scale(camZoom, camZoom);
   ctx.translate(-width / 2, -height / 2);
 
-  // 2. Milky Way Cosmic Nebula Band + Soft Luminous Clouds
+  // 2. Milky Way Cosmic Nebula Veil
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  ctx.translate(width * 0.5, height * 0.26);
-  ctx.rotate(-0.28);
+  ctx.translate(width * 0.5, height * 0.24);
+  ctx.rotate(-0.26);
   const nebulaGrad = ctx.createLinearGradient(-width * 0.6, -120 * scaleUnit, width * 0.6, 120 * scaleUnit);
   nebulaGrad.addColorStop(0, 'rgba(0,0,0,0)');
   nebulaGrad.addColorStop(0.35, basePalette.glowSoft);
@@ -753,16 +1229,15 @@ export function renderSceneFrame(
   ctx.fill();
   ctx.restore();
 
-  // Softly glowing horizon orb / setting sun / full moon & volumetric shafts
-  const horizonY = height * (isPortrait ? 0.73 : 0.75);
+  const horizonY = height * (isPortrait ? 0.68 : 0.72);
   const orbX = width * (0.5 + Math.sin(tSec * 0.05) * 0.035);
   const orbY =
     settings.lighting === 'golden_hour' || settings.lighting === 'festive_radiant'
       ? horizonY - height * 0.12
-      : height * 0.22;
+      : height * 0.2;
 
-  const orbRadius = Math.min(width, height) * (settings.lighting === 'moonlit_silver' ? 0.085 : 0.25);
-  const glowGrad = ctx.createRadialGradient(orbX, orbY, orbRadius * 0.08, orbX, orbY, orbRadius * 3.4);
+  const orbRadius = Math.min(width, height) * (settings.lighting === 'moonlit_silver' ? 0.085 : 0.24);
+  const glowGrad = ctx.createRadialGradient(orbX, orbY, orbRadius * 0.08, orbX, orbY, orbRadius * 3.3);
   glowGrad.addColorStop(0, basePalette.accentPrimary);
   glowGrad.addColorStop(0.24, basePalette.glowSoft);
   glowGrad.addColorStop(1, 'rgba(0,0,0,0)');
@@ -771,12 +1246,11 @@ export function renderSceneFrame(
   ctx.globalAlpha = settings.lighting === 'soft_rain_overcast' ? 0.34 + warmthBoost * 0.5 : 0.85;
   ctx.fillStyle = glowGrad;
   ctx.beginPath();
-  ctx.arc(orbX, orbY, orbRadius * 3.4, 0, Math.PI * 2);
+  ctx.arc(orbX, orbY, orbRadius * 3.3, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle volumetric light rays fanning softly downward
   for (let r = -2; r <= 2; r++) {
-    const beamAlpha = (0.045 + 0.025 * Math.sin(tSec * 0.9 + r)) * (settings.lighting === 'soft_rain_overcast' ? 0.45 : 1);
+    const beamAlpha = (0.045 + 0.022 * Math.sin(tSec * 0.9 + r)) * (settings.lighting === 'soft_rain_overcast' ? 0.45 : 1);
     ctx.globalAlpha = beamAlpha;
     ctx.fillStyle = basePalette.accentPrimary;
     ctx.beginPath();
@@ -805,7 +1279,7 @@ export function renderSceneFrame(
   ctx.save();
   for (const c of clouds) {
     const cx = ((c.x * width + tSec * (8 + c.speed * 10)) % (width + 420 * scaleUnit)) - 210 * scaleUnit;
-    const cy = height * (0.14 + c.y * 0.36);
+    const cy = height * (0.14 + c.y * 0.34);
     const cw = (140 + c.size * 115) * scaleUnit;
     const ch = (26 + c.size * 14) * scaleUnit;
     const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, cw);
@@ -819,38 +1293,37 @@ export function renderSceneFrame(
   }
   ctx.restore();
 
-  // Flowing Aurora Borealis ribbons
   if (settings.environment === 'aurora_summit' || settings.animationStyle === 'celestial_glow') {
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     for (let band = 0; band < 3; band++) {
-      const grad = ctx.createLinearGradient(0, height * 0.06, 0, height * 0.52);
+      const grad = ctx.createLinearGradient(0, height * 0.06, 0, height * 0.5);
       grad.addColorStop(0, 'rgba(0,0,0,0)');
       grad.addColorStop(0.5, band % 2 === 0 ? basePalette.accentPrimary : basePalette.accentSecondary);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.globalAlpha = 0.18 + band * 0.05;
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(0, height * 0.48);
+      ctx.moveTo(0, height * 0.46);
       for (let px = 0; px <= width; px += width / 16) {
         const wave =
-          Math.sin(px * 0.005 + tSec * (0.45 + band * 0.15) + band) * 58 * scaleUnit +
+          Math.sin(px * 0.005 + tSec * (0.45 + band * 0.15) + band) * 55 * scaleUnit +
           Math.cos(px * 0.009 - tSec * 0.3) * 28 * scaleUnit;
-        ctx.lineTo(px, height * (0.2 + band * 0.05) + wave);
+        ctx.lineTo(px, height * (0.19 + band * 0.05) + wave);
       }
-      ctx.lineTo(width, height * 0.58);
-      ctx.lineTo(0, height * 0.58);
+      ctx.lineTo(width, height * 0.56);
+      ctx.lineTo(0, height * 0.56);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Crisp Twinkling Starfield + Occasional Shooting Star
+  // Starfield + Shooting star
   const stars = createSceneParticles(settings.seed, 95);
   ctx.save();
   for (const s of stars) {
-    if (s.y > 0.72) continue;
+    if (s.y > 0.68) continue;
     const twinkle = 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(tSec * (1.5 + s.speed * 2.1) + s.phase));
     ctx.globalAlpha = twinkle * (settings.lighting === 'golden_hour' ? 0.5 : 0.94);
     ctx.fillStyle = s.layer > 0.8 ? '#ffffff' : basePalette.particleColor;
@@ -876,7 +1349,7 @@ export function renderSceneFrame(
   }
   ctx.restore();
 
-  // 3. Rich Parallax Landscape, Arches, Water Reflections & Motifs
+  // 3. Environment Background & Scenery
   drawEnvironmentLayer(
     ctx,
     width,
@@ -891,7 +1364,7 @@ export function renderSceneFrame(
     scaleUnit
   );
 
-  // Soft horizon atmospheric mist veil for genuine painterly depth
+  // Horizon atmospheric mist veil
   const mistGrad = ctx.createLinearGradient(0, horizonY - 58 * scaleUnit, 0, horizonY + 42 * scaleUnit);
   mistGrad.addColorStop(0, 'rgba(0,0,0,0)');
   mistGrad.addColorStop(0.5, basePalette.glowSoft);
@@ -902,7 +1375,7 @@ export function renderSceneFrame(
   ctx.fillRect(0, horizonY - 58 * scaleUnit, width, 100 * scaleUnit);
   ctx.restore();
 
-  // 4. Expressive Animated Character Storytelling
+  // 4. Expressive Animated Pair Storytelling (Kiss / Hug / Proposal Kneel)
   drawRelationshipCharacters(
     ctx,
     width,
@@ -917,7 +1390,7 @@ export function renderSceneFrame(
     scaleUnit
   );
 
-  // 5. Layered Foreground Particles (Lanterns + Mirror Reflections, Blossoms, Fireworks, Rain Streaks, Bokeh)
+  // 5. Foreground Particles (Lanterns, Blossoms, Rain, Bokeh)
   drawForegroundParticles(
     ctx,
     width,
@@ -934,7 +1407,6 @@ export function renderSceneFrame(
   drawStyleOverlay(ctx, width, height, tSec, settings.animationStyle, basePalette, scaleUnit);
   ctx.restore();
 
-  // Cinema Radial Vignette framing focus gently
   const vig = ctx.createRadialGradient(
     width / 2,
     height / 2,
@@ -944,11 +1416,11 @@ export function renderSceneFrame(
     Math.max(width, height) * 0.82
   );
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(4,2,10,0.66)');
+  vig.addColorStop(1, 'rgba(4,2,10,0.62)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, width, height);
 
-  // 6. Typography & 100% Exact Original Message Presentation
+  // 6. Upper-sky Typography leaving foreground Character Story completely visible!
   const report = drawKineticMessageLayer(ctx, width, height, tSec, timeline, scene, basePalette, scaleUnit);
 
   ctx.restore();
@@ -968,7 +1440,6 @@ function drawEnvironmentLayer(
   palette: PaletteColors,
   scaleUnit: number
 ): void {
-  // Distant mountain range ridge
   ctx.fillStyle = palette.silhouetteFar;
   ctx.beginPath();
   ctx.moveTo(0, height);
@@ -983,7 +1454,6 @@ function drawEnvironmentLayer(
   ctx.fill();
 
   if (env === 'starry_shoreline') {
-    // Moonlight ocean + shimmering light column + bioluminescent waves + coastal lighthouse
     const waterGrad = ctx.createLinearGradient(0, horizonY, 0, height);
     waterGrad.addColorStop(0, palette.silhouetteMid);
     waterGrad.addColorStop(0.55, '#070a18');
@@ -991,8 +1461,7 @@ function drawEnvironmentLayer(
     ctx.fillStyle = waterGrad;
     ctx.fillRect(0, horizonY, width, height - horizonY);
 
-    // Distant headland lighthouse silhouette with soft sweeping light cone
-    const lhX = width * 0.16;
+    const lhX = width * 0.14;
     const lhY = horizonY - 22 * scaleUnit;
     ctx.fillStyle = palette.characterFill;
     ctx.fillRect(lhX - 6 * scaleUnit, lhY - 44 * scaleUnit, 12 * scaleUnit, 44 * scaleUnit);
@@ -1014,7 +1483,6 @@ function drawEnvironmentLayer(
     ctx.fill();
     ctx.restore();
 
-    // Water shimmer ladder
     ctx.save();
     for (let r = 0; r < 22; r++) {
       const y = horizonY + ((r + 0.8) / 23) * (height - horizonY);
@@ -1026,12 +1494,11 @@ function drawEnvironmentLayer(
       ctx.ellipse(width * 0.5 + offsetX, y, shimmerW, 2.3 * scaleUnit, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Gentle shoreline terrace & fairy-light arch for romantic / proposal moments
     ctx.globalAlpha = 0.42;
     ctx.strokeStyle = palette.characterRim;
     ctx.lineWidth = 2.4 * scaleUnit;
     ctx.beginPath();
-    const shoreY = height * 0.87 + Math.sin(tSec * 1.1) * 7 * scaleUnit;
+    const shoreY = height * 0.91 + Math.sin(tSec * 1.1) * 6 * scaleUnit;
     ctx.moveTo(0, shoreY);
     for (let x = 0; x <= width; x += 22) {
       ctx.lineTo(x, shoreY + Math.sin(x * 0.015 + tSec * 2.0) * 5 * scaleUnit);
@@ -1043,7 +1510,6 @@ function drawEnvironmentLayer(
       drawFairyLightArch(ctx, width, horizonY, height, tSec, palette, scaleUnit);
     }
   } else if (env === 'lantern_dusk') {
-    // Tranquil mirror lake below + silhouette lakeside pagoda/terrace + fairy-light arch if proposal
     const lakeGrad = ctx.createLinearGradient(0, horizonY, 0, height);
     lakeGrad.addColorStop(0, palette.silhouetteFar);
     lakeGrad.addColorStop(0.5, palette.silhouetteMid);
@@ -1051,7 +1517,6 @@ function drawEnvironmentLayer(
     ctx.fillStyle = lakeGrad;
     ctx.fillRect(0, horizonY, width, height - horizonY);
 
-    // Upside-down shimmering lake reflections of floating sky lanterns
     const parts = createSceneParticles(seed + 303, 46);
     ctx.save();
     for (let i = 0; i < 16; i++) {
@@ -1059,8 +1524,8 @@ function drawEnvironmentLayer(
       const lx = p.x * width + Math.sin(tSec * 0.7 + p.phase) * 26 * scaleUnit;
       const ly = height - ((p.y * height + tSec * (26 + p.speed * 22)) % (height * 1.12));
       if (ly < horizonY) {
-        const mirrorY = horizonY + (horizonY - ly) * 0.42;
-        if (mirrorY < height - 12 * scaleUnit) {
+        const mirrorY = horizonY + (horizonY - ly) * 0.4;
+        if (mirrorY < height - 20 * scaleUnit) {
           const rw = (12 + p.size * 10 + Math.sin(tSec * 2.5 + p.phase) * 5) * scaleUnit;
           const rg = ctx.createRadialGradient(lx, mirrorY, 1, lx, mirrorY, rw * 1.8);
           rg.addColorStop(0, palette.accentPrimary);
@@ -1075,15 +1540,13 @@ function drawEnvironmentLayer(
     }
     ctx.restore();
 
-    // Foreground wooden pier terrace under figures
     ctx.fillStyle = palette.characterFill;
-    ctx.fillRect(0, Math.min(height * 0.9, horizonY + height * 0.14), width, height);
+    ctx.fillRect(0, height * (height > width ? 0.895 : 0.915), width, height);
 
-    if (motif === 'proposal') {
+    if (motif === 'proposal' || motif === 'romantic') {
       drawFairyLightArch(ctx, width, horizonY, height, tSec, palette, scaleUnit);
     }
   } else if (env === 'rainy_window') {
-    // Cozy warm twilight windowsill framing soft rain-blurred city bokeh outside
     ctx.fillStyle = palette.silhouetteMid;
     ctx.fillRect(0, horizonY, width, height - horizonY);
 
@@ -1104,7 +1567,6 @@ function drawEnvironmentLayer(
     }
     ctx.restore();
 
-    // Arched romantic twilight windowpanes & flickering candle lantern on left sill
     ctx.save();
     ctx.strokeStyle = palette.characterFill;
     ctx.lineWidth = 18 * scaleUnit;
@@ -1112,15 +1574,14 @@ function drawEnvironmentLayer(
     ctx.lineWidth = 7 * scaleUnit;
     ctx.globalAlpha = 0.55;
     ctx.beginPath();
-    ctx.moveTo(width * 0.18, 18 * scaleUnit);
-    ctx.lineTo(width * 0.18, horizonY + 55 * scaleUnit);
-    ctx.moveTo(width * 0.82, 18 * scaleUnit);
-    ctx.lineTo(width * 0.82, horizonY + 55 * scaleUnit);
+    ctx.moveTo(width * 0.15, 18 * scaleUnit);
+    ctx.lineTo(width * 0.15, horizonY + 80 * scaleUnit);
+    ctx.moveTo(width * 0.85, 18 * scaleUnit);
+    ctx.lineTo(width * 0.85, horizonY + 80 * scaleUnit);
     ctx.stroke();
 
-    // Warm windowsill candle flame flicker
-    const candleX = width * 0.14;
-    const candleY = horizonY + 12 * scaleUnit;
+    const candleX = width * 0.12;
+    const candleY = horizonY + 25 * scaleUnit;
     const candleGlow = ctx.createRadialGradient(candleX, candleY, 2, candleX, candleY, 64 * scaleUnit);
     candleGlow.addColorStop(0, '#fef08a');
     candleGlow.addColorStop(0.4, palette.accentPrimary);
@@ -1132,7 +1593,6 @@ function drawEnvironmentLayer(
     ctx.fill();
     ctx.restore();
   } else if (env === 'aurora_summit') {
-    // Snow-dusted ridge rim highlights + alpine conifer forest + alpine reflection tarn
     ctx.save();
     ctx.strokeStyle = palette.characterRim;
     ctx.globalAlpha = 0.35;
@@ -1147,7 +1607,6 @@ function drawEnvironmentLayer(
     ctx.stroke();
     ctx.restore();
 
-    // Tarn lake below reflecting aurora
     const lakeGrad = ctx.createLinearGradient(0, horizonY, 0, height);
     lakeGrad.addColorStop(0, palette.silhouetteMid);
     lakeGrad.addColorStop(1, '#03060f');
@@ -1167,10 +1626,8 @@ function drawEnvironmentLayer(
     ctx.fill();
     ctx.restore();
 
-    // Evergreen pine trees framing left and right corners
     drawPineFringe(ctx, width, horizonY, palette.characterFill, scaleUnit);
   } else {
-    // cherry_blossom_breeze | golden_meadow | festive_sparkle
     ctx.fillStyle = palette.silhouetteMid;
     ctx.beginPath();
     ctx.moveTo(0, height);
@@ -1182,26 +1639,25 @@ function drawEnvironmentLayer(
     ctx.closePath();
     ctx.fill();
 
-    // Swaying meadow grass + blooming wildflowers
     ctx.save();
     ctx.strokeStyle = palette.characterFill;
-    ctx.lineWidth = 2.4 * scaleUnit;
-    const bladeCount = 68;
+    ctx.lineWidth = 1.4 * scaleUnit;
+    const bladeCount = 96;
     for (let i = 0; i < bladeCount; i++) {
       const gx = (i / bladeCount) * width;
-      const gy = horizonY + 14 * scaleUnit + Math.sin(gx * 0.005 + 1.2) * 15 * scaleUnit;
-      const bh = (20 + (i % 5) * 8) * scaleUnit;
-      const wind = Math.sin(tSec * 2.0 + i * 0.35) * 10 * scaleUnit;
+      const gy = horizonY + 12 * scaleUnit + Math.sin(gx * 0.005 + 1.2) * 14 * scaleUnit;
+      const bh = (11 + (i % 4) * 5) * scaleUnit;
+      const swayWind = (6 + Math.sin(tSec * 2.1 + i * 0.35) * 6) * scaleUnit;
       ctx.beginPath();
-      ctx.moveTo(gx, gy + 28 * scaleUnit);
-      ctx.quadraticCurveTo(gx + wind * 0.5, gy, gx + wind, gy - bh);
+      ctx.moveTo(gx, gy + 14 * scaleUnit);
+      ctx.quadraticCurveTo(gx + swayWind * 0.4, gy + 2 * scaleUnit, gx + swayWind, gy - bh);
       ctx.stroke();
 
-      if (i % 5 === 0 && (env === 'golden_meadow' || env === 'cherry_blossom_breeze')) {
-        ctx.fillStyle = i % 10 === 0 ? palette.accentPrimary : palette.accentSecondary;
-        ctx.globalAlpha = 0.72;
+      if (i % 7 === 0 && (env === 'golden_meadow' || env === 'cherry_blossom_breeze')) {
+        ctx.fillStyle = i % 14 === 0 ? palette.accentPrimary : palette.accentSecondary;
+        ctx.globalAlpha = 0.68;
         ctx.beginPath();
-        ctx.arc(gx + wind, gy - bh, 3.6 * scaleUnit, 0, Math.PI * 2);
+        ctx.arc(gx + swayWind, gy - bh, 2.8 * scaleUnit, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
       }
@@ -1215,7 +1671,6 @@ function drawEnvironmentLayer(
         drawFairyLightArch(ctx, width, horizonY, height, tSec, palette, scaleUnit);
       }
     } else if (env === 'golden_meadow') {
-      // Gentle flock of birds gliding slowly across distant sunset shafts
       ctx.save();
       ctx.strokeStyle = palette.characterFill;
       ctx.lineWidth = 2.2 * scaleUnit;
@@ -1231,7 +1686,6 @@ function drawEnvironmentLayer(
       }
       ctx.restore();
     } else if (env === 'festive_sparkle') {
-      // Draped warm festoon string lights overhead + gentle radial fireworks burst
       drawFestoonLights(ctx, width, height, tSec, palette, scaleUnit);
       drawSoftFireworks(ctx, width, horizonY, tSec, seed, palette, scaleUnit);
     }
@@ -1247,31 +1701,32 @@ function drawFairyLightArch(
   palette: PaletteColors,
   scaleUnit: number
 ): void {
-  const archW = Math.min(width * 0.72, 520 * scaleUnit);
-  const baseY = Math.min(height * 0.9, horizonY + height * 0.14);
-  const topY = baseY - 265 * scaleUnit;
+  const isPortrait = height > width;
+  const charScale = scaleUnit * (isPortrait ? 1.95 : height === width ? 1.72 : 1.62);
+  const archW = Math.min(width * 0.84, 340 * charScale);
+  const baseY = height * (isPortrait ? 0.895 : 0.915);
+  const topY = baseY - 265 * charScale;
   const cx = width * 0.5;
 
   ctx.save();
   ctx.strokeStyle = palette.characterFill;
-  ctx.lineWidth = 6 * scaleUnit;
-  ctx.globalAlpha = 0.78;
+  ctx.lineWidth = 7 * scaleUnit;
+  ctx.globalAlpha = 0.82;
   ctx.beginPath();
   ctx.moveTo(cx - archW * 0.5, baseY);
-  ctx.lineTo(cx - archW * 0.5, topY + 60 * scaleUnit);
-  ctx.quadraticCurveTo(cx, topY - 45 * scaleUnit, cx + archW * 0.5, topY + 60 * scaleUnit);
+  ctx.lineTo(cx - archW * 0.5, topY + 60 * charScale);
+  ctx.quadraticCurveTo(cx, topY - 40 * charScale, cx + archW * 0.5, topY + 60 * charScale);
   ctx.lineTo(cx + archW * 0.5, baseY);
   ctx.stroke();
 
-  // Warm fairy micro-bulbs draped along top arch curve
-  for (let i = 0; i <= 14; i++) {
-    const t = i / 14;
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16;
     const p0x = cx - archW * 0.5;
-    const p0y = topY + 60 * scaleUnit;
+    const p0y = topY + 60 * charScale;
     const p1x = cx;
-    const p1y = topY - 45 * scaleUnit;
+    const p1y = topY - 40 * charScale;
     const p2x = cx + archW * 0.5;
-    const p2y = topY + 60 * scaleUnit;
+    const p2y = topY + 60 * charScale;
     const bx = (1 - t) * (1 - t) * p0x + 2 * (1 - t) * t * p1x + t * t * p2x;
     const by = (1 - t) * (1 - t) * p0y + 2 * (1 - t) * t * p1y + t * t * p2y + Math.sin(t * Math.PI * 3) * 6 * scaleUnit;
     const flicker = 0.55 + 0.45 * Math.sin(tSec * 2.8 + i * 0.9);
@@ -1280,7 +1735,7 @@ function drawFairyLightArch(
     g.addColorStop(0, '#fffbeb');
     g.addColorStop(0.35, palette.accentPrimary);
     g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = flicker * 0.85;
+    ctx.globalAlpha = flicker * 0.88;
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(bx, by, 14 * scaleUnit, 0, Math.PI * 2);
@@ -1305,7 +1760,6 @@ function drawSakuraCanopy(
   const baseY = horizonY + 12 * scaleUnit;
   const sway = Math.sin(tSec * 1.15 + progress) * 8 * scaleUnit;
 
-  // Trunk & sweeping branches
   ctx.strokeStyle = palette.characterFill;
   ctx.lineWidth = 18 * scaleUnit;
   ctx.lineCap = 'round';
@@ -1330,7 +1784,6 @@ function drawSakuraCanopy(
   );
   ctx.stroke();
 
-  // Layered luminous blossom cloud tufts
   const tufts = [
     [135, -245, 58],
     [195, -262, 52],
@@ -1436,8 +1889,8 @@ function drawSoftFireworks(
     const fade = 1 - smoothstep(0.55, 1, cycle);
     if (fade <= 0.02) continue;
 
-    const fx = width * (burstIdx === 0 ? 0.24 : 0.77);
-    const fy = horizonY * (burstIdx === 0 ? 0.34 : 0.42);
+    const fx = width * (burstIdx === 0 ? 0.2 : 0.8);
+    const fy = horizonY * (burstIdx === 0 ? 0.34 : 0.4);
     const maxR = 110 * scaleUnit;
     const color = burstIdx === 0 ? palette.accentPrimary : palette.accentSecondary;
 
@@ -1463,205 +1916,6 @@ function drawSoftFireworks(
     }
   }
   ctx.restore();
-}
-
-function drawRelationshipCharacters(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  horizonY: number,
-  tSec: number,
-  progress: number,
-  scene: SceneRenderContext,
-  motif: StoryMotif,
-  hasFlowers: boolean,
-  palette: PaletteColors,
-  scaleUnit: number
-): void {
-  const { analysis, input } = scene;
-  const charBaseY = Math.min(height * 0.91, horizonY + height * 0.16);
-  const charScale = scaleUnit * (height > width ? 1.15 : 1.05);
-
-  const gender = input.optional.recipientGender || 'unspecified';
-  const appText = (input.optional.appearanceOrCharacter || '').toLowerCase();
-  const ageText = (input.optional.recipientAge || '').toLowerCase();
-
-  const recipientLongHair =
-    gender === 'female' || /long hair|braid|curl|saree|dupatta|ponytail/.test(appText);
-  const recipientGlasses = /glass|spectacle|specs/.test(appText);
-  const recipientChildScale = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${input.relationship}`)
-    ? 0.78
-    : 1.0;
-
-  const approachFactor =
-    analysis.emotionalArc === 'apology_to_hope' || analysis.emotionalArc === 'bittersweet_lift'
-      ? smoothstep(0.15, 0.85, progress)
-      : 0.75;
-
-  const dynamic = analysis.relationshipDynamic;
-
-  if (dynamic === 'distant_longing' || analysis.primaryEmotion === 'loneliness') {
-    drawAnimatedCharacter(ctx, {
-      x: width * 0.34,
-      y: charBaseY,
-      scale: charScale * recipientChildScale,
-      t: tSec,
-      facing: 1,
-      pose: progress > 0.6 ? 'reaching' : 'looking_up',
-      longHair: recipientLongHair,
-      hasGlasses: recipientGlasses,
-      hasScarf: true,
-      hasBouquet: hasFlowers,
-      fill: palette.characterFill,
-      rim: palette.characterRim,
-      accent: palette.accentPrimary,
-      headTilt: -0.05,
-    });
-
-    ctx.save();
-    ctx.globalAlpha = 0.28 + approachFactor * 0.4;
-    drawAnimatedCharacter(ctx, {
-      x: width * 0.74,
-      y: charBaseY - 22 * scaleUnit,
-      scale: charScale * 0.72,
-      t: tSec + 0.5,
-      facing: -1,
-      pose: 'reaching',
-      longHair: !recipientLongHair,
-      hasGlasses: false,
-      hasScarf: false,
-      fill: palette.silhouetteFar,
-      rim: palette.accentPrimary,
-      accent: palette.accentSecondary,
-      headTilt: 0.04,
-    });
-    ctx.restore();
-  } else if (dynamic === 'romantic_intimacy') {
-    const isProposalPhase = motif === 'proposal' && progress >= 0.2 && progress < 0.76;
-    const sep = (isProposalPhase ? 128 : 140 - approachFactor * 66) * scaleUnit;
-    const centerX = width * 0.5;
-    const heartPulse = 0.72 + 0.28 * Math.sin(tSec * 2.4);
-
-    // Connecting luminous heartlight aura between partners
-    const linkGlow = ctx.createRadialGradient(
-      centerX,
-      charBaseY - 122 * charScale,
-      4,
-      centerX,
-      charBaseY - 122 * charScale,
-      125 * charScale
-    );
-    linkGlow.addColorStop(0, palette.accentSecondary);
-    linkGlow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = 0.28 * heartPulse;
-    ctx.fillStyle = linkGlow;
-    ctx.beginPath();
-    ctx.arc(centerX, charBaseY - 122 * charScale, 125 * charScale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    drawAnimatedCharacter(ctx, {
-      x: centerX - sep * 0.55,
-      y: charBaseY,
-      scale: charScale * 1.02,
-      t: tSec,
-      facing: 1,
-      pose: isProposalPhase ? 'proposing' : progress > 0.5 ? 'embracing' : 'reaching',
-      longHair: gender === 'male' ? true : false,
-      hasGlasses: false,
-      hasScarf: true,
-      hasBouquet: !isProposalPhase && hasFlowers,
-      fill: palette.characterFill,
-      rim: palette.characterRim,
-      accent: palette.accentPrimary,
-      headTilt: 0.06,
-    });
-
-    drawAnimatedCharacter(ctx, {
-      x: centerX + sep * 0.55,
-      y: charBaseY,
-      scale: charScale * 0.96,
-      t: tSec + 0.4,
-      facing: -1,
-      pose: isProposalPhase ? 'surprised_warm' : progress > 0.5 ? 'embracing' : 'reaching',
-      longHair: recipientLongHair || gender === 'unspecified',
-      hasGlasses: recipientGlasses,
-      hasScarf: false,
-      fill: palette.characterFill,
-      rim: palette.characterRim,
-      accent: palette.accentSecondary,
-      headTilt: -0.06,
-    });
-  } else if (dynamic === 'platonic_companionship' || dynamic === 'celebratory_bond') {
-    const centerX = width * 0.5;
-    const isCeleb = analysis.primaryEmotion === 'celebration' || analysis.primaryEmotion === 'happiness';
-    drawAnimatedCharacter(ctx, {
-      x: centerX - 68 * scaleUnit,
-      y: charBaseY,
-      scale: charScale,
-      t: tSec,
-      facing: 1,
-      pose: isCeleb ? 'celebrating' : 'walking_gentle',
-      longHair: false,
-      hasGlasses: false,
-      hasScarf: true,
-      fill: palette.characterFill,
-      rim: palette.characterRim,
-      accent: palette.accentPrimary,
-      headTilt: 0.04,
-    });
-    drawAnimatedCharacter(ctx, {
-      x: centerX + 68 * scaleUnit,
-      y: charBaseY,
-      scale: charScale * recipientChildScale,
-      t: tSec + 0.7,
-      facing: -1,
-      pose: isCeleb ? 'celebrating' : 'standing_warm',
-      longHair: recipientLongHair,
-      hasGlasses: recipientGlasses,
-      hasScarf: false,
-      hasBouquet: hasFlowers,
-      fill: palette.characterFill,
-      rim: palette.characterRim,
-      accent: palette.accentSecondary,
-      headTilt: -0.04,
-    });
-  } else {
-    const centerX = width * 0.5;
-    drawAnimatedCharacter(ctx, {
-      x: centerX - 62 * scaleUnit,
-      y: charBaseY,
-      scale: charScale * 1.04,
-      t: tSec,
-      facing: 1,
-      pose: 'standing_warm',
-      longHair: false,
-      hasGlasses: false,
-      hasScarf: true,
-      fill: palette.characterFill,
-      rim: palette.characterRim,
-      accent: palette.accentPrimary,
-      headTilt: 0.05,
-    });
-    drawAnimatedCharacter(ctx, {
-      x: centerX + 62 * scaleUnit,
-      y: charBaseY,
-      scale: charScale * recipientChildScale,
-      t: tSec + 0.3,
-      facing: -1,
-      pose: 'looking_up',
-      longHair: recipientLongHair,
-      hasGlasses: recipientGlasses,
-      hasScarf: false,
-      hasBouquet: hasFlowers,
-      fill: palette.characterFill,
-      rim: palette.characterRim,
-      accent: palette.accentSecondary,
-      headTilt: -0.04,
-    });
-  }
 }
 
 function drawForegroundParticles(
@@ -1712,7 +1966,6 @@ function drawForegroundParticles(
       ctx.arc(lx, ly, ls * 2.8, 0, Math.PI * 2);
       ctx.fill();
 
-      // Tapered paper sky lantern silhouette with warm bottom flame glow
       ctx.globalAlpha = 0.94;
       ctx.fillStyle = palette.accentPrimary;
       ctx.beginPath();
@@ -1750,7 +2003,6 @@ function drawForegroundParticles(
     return;
   }
 
-  // Firefly / Golden Dust / Festive Bokeh motes across foreground
   for (const p of parts) {
     const px = p.x * width + Math.sin(tSec * (0.6 + p.speed * 0.4) + p.phase) * 35 * scaleUnit;
     const py =
@@ -1820,7 +2072,8 @@ function drawKineticMessageLayer(
 ): FrameDrawReport {
   const { input, analysis, uiLanguage } = scene;
   const maxTextW = width * 0.84;
-  const textCenterY = height * (height > width ? 0.36 : 0.35);
+  const isPortrait = height > width;
+  const textCenterY = height * (isPortrait ? 0.30 : 0.27);
 
   // ACT 1: Opening Title Slate
   if (tSec < timeline.openingEndSec) {
@@ -1834,19 +2087,18 @@ function drawKineticMessageLayer(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Feather-soft radial halo scrim behind title
     const halo = ctx.createRadialGradient(width / 2, textCenterY + rise, 10, width / 2, textCenterY + rise, width * 0.48);
     halo.addColorStop(0, 'rgba(7, 4, 16, 0.62)');
     halo.addColorStop(1, 'rgba(7, 4, 16, 0)');
     ctx.fillStyle = halo;
-    ctx.fillRect(0, textCenterY - 220 * scaleUnit, width, 440 * scaleUnit);
+    ctx.fillRect(0, Math.max(0, textCenterY - 220 * scaleUnit), width, 440 * scaleUnit);
 
     ctx.font = `500 ${Math.round(24 * scaleUnit)}px ${FONT_STACK_SANS}`;
     ctx.fillStyle = palette.textSubtle;
     const occLabel = input.occasion.toUpperCase();
-    ctx.fillText(occLabel, width / 2, textCenterY - 68 * scaleUnit + rise);
+    ctx.fillText(occLabel, width / 2, textCenterY - 64 * scaleUnit + rise);
 
-    ctx.font = `600 ${Math.round(64 * scaleUnit)}px ${FONT_STACK_SERIF}`;
+    ctx.font = `600 ${Math.round(62 * scaleUnit)}px ${FONT_STACK_SERIF}`;
     ctx.fillStyle = palette.textPrimary;
     ctx.shadowColor = 'rgba(0,0,0,0.8)';
     ctx.shadowBlur = 24 * scaleUnit;
@@ -1855,7 +2107,7 @@ function drawKineticMessageLayer(
 
     ctx.font = `400 ${Math.round(22 * scaleUnit)}px ${FONT_STACK_SANS}`;
     ctx.fillStyle = palette.accentPrimary;
-    ctx.fillText(input.relationship, width / 2, textCenterY + 58 * scaleUnit + rise);
+    ctx.fillText(input.relationship, width / 2, textCenterY + 54 * scaleUnit + rise);
     ctx.restore();
 
     return {
@@ -1867,7 +2119,7 @@ function drawKineticMessageLayer(
     };
   }
 
-  // ACT 2: Sentence-by-sentence Original Message Kinetic Display (100% Untouched & Feather-Integrated!)
+  // ACT 2: Sentence-by-sentence Original Message Kinetic Display (100% Untouched!)
   for (const timing of timeline.segmentTimings) {
     if (tSec >= timing.startSec && tSec < timing.endSec) {
       const segDur = timing.endSec - timing.startSec;
@@ -1875,13 +2127,13 @@ function drawKineticMessageLayer(
       const fadeIn = smoothstep(0, Math.min(0.65, segDur * 0.25), localT);
       const fadeOut = 1 - smoothstep(Math.max(0, segDur - Math.min(0.65, segDur * 0.25)), segDur, localT);
       const alpha = clamp01(fadeIn * fadeOut);
-      const glideY = (1 - fadeIn) * 20 * scaleUnit;
+      const glideY = (1 - fadeIn) * 18 * scaleUnit;
 
       const rawText = timing.segment.raw;
       const charLen = splitGraphemes(rawText).length;
-      const baseFontSize = charLen > 120 ? 34 : charLen > 75 ? 40 : 48;
-      const fontSize = Math.round(baseFontSize * scaleUnit * (height > width ? 0.94 : 1));
-      const lineHeight = fontSize * 1.44;
+      const baseFontSize = charLen > 120 ? 33 : charLen > 75 ? 39 : 46;
+      const fontSize = Math.round(baseFontSize * scaleUnit * (isPortrait ? 0.94 : 1));
+      const lineHeight = fontSize * 1.42;
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -1892,8 +2144,7 @@ function drawKineticMessageLayer(
       const lines = wrapTextLossless(ctx, rawText, maxTextW);
       const totalH = lines.length * lineHeight;
 
-      // Seamless atmospheric dusk nebula scrim (dissolves softly with zero harsh rectangle!)
-      const scrimRadius = Math.max(maxTextW * 0.62, totalH * 1.2 + 90 * scaleUnit);
+      const scrimRadius = Math.max(maxTextW * 0.6, totalH * 1.15 + 80 * scaleUnit);
       const scrimGrad = ctx.createRadialGradient(
         width / 2,
         textCenterY + glideY,
@@ -1902,27 +2153,26 @@ function drawKineticMessageLayer(
         textCenterY + glideY,
         scrimRadius
       );
-      scrimGrad.addColorStop(0, 'rgba(6, 3, 14, 0.58)');
-      scrimGrad.addColorStop(0.58, 'rgba(6, 3, 14, 0.34)');
+      scrimGrad.addColorStop(0, 'rgba(6, 3, 14, 0.56)');
+      scrimGrad.addColorStop(0.58, 'rgba(6, 3, 14, 0.30)');
       scrimGrad.addColorStop(1, 'rgba(6, 3, 14, 0)');
       ctx.fillStyle = scrimGrad;
-      ctx.fillRect(0, textCenterY - scrimRadius + glideY, width, scrimRadius * 2);
+      ctx.fillRect(0, Math.max(0, textCenterY - scrimRadius + glideY), width, scrimRadius * 2);
 
-      // Subtle golden filigree flourish above text block
       ctx.save();
       ctx.strokeStyle = palette.accentPrimary;
       ctx.globalAlpha = alpha * 0.45;
       ctx.lineWidth = 1.2 * scaleUnit;
-      const topRuleY = textCenterY - totalH / 2 - 24 * scaleUnit + glideY;
+      const topRuleY = textCenterY - totalH / 2 - 22 * scaleUnit + glideY;
       ctx.beginPath();
-      ctx.moveTo(width / 2 - 70 * scaleUnit, topRuleY);
+      ctx.moveTo(width / 2 - 68 * scaleUnit, topRuleY);
       ctx.lineTo(width / 2 - 12 * scaleUnit, topRuleY);
       ctx.moveTo(width / 2 + 12 * scaleUnit, topRuleY);
-      ctx.lineTo(width / 2 + 70 * scaleUnit, topRuleY);
+      ctx.lineTo(width / 2 + 68 * scaleUnit, topRuleY);
       ctx.stroke();
       ctx.fillStyle = palette.accentPrimary;
       ctx.beginPath();
-      ctx.arc(width / 2, topRuleY, 2.5 * scaleUnit, 0, Math.PI * 2);
+      ctx.arc(width / 2, topRuleY, 2.4 * scaleUnit, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -1935,9 +2185,8 @@ function drawKineticMessageLayer(
         ctx.fillText(line, width / 2, y);
       });
 
-      // Subtle glowing progress pearls below verse
       if (timeline.segmentTimings.length > 1) {
-        const dotY = textCenterY + totalH / 2 + 28 * scaleUnit + glideY;
+        const dotY = textCenterY + totalH / 2 + 26 * scaleUnit + glideY;
         const dotSpacing = 14 * scaleUnit;
         const startDotX = width / 2 - ((timeline.segmentTimings.length - 1) * dotSpacing) / 2;
         for (let d = 0; d < timeline.segmentTimings.length; d++) {
@@ -1965,7 +2214,7 @@ function drawKineticMessageLayer(
     }
   }
 
-  // ACT 3: Dedicated Emotional Ending (Recipient Name + Exact Full Original Message + Separate AI Closing Line)
+  // ACT 3: Dedicated Emotional Ending positioned cleanly above foreground characters!
   const endLocalT = Math.max(0, tSec - timeline.endingStartSec);
   const fadeIn = smoothstep(0, 0.9, endLocalT);
   const closingLine = uiLanguage === 'ta' ? analysis.closingLineTa : analysis.closingLineEn;
@@ -1977,8 +2226,8 @@ function drawKineticMessageLayer(
   ctx.textBaseline = 'middle';
 
   const panelW = width * 0.88;
-  const panelTop = height * 0.095;
-  const panelH = height * 0.63;
+  const panelTop = height * 0.055;
+  const panelH = height * (isPortrait ? 0.49 : 0.51);
   const panelLeft = (width - panelW) / 2;
 
   const panelGrad = ctx.createLinearGradient(0, panelTop, 0, panelTop + panelH);
@@ -1988,37 +2237,35 @@ function drawKineticMessageLayer(
   ctx.strokeStyle = palette.accentPrimary;
   ctx.lineWidth = 1.4 * scaleUnit;
   ctx.beginPath();
-  ctx.roundRect(panelLeft, panelTop, panelW, panelH, 28 * scaleUnit);
+  ctx.roundRect(panelLeft, panelTop, panelW, panelH, 26 * scaleUnit);
   ctx.fill();
   ctx.save();
   ctx.globalAlpha = fadeIn * 0.36;
   ctx.stroke();
   ctx.restore();
 
-  // 1. Recipient Name header
-  ctx.font = `700 ${Math.round(44 * scaleUnit)}px ${FONT_STACK_SERIF}`;
+  ctx.font = `700 ${Math.round(38 * scaleUnit)}px ${FONT_STACK_SERIF}`;
   ctx.fillStyle = palette.accentPrimary;
   ctx.shadowColor = 'rgba(0,0,0,0.85)';
   ctx.shadowBlur = 16 * scaleUnit;
-  ctx.fillText(input.recipientName, width / 2, panelTop + 50 * scaleUnit, panelW * 0.9);
+  ctx.fillText(input.recipientName, width / 2, panelTop + 38 * scaleUnit, panelW * 0.9);
 
-  // 2. Complete Exact Original Message (auto-scaled so 100% of characters & emojis fit cleanly)
   const msgAreaW = panelW * 0.88;
-  const msgAreaH = panelH * 0.54;
-  let msgFontSize = Math.round(30 * scaleUnit);
+  const msgAreaH = panelH * 0.52;
+  let msgFontSize = Math.round(28 * scaleUnit);
   let msgLines: string[] = [];
-  while (msgFontSize >= Math.round(14 * scaleUnit)) {
+  while (msgFontSize >= Math.round(13 * scaleUnit)) {
     ctx.font = `500 ${msgFontSize}px ${FONT_STACK_SANS}`;
     msgLines = wrapTextLossless(ctx, fullOriginalMessage, msgAreaW);
-    if (msgLines.length * msgFontSize * 1.42 <= msgAreaH) {
+    if (msgLines.length * msgFontSize * 1.4 <= msgAreaH) {
       break;
     }
     msgFontSize -= 2;
   }
 
-  const msgLineH = msgFontSize * 1.4;
+  const msgLineH = msgFontSize * 1.38;
   const msgBlockH = msgLines.length * msgLineH;
-  const msgCenterY = panelTop + panelH * 0.48;
+  const msgCenterY = panelTop + panelH * 0.46;
   ctx.font = `500 ${msgFontSize}px ${FONT_STACK_SANS}`;
   ctx.fillStyle = palette.textPrimary;
   msgLines.forEach((line, idx) => {
@@ -2026,28 +2273,26 @@ function drawKineticMessageLayer(
     ctx.fillText(line, width / 2, y);
   });
 
-  // 3. Visual Divider separating Original Message from AI Closing Line
-  const dividerY = panelTop + panelH * 0.8;
+  const dividerY = panelTop + panelH * 0.78;
   ctx.save();
   ctx.strokeStyle = palette.accentPrimary;
   ctx.globalAlpha = fadeIn * 0.45;
   ctx.lineWidth = 1.2 * scaleUnit;
   ctx.beginPath();
-  ctx.moveTo(width / 2 - 96 * scaleUnit, dividerY);
-  ctx.lineTo(width / 2 + 96 * scaleUnit, dividerY);
+  ctx.moveTo(width / 2 - 90 * scaleUnit, dividerY);
+  ctx.lineTo(width / 2 + 90 * scaleUnit, dividerY);
   ctx.stroke();
   ctx.restore();
 
-  // 4. Separate AI-Generated Closing Line
   const closingFade = smoothstep(0.6, 1.5, endLocalT);
   ctx.save();
   ctx.globalAlpha = fadeIn * closingFade;
-  ctx.font = `italic 500 ${Math.round(23 * scaleUnit)}px ${FONT_STACK_SERIF}`;
+  ctx.font = `italic 500 ${Math.round(21 * scaleUnit)}px ${FONT_STACK_SERIF}`;
   ctx.fillStyle = palette.textSubtle;
   const closingLines = wrapTextLossless(ctx, closingLine, msgAreaW);
-  const cLineH = 29 * scaleUnit;
+  const cLineH = 26 * scaleUnit;
   closingLines.slice(0, 2).forEach((cl, i) => {
-    ctx.fillText(cl, width / 2, dividerY + 34 * scaleUnit + i * cLineH);
+    ctx.fillText(cl, width / 2, dividerY + 28 * scaleUnit + i * cLineH);
   });
   ctx.restore();
 

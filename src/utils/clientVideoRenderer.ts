@@ -62,19 +62,32 @@ export async function renderSceneInBrowser(params: {
     stageLabel: `Preparing ${width}×${height} hardware-accelerated animation canvas...`,
   });
 
-  // Ensure Display, Tamil, and Noto Color Emoji unicode-range subsets for this exact message load before drawing frame 0
+  // Ensure Display, Tamil, and Noto Color Emoji unicode-range subsets for this exact message finish loading before drawing frame 0
   try {
-    const textSample = `${input.originalMessage} ${input.recipientName} ${analysis.closingLineEn} ${analysis.closingLineTa} ✨💌🥹🫶❤️💍🌹`;
+    const textSample = `${input.originalMessage} ${input.recipientName} ${analysis.closingLineEn} ${analysis.closingLineTa} ✨💌🥹🫶❤️💍🌹🫂🎂🥳`;
+    const probe = document.createElement('div');
+    probe.style.cssText =
+      'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-size:48px;font-family:"Cormorant Garamond","Plus Jakarta Sans","Noto Sans Tamil","Noto Color Emoji",sans-serif;';
+    probe.textContent = textSample;
+    document.body.appendChild(probe);
+
     await Promise.race([
-      Promise.allSettled([
-        document.fonts.ready,
-        document.fonts.load('600 48px "Cormorant Garamond"', textSample),
-        document.fonts.load('500 32px "Plus Jakarta Sans"', textSample),
-        document.fonts.load('500 32px "Noto Sans Tamil"', textSample),
-        document.fonts.load('400 48px "Noto Color Emoji"', textSample),
-      ]),
-      new Promise((r) => setTimeout(r, 3000)),
+      (async () => {
+        await Promise.allSettled([
+          document.fonts.ready,
+          document.fonts.load('600 48px "Cormorant Garamond"', textSample),
+          document.fonts.load('500 32px "Plus Jakarta Sans"', textSample),
+          document.fonts.load('500 32px "Noto Sans Tamil"', textSample),
+          document.fonts.load('400 48px "Noto Color Emoji"', textSample),
+        ]);
+        const pending = Array.from(document.fonts).filter((f) => f.status === 'loading');
+        if (pending.length > 0) {
+          await Promise.allSettled(pending.map((f) => f.loaded));
+        }
+      })(),
+      new Promise((r) => setTimeout(r, 8000)),
     ]);
+    probe.remove();
   } catch {
     // proceed with OS fonts
   }

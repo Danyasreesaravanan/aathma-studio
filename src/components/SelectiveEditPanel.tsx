@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Sliders, Music, Play, Square, Sparkles, Volume2 } from 'lucide-react';
 import type {
   AnimationStyle,
@@ -23,6 +23,11 @@ const ENVIRONMENTS: VisualEnvironment[] = [
   'golden_meadow',
   'aurora_summit',
   'festive_sparkle',
+  'candlelight_garden',
+  'mountain_temple_dawn',
+  'firefly_bamboo_forest',
+  'monsoon_rooftop',
+  'cosmic_nebula_dream',
 ];
 
 const STYLES: AnimationStyle[] = [
@@ -31,6 +36,10 @@ const STYLES: AnimationStyle[] = [
   'celestial_glow',
   'minimalist_gold',
   'luminous_vector',
+  'velvet_film_grain',
+  'dreamy_heart_bokeh',
+  'royal_filigree_frame',
+  'petal_storm_romance',
 ];
 
 const PALETTES: ColorPaletteId[] = [
@@ -40,6 +49,10 @@ const PALETTES: ColorPaletteId[] = [
   'golden_honey',
   'violet_twilight',
   'crimson_sunset',
+  'peach_blossom',
+  'royal_burgundy',
+  'ocean_bioluminescent',
+  'ivory_champagne',
 ];
 
 const LIGHTINGS: LightingMood[] = [
@@ -48,6 +61,10 @@ const LIGHTINGS: LightingMood[] = [
   'golden_hour',
   'soft_rain_overcast',
   'festive_radiant',
+  'neon_twilight_flare',
+  'prism_rainbow_mist',
+  'firefly_ambient',
+  'dramatic_spotlight',
 ];
 
 const MUSIC_TRACKS: MusicTrackId[] = [
@@ -57,6 +74,10 @@ const MUSIC_TRACKS: MusicTrackId[] = [
   'rain_ocean_sanctuary',
   'starlight_celebration',
   'sacred_dusk_violin',
+  'eternal_proposal_harp',
+  'lofi_twilight_chill',
+  'flute_breeze_serenade',
+  'grand_cinema_orchestra',
   'none',
 ];
 
@@ -89,6 +110,19 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingPreview, setPlayingPreview] = useState(false);
+
+  useEffect(() => {
+    setEnvironment(currentSettings.environment);
+    setAnimationStyle(currentSettings.animationStyle);
+    setPalette(currentSettings.palette);
+    setLighting(currentSettings.lighting);
+    setMusicTrack(currentSettings.musicTrack);
+    setMusicVolume(currentSettings.musicVolume);
+    setIncludeSfx(currentSettings.includeSfx);
+    setFormat(currentSettings.format);
+    setQuality(currentSettings.quality);
+    setDurationSeconds(currentSettings.durationSeconds);
+  }, [currentSettings]);
 
   const toggleAudioPreview = () => {
     if (playingPreview) {

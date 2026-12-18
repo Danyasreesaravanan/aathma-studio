@@ -16,7 +16,9 @@ import {
 } from 'lucide-react';
 import type {
   AnimationStyle,
+  ColorPaletteId,
   EmotionAnalysis,
+  LightingMood,
   MusicTrackId,
   OccasionType,
   PurposeType,
@@ -26,6 +28,7 @@ import type {
   VideoFormat,
   VideoInputPayload,
   VideoQuality,
+  VisualEnvironment,
 } from '../../shared/types';
 import { getI18n } from '../../shared/i18n';
 import { analyzeMessage, getAudioPreviewUrl } from '../api/client';
@@ -84,7 +87,27 @@ const MUSIC_OPTIONS: Array<MusicTrackId | 'auto'> = [
   'rain_ocean_sanctuary',
   'starlight_celebration',
   'sacred_dusk_violin',
+  'eternal_proposal_harp',
+  'lofi_twilight_chill',
+  'flute_breeze_serenade',
+  'grand_cinema_orchestra',
   'none',
+];
+
+const ENVIRONMENT_OPTIONS: Array<VisualEnvironment | 'auto'> = [
+  'auto',
+  'starry_shoreline',
+  'lantern_dusk',
+  'cherry_blossom_breeze',
+  'rainy_window',
+  'golden_meadow',
+  'aurora_summit',
+  'festive_sparkle',
+  'candlelight_garden',
+  'mountain_temple_dawn',
+  'firefly_bamboo_forest',
+  'monsoon_rooftop',
+  'cosmic_nebula_dream',
 ];
 
 const STYLE_OPTIONS: Array<AnimationStyle | 'auto'> = [
@@ -94,6 +117,37 @@ const STYLE_OPTIONS: Array<AnimationStyle | 'auto'> = [
   'celestial_glow',
   'minimalist_gold',
   'luminous_vector',
+  'velvet_film_grain',
+  'dreamy_heart_bokeh',
+  'royal_filigree_frame',
+  'petal_storm_romance',
+];
+
+const PALETTE_OPTIONS: Array<ColorPaletteId | 'auto'> = [
+  'auto',
+  'rose_amber',
+  'midnight_sapphire',
+  'emerald_mist',
+  'golden_honey',
+  'violet_twilight',
+  'crimson_sunset',
+  'peach_blossom',
+  'royal_burgundy',
+  'ocean_bioluminescent',
+  'ivory_champagne',
+];
+
+const LIGHTING_OPTIONS: Array<LightingMood | 'auto'> = [
+  'auto',
+  'candlelight_warm',
+  'moonlit_silver',
+  'golden_hour',
+  'soft_rain_overcast',
+  'festive_radiant',
+  'neon_twilight_flare',
+  'prism_rainbow_mist',
+  'firefly_ambient',
+  'dramatic_spotlight',
 ];
 
 interface CreateStudioProps {
@@ -139,6 +193,9 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const [recipientGender, setRecipientGender] = useState<'unspecified' | 'female' | 'male' | 'non_binary'>('unspecified');
   const [appearanceOrCharacter, setAppearanceOrCharacter] = useState('');
   const [preferredVisualStyle, setPreferredVisualStyle] = useState<AnimationStyle | 'auto'>('auto');
+  const [preferredEnvironment, setPreferredEnvironment] = useState<VisualEnvironment | 'auto'>('auto');
+  const [preferredPalette, setPreferredPalette] = useState<ColorPaletteId | 'auto'>('auto');
+  const [preferredLighting, setPreferredLighting] = useState<LightingMood | 'auto'>('auto');
   const [extraPersonalContext, setExtraPersonalContext] = useState('');
 
   // Cinema & audio settings
@@ -177,6 +234,9 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setRecipientGender('unspecified');
     setAppearanceOrCharacter('');
     setPreferredVisualStyle('auto');
+    setPreferredEnvironment('auto');
+    setPreferredPalette('auto');
+    setPreferredLighting('auto');
     setExtraPersonalContext('');
     setFormat('auto');
     setQuality('auto');
@@ -225,6 +285,9 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
         recipientGender,
         appearanceOrCharacter: appearanceOrCharacter.trim() || undefined,
         preferredVisualStyle,
+        preferredEnvironment,
+        preferredPalette,
+        preferredLighting,
         extraPersonalContext: extraPersonalContext.trim() || undefined,
       },
       uiLanguage,
@@ -679,6 +742,69 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   className="mt-2 w-full accent-amber-400"
                 />
               )}
+            </div>
+          </div>
+
+          {/* Visual World, Effects, Palette & Lighting Selectors */}
+          <div className="mt-5 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.workspace.environmentLabel}</label>
+              <select
+                value={preferredEnvironment}
+                onChange={(e) => setPreferredEnvironment(e.target.value as VisualEnvironment | 'auto')}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                {ENVIRONMENT_OPTIONS.map((env) => (
+                  <option key={env} value={env}>
+                    {env === 'auto' ? t.create.autoRecommended : t.environments[env]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.workspace.animationStyleLabel}</label>
+              <select
+                value={preferredVisualStyle}
+                onChange={(e) => setPreferredVisualStyle(e.target.value as AnimationStyle | 'auto')}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                {STYLE_OPTIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st === 'auto' ? t.create.autoRecommended : t.styles[st]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.workspace.paletteLabel}</label>
+              <select
+                value={preferredPalette}
+                onChange={(e) => setPreferredPalette(e.target.value as ColorPaletteId | 'auto')}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                {PALETTE_OPTIONS.map((pal) => (
+                  <option key={pal} value={pal}>
+                    {pal === 'auto' ? t.create.autoRecommended : t.palettes[pal]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.workspace.lightingLabel}</label>
+              <select
+                value={preferredLighting}
+                onChange={(e) => setPreferredLighting(e.target.value as LightingMood | 'auto')}
+                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+              >
+                {LIGHTING_OPTIONS.map((lit) => (
+                  <option key={lit} value={lit}>
+                    {lit === 'auto' ? t.create.autoRecommended : t.lightings[lit]}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

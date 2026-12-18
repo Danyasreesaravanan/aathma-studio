@@ -7,7 +7,17 @@ interface MusicalPalette {
   tempoBpm: number;
   chordsMidi: number[][];
   arpeggioOffsets: number[];
-  timbre: 'piano' | 'strings' | 'acoustic' | 'rain_piano' | 'celesta' | 'violin_pad';
+  timbre:
+    | 'piano'
+    | 'strings'
+    | 'acoustic'
+    | 'rain_piano'
+    | 'celesta'
+    | 'violin_pad'
+    | 'harp'
+    | 'lofi_keys'
+    | 'bamboo_flute'
+    | 'orchestra';
   rainLevel: number;
   oceanLevel: number;
 }
@@ -97,6 +107,62 @@ const TRACK_CONFIGS: Record<Exclude<MusicTrackId, 'none'>, MusicalPalette> = {
     rainLevel: 0.03,
     oceanLevel: 0.03,
   },
+  eternal_proposal_harp: {
+    tempoBpm: 62,
+    // Ebmaj9 -> Cm9 -> Abmaj7 -> Bb6
+    chordsMidi: [
+      [39, 46, 51, 55, 58, 65],
+      [36, 43, 48, 51, 55, 62],
+      [44, 51, 56, 60, 63, 67],
+      [46, 53, 58, 62, 65, 69],
+    ],
+    arpeggioOffsets: [0, 1, 2, 3, 4, 5, 4, 3],
+    timbre: 'harp',
+    rainLevel: 0,
+    oceanLevel: 0.02,
+  },
+  lofi_twilight_chill: {
+    tempoBpm: 74,
+    // Fmaj9 -> E7alt/G# -> Am9 -> C9sus4
+    chordsMidi: [
+      [41, 48, 53, 57, 60, 67],
+      [40, 47, 52, 56, 62, 64],
+      [45, 52, 57, 60, 64, 71],
+      [48, 55, 60, 62, 67, 70],
+    ],
+    arpeggioOffsets: [1, 3, 2, 4, 1, 5, 3, 2],
+    timbre: 'lofi_keys',
+    rainLevel: 0.09,
+    oceanLevel: 0,
+  },
+  flute_breeze_serenade: {
+    tempoBpm: 66,
+    // Dsus2 (Mohanam pentatonic flavor) -> Bm7 -> Gmaj7 -> A6
+    chordsMidi: [
+      [38, 45, 50, 54, 57, 66],
+      [47, 54, 59, 62, 66, 71],
+      [43, 50, 55, 59, 62, 69],
+      [45, 52, 57, 61, 64, 69],
+    ],
+    arpeggioOffsets: [2, 3, 4, 5, 4, 3, 2, 4],
+    timbre: 'bamboo_flute',
+    rainLevel: 0.02,
+    oceanLevel: 0.04,
+  },
+  grand_cinema_orchestra: {
+    tempoBpm: 76,
+    // Bbmaj7 -> F/A -> Gm9 -> Ebmaj9
+    chordsMidi: [
+      [46, 53, 58, 62, 65, 72],
+      [45, 53, 57, 60, 65, 69],
+      [43, 50, 55, 58, 62, 69],
+      [39, 46, 51, 55, 58, 65],
+    ],
+    arpeggioOffsets: [1, 2, 3, 5, 4, 3, 2, 5],
+    timbre: 'orchestra',
+    rainLevel: 0,
+    oceanLevel: 0,
+  },
 };
 
 function midiToHz(midi: number): number {
@@ -155,7 +221,7 @@ export function synthesizeSoundtrackWav(params: {
       const freq = midiToHz(padNotes[nIdx]);
       const detune = nIdx % 2 === 0 ? 1.0018 : 0.9982;
       const pan = 0.25 + (nIdx / padNotes.length) * 0.5;
-      const amp = (nIdx === 0 ? 0.14 : 0.068) * (cfg.timbre === 'strings' || cfg.timbre === 'violin_pad' ? 1.35 : 0.85);
+      const amp = (nIdx === 0 ? 0.14 : 0.068) * (cfg.timbre === 'strings' || cfg.timbre === 'violin_pad' || cfg.timbre === 'orchestra' ? 1.38 : 0.85);
 
       for (let i = startIdx; i < endIdx; i++) {
         const localT = (i - startIdx) / SAMPLE_RATE;
@@ -204,17 +270,17 @@ export function synthesizeSoundtrackWav(params: {
 
       const w = 2 * Math.PI * freq * dt;
       let wave = 0;
-      if (cfg.timbre === 'celesta') {
-        wave = Math.sin(w) * 0.65 + Math.sin(w * 2) * 0.28 + Math.sin(w * 4) * 0.12 * Math.exp(-dt * 7);
-      } else if (cfg.timbre === 'acoustic') {
+      if (cfg.timbre === 'celesta' || cfg.timbre === 'harp') {
+        wave = Math.sin(w) * 0.68 + Math.sin(w * 2) * 0.28 + Math.sin(w * 4) * 0.12 * Math.exp(-dt * 7);
+      } else if (cfg.timbre === 'acoustic' || cfg.timbre === 'lofi_keys') {
         wave =
-          Math.sin(w) * 0.62 +
-          Math.sin(w * 2) * 0.26 * Math.exp(-dt * 3) +
-          Math.sin(w * 3) * 0.12 * Math.exp(-dt * 5);
-      } else if (cfg.timbre === 'violin_pad') {
-        const vibrato = Math.sin(2 * Math.PI * 4.8 * dt) * 0.004 * Math.min(1, dt * 1.5);
+          Math.sin(w) * 0.64 +
+          Math.sin(w * 2) * 0.22 * Math.exp(-dt * 3.5) +
+          Math.sin(w * 3) * 0.09 * Math.exp(-dt * 6);
+      } else if (cfg.timbre === 'violin_pad' || cfg.timbre === 'bamboo_flute' || cfg.timbre === 'orchestra') {
+        const vibrato = Math.sin(2 * Math.PI * (cfg.timbre === 'bamboo_flute' ? 5.2 : 4.8) * dt) * 0.005 * Math.min(1, dt * 1.5);
         const wv = 2 * Math.PI * freq * (1 + vibrato) * dt;
-        wave = Math.sin(wv) * 0.68 + Math.sin(wv * 2) * 0.22 + Math.sin(wv * 3) * 0.08;
+        wave = Math.sin(wv) * 0.7 + Math.sin(wv * 2) * 0.2 + Math.sin(wv * 3) * 0.06;
       } else {
         // Warm felt piano hammer tone
         wave =

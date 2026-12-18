@@ -117,6 +117,66 @@ export const PALETTES: Record<ColorPaletteId, PaletteColors> = {
     textSubtle: '#fdba74',
     particleColor: '#ffedd5',
   },
+  peach_blossom: {
+    skyTop: '#1a0a18',
+    skyMid: '#5c2440',
+    skyHorizon: '#e0826f',
+    accentPrimary: '#fde68a',
+    accentSecondary: '#fda4af',
+    glowSoft: 'rgba(253, 186, 116, 0.36)',
+    silhouetteFar: '#361528',
+    silhouetteMid: '#210b19',
+    characterFill: '#12050d',
+    characterRim: '#ffe4e6',
+    textPrimary: '#fffaf7',
+    textSubtle: '#fed7aa',
+    particleColor: '#ffe4e6',
+  },
+  royal_burgundy: {
+    skyTop: '#100308',
+    skyMid: '#430b1c',
+    skyHorizon: '#8e233b',
+    accentPrimary: '#fcd34d',
+    accentSecondary: '#f43f5e',
+    glowSoft: 'rgba(244, 63, 94, 0.32)',
+    silhouetteFar: '#280712',
+    silhouetteMid: '#18040b',
+    characterFill: '#0c0206',
+    characterRim: '#fde68a',
+    textPrimary: '#fffbeb',
+    textSubtle: '#fde68a',
+    particleColor: '#fecdd3',
+  },
+  ocean_bioluminescent: {
+    skyTop: '#020b14',
+    skyMid: '#09263c',
+    skyHorizon: '#165b73',
+    accentPrimary: '#5eead4',
+    accentSecondary: '#7dd3fc',
+    glowSoft: 'rgba(94, 234, 212, 0.30)',
+    silhouetteFar: '#061a29',
+    silhouetteMid: '#03111c',
+    characterFill: '#020910',
+    characterRim: '#cffafe',
+    textPrimary: '#f0fdfa',
+    textSubtle: '#a5f3fc',
+    particleColor: '#99f6e4',
+  },
+  ivory_champagne: {
+    skyTop: '#110c09',
+    skyMid: '#2e2017',
+    skyHorizon: '#7c553b',
+    accentPrimary: '#f5e0b7',
+    accentSecondary: '#fcd34d',
+    glowSoft: 'rgba(245, 224, 183, 0.32)',
+    silhouetteFar: '#211610',
+    silhouetteMid: '#150d09',
+    characterFill: '#0b0704',
+    characterRim: '#fef3c7',
+    textPrimary: '#fffdf8',
+    textSubtle: '#f5e0b7',
+    particleColor: '#fef9c3',
+  },
 };
 
 export interface TimelineSegmentTiming {
@@ -1263,13 +1323,60 @@ export function renderSceneFrame(
   }
   ctx.restore();
 
-  if (settings.lighting === 'moonlit_silver' || settings.environment === 'starry_shoreline') {
+  if (settings.lighting === 'moonlit_silver' || settings.environment === 'starry_shoreline' || settings.environment === 'cosmic_nebula_dream') {
     ctx.save();
     ctx.fillStyle = '#fefce8';
     ctx.shadowColor = basePalette.accentPrimary;
     ctx.shadowBlur = 42 * scaleUnit;
     ctx.beginPath();
     ctx.arc(orbX, orbY, Math.min(width, height) * 0.056, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Additional Lighting Effects (Anamorphic Flare, Prism Rainbow Mist, Spotlight, Firefly Ambient)
+  if (settings.lighting === 'neon_twilight_flare') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const flareW = width * 0.92;
+    const fg = ctx.createLinearGradient(orbX - flareW * 0.5, orbY, orbX + flareW * 0.5, orbY);
+    fg.addColorStop(0, 'rgba(0,0,0,0)');
+    fg.addColorStop(0.5, basePalette.accentPrimary);
+    fg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.28 + 0.1 * Math.sin(tSec * 1.4);
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.ellipse(orbX, orbY, flareW * 0.5, 6 * scaleUnit, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (settings.lighting === 'prism_rainbow_mist') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const pColors = ['#fda4af', '#fde68a', '#99f6e4', '#c4b5fd'];
+    pColors.forEach((col, idx) => {
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.12 + 0.04 * Math.sin(tSec * 1.2 + idx);
+      ctx.lineWidth = 6 * scaleUnit;
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, Math.min(width, height) * (0.14 + idx * 0.018), 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.restore();
+  } else if (settings.lighting === 'dramatic_spotlight') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const spotGrad = ctx.createLinearGradient(width * 0.5, 0, width * 0.5, height * 0.92);
+    spotGrad.addColorStop(0, basePalette.accentPrimary);
+    spotGrad.addColorStop(0.7, basePalette.glowSoft);
+    spotGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.16 + 0.04 * Math.sin(tSec * 1.5);
+    ctx.fillStyle = spotGrad;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.42, 0);
+    ctx.lineTo(width * 0.58, 0);
+    ctx.lineTo(width * 0.78, height * 0.94);
+    ctx.lineTo(width * 0.22, height * 0.94);
+    ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
@@ -1390,7 +1497,7 @@ export function renderSceneFrame(
     scaleUnit
   );
 
-  // 5. Foreground Particles (Lanterns, Blossoms, Rain, Bokeh)
+  // 5. Foreground Particles (Lanterns, Blossoms, Rain, Bokeh, Petal Storm, Film Dust)
   drawForegroundParticles(
     ctx,
     width,
@@ -1398,6 +1505,8 @@ export function renderSceneFrame(
     horizonY,
     tSec,
     settings.environment,
+    settings.animationStyle,
+    settings.lighting,
     settings.seed,
     basePalette,
     scaleUnit,
@@ -1688,6 +1797,111 @@ function drawEnvironmentLayer(
     } else if (env === 'festive_sparkle') {
       drawFestoonLights(ctx, width, height, tSec, palette, scaleUnit);
       drawSoftFireworks(ctx, width, horizonY, tSec, seed, palette, scaleUnit);
+    } else if (env === 'candlelight_garden') {
+      drawFairyLightArch(ctx, width, horizonY, height, tSec, palette, scaleUnit);
+      // Glowing pathway pillar candles framing the garden
+      const candleOffsets = [0.1, 0.2, 0.8, 0.9];
+      ctx.save();
+      candleOffsets.forEach((rx, idx) => {
+        const cx = width * rx;
+        const cy = height * (height > width ? 0.88 : 0.9) - (idx % 2) * 14 * scaleUnit;
+        const flicker = 0.72 + 0.28 * Math.sin(tSec * 6.5 + idx * 1.9);
+        ctx.fillStyle = palette.characterFill;
+        ctx.fillRect(cx - 7 * scaleUnit, cy - 26 * scaleUnit, 14 * scaleUnit, 28 * scaleUnit);
+        const cg = ctx.createRadialGradient(cx, cy - 30 * scaleUnit, 1, cx, cy - 30 * scaleUnit, 38 * scaleUnit);
+        cg.addColorStop(0, '#fffbeb');
+        cg.addColorStop(0.35, palette.accentPrimary);
+        cg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.65 * flicker;
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 30 * scaleUnit, 38 * scaleUnit, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    } else if (env === 'mountain_temple_dawn') {
+      // Sacred temple gopuram silhouette perched softly on left ridge + warm dawn diyas
+      const tx = width * 0.19;
+      const ty = horizonY - 22 * scaleUnit;
+      ctx.save();
+      ctx.fillStyle = palette.characterFill;
+      for (let tier = 0; tier < 4; tier++) {
+        const tw = (52 - tier * 10) * scaleUnit;
+        const th = 14 * scaleUnit;
+        ctx.fillRect(tx - tw * 0.5, ty - tier * th - 12 * scaleUnit, tw, th + 2);
+      }
+      ctx.beginPath();
+      ctx.arc(tx, ty - 62 * scaleUnit, 5 * scaleUnit, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Gliding dawn birds
+      ctx.save();
+      ctx.strokeStyle = palette.characterFill;
+      ctx.lineWidth = 2.0 * scaleUnit;
+      for (let b = 0; b < 4; b++) {
+        const bx = ((width * 0.35 + b * 40 * scaleUnit + tSec * 22 * scaleUnit) % (width * 1.1)) - width * 0.05;
+        const by = horizonY - (100 + (b % 2) * 24) * scaleUnit;
+        const flap = Math.sin(tSec * 4.8 + b) * 4 * scaleUnit;
+        ctx.beginPath();
+        ctx.moveTo(bx - 10 * scaleUnit, by - flap);
+        ctx.quadraticCurveTo(bx - 4 * scaleUnit, by - 4 * scaleUnit, bx, by);
+        ctx.quadraticCurveTo(bx + 4 * scaleUnit, by - 4 * scaleUnit, bx + 10 * scaleUnit, by - flap);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (env === 'firefly_bamboo_forest') {
+      // Graceful swaying vertical bamboo stalks along left and right edges
+      ctx.save();
+      ctx.strokeStyle = palette.characterFill;
+      const stalks = [0.05, 0.09, 0.13, 0.87, 0.91, 0.95];
+      stalks.forEach((rx, idx) => {
+        const bx = width * rx;
+        const sway = Math.sin(tSec * 1.1 + idx) * 14 * scaleUnit;
+        ctx.lineWidth = (7 + (idx % 2) * 4) * scaleUnit;
+        ctx.beginPath();
+        ctx.moveTo(bx, height);
+        ctx.quadraticCurveTo(bx + sway * 0.5, height * 0.5, bx + sway, 0);
+        ctx.stroke();
+      });
+      ctx.restore();
+    } else if (env === 'monsoon_rooftop') {
+      drawFestoonLights(ctx, width, height, tSec, palette, scaleUnit);
+      // Shimmering rain puddle ripple rings near bottom floor
+      ctx.save();
+      for (let r = 0; r < 6; r++) {
+        const cyc = (tSec * 0.65 + r * 0.19) % 1;
+        const px = width * (0.14 + (r / 5) * 0.72);
+        const py = height * 0.94;
+        ctx.strokeStyle = palette.accentPrimary;
+        ctx.globalAlpha = (1 - cyc) * 0.35;
+        ctx.lineWidth = 1.4 * scaleUnit;
+        ctx.beginPath();
+        ctx.ellipse(px, py, (6 + cyc * 24) * scaleUnit, (2 + cyc * 6) * scaleUnit, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (env === 'cosmic_nebula_dream') {
+      // Secondary crossed bi-chromatic nebula veil + ringed celestial planet silhouette
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const px = width * 0.78;
+      const py = height * 0.23;
+      const pr = 26 * scaleUnit;
+      const pg = ctx.createRadialGradient(px - 6 * scaleUnit, py - 6 * scaleUnit, 2, px, py, pr * 1.8);
+      pg.addColorStop(0, palette.accentSecondary);
+      pg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.38;
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(px, py, pr * 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = palette.accentPrimary;
+      ctx.lineWidth = 2.2 * scaleUnit;
+      ctx.beginPath();
+      ctx.ellipse(px, py, pr * 2.1, pr * 0.45, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 }
@@ -1925,15 +2139,17 @@ function drawForegroundParticles(
   horizonY: number,
   tSec: number,
   env: VisualEnvironment,
+  style: AnimationStyle,
+  lighting: LightingMood,
   seed: number,
   palette: PaletteColors,
   scaleUnit: number,
   warmthBoost: number
 ): void {
-  const parts = createSceneParticles(seed + 303, 52);
+  const parts = createSceneParticles(seed + 303, 56);
   ctx.save();
 
-  if (env === 'rainy_window' && warmthBoost < 0.38) {
+  if ((env === 'rainy_window' || env === 'monsoon_rooftop') && warmthBoost < 0.38) {
     ctx.strokeStyle = palette.particleColor;
     ctx.lineWidth = 1.6 * scaleUnit;
     for (const p of parts) {
@@ -1945,12 +2161,15 @@ function drawForegroundParticles(
       ctx.lineTo(rx - 9 * scaleUnit, ry + 34 * scaleUnit);
       ctx.stroke();
     }
-    ctx.restore();
-    return;
+    if (style !== 'petal_storm_romance' && style !== 'dreamy_heart_bokeh') {
+      ctx.restore();
+      return;
+    }
   }
 
-  if (env === 'lantern_dusk') {
-    for (let i = 0; i < 18; i++) {
+  if (env === 'lantern_dusk' || env === 'mountain_temple_dawn') {
+    const lanternCount = env === 'lantern_dusk' ? 18 : 10;
+    for (let i = 0; i < lanternCount; i++) {
       const p = parts[i];
       const lx = p.x * width + Math.sin(tSec * 0.7 + p.phase) * 28 * scaleUnit;
       const ly = height - ((p.y * height + tSec * (26 + p.speed * 24)) % (height * 1.15));
@@ -1981,14 +2200,20 @@ function drawForegroundParticles(
       ctx.arc(lx, ly + ls * 0.42, ls * 0.22, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.restore();
-    return;
+    if (style !== 'petal_storm_romance' && style !== 'dreamy_heart_bokeh') {
+      ctx.restore();
+      return;
+    }
   }
 
-  if (env === 'cherry_blossom_breeze') {
+  if (env === 'cherry_blossom_breeze' || env === 'candlelight_garden' || style === 'petal_storm_romance') {
     for (const p of parts) {
-      const px = ((p.x * width + tSec * (46 + p.speed * 34)) % (width + 60)) - 30;
-      const py = ((p.y * height + tSec * (24 + p.speed * 22) + Math.sin(tSec * 1.5 + p.phase) * 18) % (height + 40)) - 20;
+      const speedMult = style === 'petal_storm_romance' ? 1.35 : 1;
+      const px = ((p.x * width + tSec * (46 + p.speed * 34) * speedMult) % (width + 60)) - 30;
+      const py =
+        ((p.y * height + tSec * (24 + p.speed * 22) * speedMult + Math.sin(tSec * 1.5 + p.phase) * 18) %
+          (height + 40)) -
+        20;
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(tSec * p.speed + p.phase);
@@ -1999,22 +2224,45 @@ function drawForegroundParticles(
       ctx.fill();
       ctx.restore();
     }
-    ctx.restore();
-    return;
+    if (style !== 'dreamy_heart_bokeh') {
+      ctx.restore();
+      return;
+    }
   }
 
+  if (style === 'dreamy_heart_bokeh') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 24; i++) {
+      const p = parts[i];
+      const hx = p.x * width + Math.sin(tSec * 0.7 + p.phase) * 28 * scaleUnit;
+      const hy = height - ((p.y * height + tSec * (22 + p.speed * 26)) % (height * 1.1));
+      const hs = (7 + p.size * 11) * scaleUnit;
+      ctx.globalAlpha = 0.16 + p.layer * 0.22;
+      ctx.fillStyle = i % 2 === 0 ? palette.accentSecondary : palette.accentPrimary;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy + hs * 0.35);
+      ctx.bezierCurveTo(hx - hs * 1.1, hy - hs * 0.45, hx - hs * 0.55, hy - hs * 1.35, hx, hy - hs * 0.55);
+      ctx.bezierCurveTo(hx + hs * 0.55, hy - hs * 1.35, hx + hs * 1.1, hy - hs * 0.45, hx, hy + hs * 0.35);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const boostFirefly = env === 'firefly_bamboo_forest' || lighting === 'firefly_ambient';
   for (const p of parts) {
     const px = p.x * width + Math.sin(tSec * (0.6 + p.speed * 0.4) + p.phase) * 35 * scaleUnit;
     const py =
       horizonY - p.y * height * 0.56 + Math.cos(tSec * (0.5 + p.speed * 0.3) + p.phase) * 28 * scaleUnit;
     const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(tSec * 2.2 + p.phase));
     const isNearBokeh = p.layer > 0.84;
-    const r = (isNearBokeh ? 12 : env === 'festive_sparkle' ? 6.8 : 4.6) * p.size * scaleUnit;
+    const r = (isNearBokeh ? 12 : env === 'festive_sparkle' || boostFirefly ? 7.2 : 4.6) * p.size * scaleUnit;
 
     const g = ctx.createRadialGradient(px, py, 0.5, px, py, r * 3.2);
     g.addColorStop(0, isNearBokeh ? palette.accentSecondary : palette.particleColor);
     g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = pulse * (isNearBokeh ? 0.25 : 0.76);
+    ctx.globalAlpha = pulse * (isNearBokeh ? 0.25 : 0.78);
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(px, py, r * 3.2, 0, Math.PI * 2);
@@ -2032,13 +2280,39 @@ function drawStyleOverlay(
   palette: PaletteColors,
   scaleUnit: number
 ): void {
-  if (style === 'minimalist_gold') {
+  if (style === 'minimalist_gold' || style === 'royal_filigree_frame') {
     const pad = 28 * scaleUnit;
     ctx.save();
     ctx.strokeStyle = palette.accentPrimary;
-    ctx.globalAlpha = 0.3 + 0.08 * Math.sin(tSec * 1.4);
+    ctx.globalAlpha = 0.32 + 0.08 * Math.sin(tSec * 1.4);
     ctx.lineWidth = 1.6 * scaleUnit;
     ctx.strokeRect(pad, pad, width - pad * 2, height - pad * 2);
+
+    if (style === 'royal_filigree_frame') {
+      const innerPad = 38 * scaleUnit;
+      ctx.globalAlpha = 0.24;
+      ctx.lineWidth = 1.0 * scaleUnit;
+      ctx.strokeRect(innerPad, innerPad, width - innerPad * 2, height - innerPad * 2);
+      const corners = [
+        [pad, pad, 1, 1],
+        [width - pad, pad, -1, 1],
+        [pad, height - pad, 1, -1],
+        [width - pad, height - pad, -1, -1],
+      ];
+      ctx.globalAlpha = 0.55;
+      for (const [cx, cy, dx, dy] of corners) {
+        ctx.beginPath();
+        ctx.arc(cx + dx * 18 * scaleUnit, cy + dy * 18 * scaleUnit, 14 * scaleUnit, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  } else if (style === 'velvet_film_grain') {
+    const barH = Math.round(height * 0.048);
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 2, 8, 0.85)';
+    ctx.fillRect(0, 0, width, barH);
+    ctx.fillRect(0, height - barH, width, barH);
     ctx.restore();
   } else if (style === 'cinematic_watercolor' || style === 'celestial_glow') {
     ctx.save();

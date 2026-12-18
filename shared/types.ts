@@ -72,14 +72,23 @@ export type VisualEnvironment =
   | 'rainy_window'
   | 'golden_meadow'
   | 'aurora_summit'
-  | 'festive_sparkle';
+  | 'festive_sparkle'
+  | 'candlelight_garden'
+  | 'mountain_temple_dawn'
+  | 'firefly_bamboo_forest'
+  | 'monsoon_rooftop'
+  | 'cosmic_nebula_dream';
 
 export type AnimationStyle =
   | 'cinematic_watercolor'
   | 'studio_dusk'
   | 'celestial_glow'
   | 'minimalist_gold'
-  | 'luminous_vector';
+  | 'luminous_vector'
+  | 'velvet_film_grain'
+  | 'dreamy_heart_bokeh'
+  | 'royal_filigree_frame'
+  | 'petal_storm_romance';
 
 export type ColorPaletteId =
   | 'rose_amber'
@@ -87,14 +96,22 @@ export type ColorPaletteId =
   | 'emerald_mist'
   | 'golden_honey'
   | 'violet_twilight'
-  | 'crimson_sunset';
+  | 'crimson_sunset'
+  | 'peach_blossom'
+  | 'royal_burgundy'
+  | 'ocean_bioluminescent'
+  | 'ivory_champagne';
 
 export type LightingMood =
   | 'candlelight_warm'
   | 'moonlit_silver'
   | 'golden_hour'
   | 'soft_rain_overcast'
-  | 'festive_radiant';
+  | 'festive_radiant'
+  | 'neon_twilight_flare'
+  | 'prism_rainbow_mist'
+  | 'firefly_ambient'
+  | 'dramatic_spotlight';
 
 export type MusicTrackId =
   | 'moonlit_piano'
@@ -103,6 +120,10 @@ export type MusicTrackId =
   | 'rain_ocean_sanctuary'
   | 'starlight_celebration'
   | 'sacred_dusk_violin'
+  | 'eternal_proposal_harp'
+  | 'lofi_twilight_chill'
+  | 'flute_breeze_serenade'
+  | 'grand_cinema_orchestra'
   | 'none';
 
 export interface OptionalPersonalization {
@@ -110,6 +131,9 @@ export interface OptionalPersonalization {
   recipientGender?: 'unspecified' | 'female' | 'male' | 'non_binary';
   appearanceOrCharacter?: string;
   preferredVisualStyle?: AnimationStyle | 'auto';
+  preferredEnvironment?: VisualEnvironment | 'auto';
+  preferredPalette?: ColorPaletteId | 'auto';
+  preferredLighting?: LightingMood | 'auto';
   extraPersonalContext?: string;
 }
 

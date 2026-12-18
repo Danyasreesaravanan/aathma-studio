@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { config } from '../config';
 import { segmentOriginalMessage } from '../../shared/messageIntegrity';
 import type {
@@ -480,13 +481,31 @@ function chooseVisualDirection(
     if (palette === 'rose_amber') palette = 'midnight_sapphire';
   }
 
+  // Honor explicit visual preferences chosen by the user (while keeping AI defaults for 'auto')
+  if (input.optional.preferredEnvironment && input.optional.preferredEnvironment !== 'auto') {
+    environment = input.optional.preferredEnvironment;
+  }
+  if (input.optional.preferredPalette && input.optional.preferredPalette !== 'auto') {
+    palette = input.optional.preferredPalette;
+  }
+  if (input.optional.preferredLighting && input.optional.preferredLighting !== 'auto') {
+    lighting = input.optional.preferredLighting;
+  }
+
   return { environment, style, palette, lighting, music, arc };
+}
+
+function pickFreshLine(pool: string[], exclude?: string): string {
+  const filtered = exclude ? pool.filter((line) => line !== exclude) : pool;
+  const candidates = filtered.length > 0 ? filtered : pool;
+  return candidates[crypto.randomInt(candidates.length)];
 }
 
 function generateWelcomeAndClosing(
   input: VideoInputPayload,
   primary: EmotionCategory,
-  dynamic: EmotionAnalysis['relationshipDynamic']
+  dynamic: EmotionAnalysis['relationshipDynamic'],
+  opts?: { excludeClosingEn?: string; excludeClosingTa?: string }
 ): {
   welcomeEn: string;
   welcomeTa: string;
@@ -495,55 +514,244 @@ function generateWelcomeAndClosing(
 } {
   const name = input.recipientName.trim();
   const occ = input.occasion.trim();
+  const metaLower = `${input.purpose} ${input.occasion} ${input.originalMessage}`.toLowerCase();
+  const isProposal = /propos|marry|engagement|will you|forever yours|spend my life|kalyanam|💍/.test(metaLower);
 
-  let welcomeEn = `A quiet moment crafted with deep care for ${name} — ${occ}.`;
-  let welcomeTa = `${name} அவர்களுக்காக அன்புடன் உருவாக்கப்பட்ட ஒரு சிறப்பான தருணம் — ${occ}.`;
-  let closingEn = `Carried across every frame with enduring care for ${name}.`;
-  let closingTa = `${name} அவர்களுக்கான அன்பும் நினைவுகளும் என்றும் நிலைத்திருக்கும்.`;
+  let welcomeEnPool = [
+    `A quiet moment crafted with deep care for ${name} — ${occ}.`,
+    `Someone gathered their truest words into a living keepsake for you, ${name}.`,
+    `Step inside a memory woven softly just for ${name} on ${occ}.`,
+  ];
+  let welcomeTaPool = [
+    `${name} அவர்களுக்காக அன்புடன் உருவாக்கப்பட்ட ஒரு சிறப்பான தருணம் — ${occ}.`,
+    `${name}, உங்கள் இதயத்திற்காக மட்டுமே அன்பால் நெய்யப்பட்ட ஒரு அழகான நினைவுப் பரிசு.`,
+    `இந்த ${occ} தருணத்தில் ${name}-க்காக காத்திருக்கும் உயிரோட்டமான வாழ்த்துப் பயணம்.`,
+  ];
+  let closingEnPool = [
+    `Carried across every frame with enduring care for ${name}.`,
+    `May these words stay bright inside every tomorrow, ${name}.`,
+    `Always cherished in thought, today and beyond, ${name}.`,
+    `Held with warmth that never fades, ${name}.`,
+    `A quiet echo of how deeply you matter, ${name}.`,
+  ];
+  let closingTaPool = [
+    `${name} அவர்களுக்கான அன்பும் நினைவுகளும் என்றும் நிலைத்திருக்கும்.`,
+    `எல்லா நாட்களிலும் இந்த வார்த்தைகளின் அன்பு உங்களோடு ஒளிரட்டும், ${name}.`,
+    `நேரம் கடந்து செல்லும் போதும் மாறாத அன்புடன், ${name}.`,
+    `என்றென்றும் இதயத்தில் பசுமையாக வாழும் அன்புப் பரிசு, ${name}.`,
+  ];
 
-  if (primary === 'love_romance' && dynamic === 'romantic_intimacy') {
-    welcomeEn = `For ${name}, on this ${occ} — someone poured their heart into every word waiting inside.`;
-    welcomeTa = `அன்புள்ள ${name} அவர்களுக்கு, இந்த ${occ} தருணத்தில் — இதயத்திலிருந்து உருவான வார்த்தைகள் உள்ளே காத்திருக்கின்றன.`;
-    closingEn = `Some feelings belong to a lifetime, quietly glowing just for you, ${name}.`;
-    closingTa = `${name}, சில அன்புகள் காலத்தைத் தாண்டி இதயத்தில் ஒளிவீசிக்கொண்டே இருக்கும்.`;
+  if (isProposal) {
+    welcomeEnPool = [
+      `Dear ${name}, someone is gathering every ounce of love to ask you something unforgettable.`,
+      `${name}, open gently — inside waits a question meant for a lifetime.`,
+      `Tonight belongs to our hearts, ${name} — press play for something sacred waiting inside.`,
+      `For ${name} — every heartbeat in this little film leads to one breathless question.`,
+    ];
+    welcomeTaPool = [
+      `அன்புள்ள ${name}, வாழ்க்கையின் மிக அழகான கேள்வியுடன் ஒரு இதயம் உள்ளே காத்திருக்கிறது.`,
+      `${name}, காலம் முழுவதும் உடன் நடக்க விரும்பும் ஒரு அன்பின் அழைப்பு உள்ளே உள்ளது.`,
+      `என் உயிரான ${name}-க்கு, இதயத்தின் ஆழத்திலிருந்து உருவான ஒரு காதல் தருணம்.`,
+    ];
+    closingEnPool = [
+      `One question, two hearts, and a whole lifetime waiting for your answer, ${name}.`,
+      `No ring could shine brighter than choosing every tomorrow with you, ${name}.`,
+      `Walk beside me through every sunrise yet to come, ${name}.`,
+      `My hand, my heart, and my forever wait quietly right here for you, ${name}.`,
+      `Wherever life leads next, I only want to arrive there holding your hand, ${name}.`,
+      `Say yes to a thousand ordinary mornings made magical together, ${name}.`,
+    ];
+    closingTaPool = [
+      `என் கைகோர்த்து வாழ்நாள் முழுவதும் என்னோடு நடந்து வருவாயா, ${name}?`,
+      `ஆயிரம் கனவுகளும் ஒரே பதிலுக்காக உன்னிடம் காத்திருக்கின்றன, ${name}.`,
+      `காலம் முழுவதும் உன் அருகில் வாழ்வதே என் ஒரே ஆசை, ${name}.`,
+      `இதயம் துடிக்கும் வரை உன் பெயரே என் வாழ்வின் இசையாகட்டும், ${name}.`,
+      `இன்று முதல் எல்லா நாளைகளும் நமக்காக மலரட்டும், ${name}.`,
+    ];
+  } else if (primary === 'love_romance' && dynamic === 'romantic_intimacy') {
+    welcomeEnPool = [
+      `For ${name}, on this ${occ} — someone poured their heart into every word waiting inside.`,
+      `A quiet love letter animated just for ${name}.`,
+      `Pause the world for a minute, ${name} — this belongs only to the two of us.`,
+      `For ${name} — glowing softly beneath every frame is love meant only for you.`,
+    ];
+    welcomeTaPool = [
+      `அன்புள்ள ${name} அவர்களுக்கு, இந்த ${occ} தருணத்தில் — இதயத்திலிருந்து உருவான வார்த்தைகள் உள்ளே காத்திருக்கின்றன.`,
+      `${name}, வார்த்தைகளில் அடங்காத என் அன்பின் அனிமேஷன் வடிவம் உங்களுக்காக.`,
+      `நம் அன்பின் அழகைச் சொல்லும் ஒரு சிறிய திரையரங்கம் உங்களுக்காக, ${name}.`,
+    ];
+    closingEnPool = [
+      `Some feelings belong to a lifetime, quietly glowing just for you, ${name}.`,
+      `Every season feels softer knowing you are my favorite chapter, ${name}.`,
+      `In every crowded room and silent sky, my heart still reaches for you, ${name}.`,
+      `You are the quiet miracle inside all my ordinary days, ${name}.`,
+      `Loved beyond distance, beyond time, and beyond every syllable, ${name}.`,
+      `May you always feel how endlessly adored you are, ${name}.`,
+    ];
+    closingTaPool = [
+      `${name}, சில அன்புகள் காலத்தைத் தாண்டி இதயத்தில் ஒளிவீசிக்கொண்டே இருக்கும்.`,
+      `என் எல்லா சிரிப்புக்கும் அமைதிக்கும் நீயே காரணம், ${name}.`,
+      `வானம் மாறினாலும் என் மனதில் உன் இடம் எப்போதும் மாறாது, ${name}.`,
+      `ஒவ்வொரு நாளும் உன்னோடு இருப்பதே மிகப்பெரிய வரம், ${name}.`,
+      `வார்த்தைகளால் அளவிட முடியாத அன்போடு என்றென்றும் உன்னோடு, ${name}.`,
+    ];
   } else if (primary === 'missing_someone' || primary === 'nostalgia') {
-    welcomeEn = `Even across distance and time, ${name}, you remain close in thought on this ${occ}.`;
-    welcomeTa = `தூரமும் நேரமும் பிரித்தாலும், ${name}, இந்த ${occ} தருணத்தில் என் நினைவுகளில் நீங்களே நிறைந்திருக்கிறீர்கள்.`;
-    closingEn = `No distance dims a bond that lives quietly inside every memory, ${name}.`;
-    closingTa = `எவ்வளவு தூரமிருந்தாலும், உண்மையான நினைவுகள் எப்போதும் அருகிலேயே இருக்கும், ${name}.`;
+    welcomeEnPool = [
+      `Even across distance and time, ${name}, you remain close in thought on this ${occ}.`,
+      `Miles cannot quiet how much you are remembered today, ${name}.`,
+      `A gentle lantern sent across the distance just for you, ${name}.`,
+    ];
+    welcomeTaPool = [
+      `தூரமும் நேரமும் பிரித்தாலும், ${name}, இந்த ${occ} தருணத்தில் என் நினைவுகளில் நீங்களே நிறைந்திருக்கிறீர்கள்.`,
+      `கண்கள் காணா தூரத்தில் இருந்தாலும், மனதின் மிக அருகில் நீங்களே இருக்கிறீர்கள், ${name}.`,
+    ];
+    closingEnPool = [
+      `No distance dims a bond that lives quietly inside every memory, ${name}.`,
+      `Until we meet under the same sky again, keep glowing gently, ${name}.`,
+      `Wherever you are tonight, a part of home is always waiting with you, ${name}.`,
+      `Time moves swiftly, yet every memory we share stays golden, ${name}.`,
+      `Miles apart in space, never a heartbeat apart in spirit, ${name}.`,
+    ];
+    closingTaPool = [
+      `எவ்வளவு தூரமிருந்தாலும், உண்மையான நினைவுகள் எப்போதும் அருகிலேயே இருக்கும், ${name}.`,
+      `நாம் மீண்டும் சந்திக்கும் நாள் வரை இந்த நினைவுகள் துணை நிற்கட்டும், ${name}.`,
+      `காலம் ஓடினாலும் நாம் பகிர்ந்த தருணங்கள் என்றும் பொன்னானவை, ${name}.`,
+      `தூரம் நம்மைப் பிரித்தாலும் அன்பு எப்போதும் இணைத்தே வைக்கும், ${name}.`,
+    ];
   } else if (primary === 'apology' || primary === 'forgiveness') {
-    welcomeEn = `Dear ${name}, someone is reaching out honestly with humility and care.`;
-    welcomeTa = `அன்புள்ள ${name}, உண்மையான மனவருத்தத்துடனும் அன்புடனும் ஒரு செய்தி உங்களுக்காக காத்திருக்கிறது.`;
-    closingEn = `With sincere humility and hope for peace between our hearts, ${name}.`;
-    closingTa = `உண்மையான மன்னிப்பும் அமைதியான புதிய தொடக்கமும் மலரட்டும், ${name}.`;
+    welcomeEnPool = [
+      `Dear ${name}, someone is reaching out honestly with humility and care.`,
+      `${name}, please open this quiet message spoken straight from a humble heart.`,
+      `An honest olive branch waiting gently for you, ${name}.`,
+    ];
+    welcomeTaPool = [
+      `அன்புள்ள ${name}, உண்மையான மனவருத்தத்துடனும் அன்புடனும் ஒரு செய்தி உங்களுக்காக காத்திருக்கிறது.`,
+      `மனதின் ஆழத்திலிருந்து நேர்மையோடு கேட்கும் ஒரு அமைதியான மன்னிப்பு, ${name}.`,
+    ];
+    closingEnPool = [
+      `With sincere humility and hope for peace between our hearts, ${name}.`,
+      `Healing begins gently wherever honesty meets grace, ${name}.`,
+      `Thank you for listening — may tomorrow feel softer for both of us, ${name}.`,
+      `No pride stands taller than how deeply I value us, ${name}.`,
+      `Holding out patience, respect, and quiet care whenever you are ready, ${name}.`,
+    ];
+    closingTaPool = [
+      `உண்மையான மன்னிப்பும் அமைதியான புதிய தொடக்கமும் மலரட்டும், ${name}.`,
+      `மனக் கசப்புகள் நீங்கி மீண்டும் அன்பின் ஒளி பிறக்கட்டும், ${name}.`,
+      `உன் அமைதிக்காகவும் நம் உறவிற்காகவும் மனதாரக் காத்திருக்கிறேன், ${name}.`,
+      `தவறுகளைத் தாண்டி அன்பு எப்போதும் வெல்லட்டும், ${name}.`,
+    ];
   } else if (primary === 'celebration' || primary === 'happiness') {
-    welcomeEn = `Happy ${occ}, ${name}! A glowing animated keepsake has been prepared just for you.`;
-    welcomeTa = `இனிய ${occ} வாழ்த்துக்கள், ${name}! உங்களுக்காகவே உருவாக்கப்பட்ட வண்ணமயமான நினைவுப் பரிசு உள்ளே காத்திருக்கிறது.`;
-    closingEn = `May this chapter bring you radiant joy, warmth, and unforgettable light, ${name}.`;
-    closingTa = `உங்கள் வாழ்க்கையின் ஒவ்வொரு நாளும் ஒளியாலும் மகிழ்ச்சியாலும் நிறையட்டும், ${name}.`;
+    welcomeEnPool = [
+      `Happy ${occ}, ${name}! A glowing animated keepsake has been prepared just for you.`,
+      `Celebration time, ${name}! Open your personalized starry surprise inside.`,
+      `Cheers to you on ${occ}, ${name} — let’s celebrate every bright moment!`,
+    ];
+    welcomeTaPool = [
+      `இனிய ${occ} வாழ்த்துக்கள், ${name}! உங்களுக்காகவே உருவாக்கப்பட்ட வண்ணமயமான நினைவுப் பரிசு உள்ளே காத்திருக்கிறது.`,
+      `மகிழ்ச்சி நிறைந்த ${occ} நல்வாழ்த்துக்கள், ${name}! உள்ளே ஒரு அழகான சர்ப்ரைஸ் காத்திருக்கிறது.`,
+    ];
+    closingEnPool = [
+      `May this chapter bring you radiant joy, warmth, and unforgettable light, ${name}.`,
+      `Here is to another year of laughter, courage, and glowing dreams, ${name}!`,
+      `Keep sparkling brighter with every season that arrives, ${name}.`,
+      `May your heart always stay as vibrant as today’s celebration, ${name}.`,
+      `Wishing you endless reasons to smile from ear to ear, ${name}.`,
+    ];
+    closingTaPool = [
+      `உங்கள் வாழ்க்கையின் ஒவ்வொரு நாளும் ஒளியாலும் மகிழ்ச்சியாலும் நிறையட்டும், ${name}.`,
+      `இந்த இனிய நாள் போலவே உங்கள் எதிர்காலமும் வண்ணமயமாக மலரட்டும், ${name}!`,
+      `எல்லா கனவுகளும் நனவாகி சிரிப்போடு வாழ மனமார்ந்த வாழ்த்துக்கள், ${name}.`,
+      `வெற்றியும் சந்தோஷமும் என்றும் உங்கள் பக்கம் நிற்கட்டும், ${name}.`,
+    ];
   } else if (primary === 'gratitude') {
-    welcomeEn = `Dear ${name}, a heartfelt tribute of gratitude awaits you for ${occ}.`;
-    welcomeTa = `மதிப்பிற்குரிய ${name}, உங்கள் அன்பிற்கும் உதவிக்கும் நன்றி சொல்லும் ஒரு நெகிழ்வான காட்சி காத்திருக்கிறது.`;
-    closingEn = `Thank you for being a quiet pillar of light and kindness, ${name}.`;
-    closingTa = `உங்கள் அன்பிற்கும் வழிகாட்டுதலுக்கும் என்றென்றும் மனமார்ந்த நன்றி, ${name}.`;
+    welcomeEnPool = [
+      `Dear ${name}, a heartfelt tribute of gratitude awaits you for ${occ}.`,
+      `${name}, open this quiet token of deep appreciation made just for you.`,
+    ];
+    welcomeTaPool = [
+      `மதிப்பிற்குரிய ${name}, உங்கள் அன்பிற்கும் உதவிக்கும் நன்றி சொல்லும் ஒரு நெகிழ்வான காட்சி காத்திருக்கிறது.`,
+      `${name}, உங்கள் தியாகத்திற்கும் அன்பிற்கும் என் மனமார்ந்த நன்றிப் பரிசு உள்ளே உள்ளது.`,
+    ];
+    closingEnPool = [
+      `Thank you for being a quiet pillar of light and kindness, ${name}.`,
+      `Your kindness left fingerprints on every good step I take, ${name}.`,
+      `Words rarely capture gratitude this deep — thank you for everything, ${name}.`,
+      `Grateful today and always for your steady warmth and grace, ${name}.`,
+    ];
+    closingTaPool = [
+      `உங்கள் அன்பிற்கும் வழிகாட்டுதலுக்கும் என்றென்றும் மனமார்ந்த நன்றி, ${name}.`,
+      `என் வாழ்வின் சிறந்த வழிகாட்டியாக இருந்ததற்கு கோடி நன்றிகள், ${name}.`,
+      `உங்கள் கருணையும் அரவணைப்பும் என்றும் மறக்க முடியாதவை, ${name}.`,
+    ];
   } else if (primary === 'friendship') {
-    welcomeEn = `Hey ${name}, here’s an animated celebration of a friendship that truly matters.`;
-    welcomeTa = `ஹே ${name}, நம் அழகான நட்பைக் கொண்டாடும் ஒரு சிறப்பான அனிமேஷன் பரிசு உங்களுக்காக!`;
-    closingEn = `True friends turn ordinary days into lifelong golden memories, ${name}.`;
-    closingTa = `உண்மையான நட்பு சாதாரண நாட்களையும் பொன்னான நினைவுகளாக மாற்றும், ${name}.`;
+    welcomeEnPool = [
+      `Hey ${name}, here’s an animated celebration of a friendship that truly matters.`,
+      `To a friend like family, ${name} — hit play for a tribute straight from the heart!`,
+    ];
+    welcomeTaPool = [
+      `ஹே ${name}, நம் அழகான நட்பைக் கொண்டாடும் ஒரு சிறப்பான அனிமேஷன் பரிசு உங்களுக்காக!`,
+      `உயிர் நண்பா ${name}, நம் நட்பின் நினைவுகளைப் போற்றும் சின்னப் பரிசு உள்ளே உள்ளது!`,
+    ];
+    closingEnPool = [
+      `True friends turn ordinary days into lifelong golden memories, ${name}.`,
+      `No matter where life takes us next, our friendship stays unshakeable, ${name}.`,
+      `Grateful every single day for a bond that feels like home, ${name}.`,
+      `Forever teammates through chaos, laughter, and late-night talks, ${name}!`,
+    ];
+    closingTaPool = [
+      `உண்மையான நட்பு சாதாரண நாட்களையும் பொன்னான நினைவுகளாக மாற்றும், ${name}.`,
+      `எத்தனை வருடங்கள் ஆனாலும் நம் நட்பின் சிரிப்பும் பிணைப்பும் மாறாது, ${name}!`,
+      `எல்லா நேரங்களிலும் தோள் கொடுக்கும் உன்னத நட்பிற்கு நன்றி, ${name}.`,
+    ];
   } else if (primary === 'sadness' || primary === 'loneliness' || primary === 'heartbreak') {
-    welcomeEn = `Dear ${name}, these words carry unspoken emotion, honesty, and quiet reflection.`;
-    welcomeTa = `அன்புள்ள ${name}, வார்த்தைகளில் அடங்காத ஆழமான உணர்வுகள் உள்ளே பகிரப்பட்டுள்ளன.`;
-    closingEn = `Even in the quietest night, hope waits gently beyond the horizon, ${name}.`;
-    closingTa = `இருண்ட இரவிற்குப் பிறகும் அமைதியான விடியல் நிச்சயம் உண்டு, ${name}.`;
+    welcomeEnPool = [
+      `Dear ${name}, these words carry unspoken emotion, honesty, and quiet reflection.`,
+      `${name}, let this gentle light sit beside your heart for a few quiet moments.`,
+    ];
+    welcomeTaPool = [
+      `அன்புள்ள ${name}, வார்த்தைகளில் அடங்காத ஆழமான உணர்வுகள் உள்ளே பகிரப்பட்டுள்ளன.`,
+      `${name}, மனம் அமைதியடையச் செய்யும் மென்மையான உணர்வுகள் உள்ளே காத்திருக்கின்றன.`,
+    ];
+    closingEnPool = [
+      `Even in the quietest night, hope waits gently beyond the horizon, ${name}.`,
+      `You do not walk through dark weather alone — gentle dawns are still coming, ${name}.`,
+      `Be tender with your heart tonight; healing grows softly in small steps, ${name}.`,
+      `Even bruised skies still learn how to paint sunrise gold again, ${name}.`,
+    ];
+    closingTaPool = [
+      `இருண்ட இரவிற்குப் பிறகும் அமைதியான விடியல் நிச்சயம் உண்டு, ${name}.`,
+      `கண்ணீருக்குப் பின்னால் நிச்சயம் ஒரு அமைதியான புன்னகை காத்திருக்கிறது, ${name}.`,
+      `மனம் தளராதே — மழை முடிந்ததும் வானம் மீண்டும் ஒளிரும், ${name}.`,
+    ];
   } else if (primary === 'motivation' || primary === 'hope') {
-    welcomeEn = `${name}, open this reminder of your strength, light, and everything ahead of you.`;
-    welcomeTa = `${name}, உங்கள் வலிமையையும் எதிர்கால நம்பிக்கையையும் நினைவூட்டும் ஒரு உற்சாகப் பரிசு உள்ளே உள்ளது.`;
-    closingEn = `Keep shining forward — your quiet courage is stronger than any storm, ${name}.`;
-    closingTa = `முன்னேறிச் செல்லுங்கள் — உங்கள் நம்பிக்கையும் துணிவும் எந்தப் புயலையும் வெல்லும், ${name}.`;
+    welcomeEnPool = [
+      `${name}, open this reminder of your strength, light, and everything ahead of you.`,
+      `Keep believing, ${name} — something bright and encouraging awaits inside.`,
+    ];
+    welcomeTaPool = [
+      `${name}, உங்கள் வலிமையையும் எதிர்கால நம்பிக்கையையும் நினைவூட்டும் ஒரு உற்சாகப் பரிசு உள்ளே உள்ளது.`,
+      `துணிச்சலோடு முன்னேறுங்கள் ${name} — உங்களுக்கான ஊக்கப் பரிசு உள்ளே காத்திருக்கிறது!`,
+    ];
+    closingEnPool = [
+      `Keep shining forward — your quiet courage is stronger than any storm, ${name}.`,
+      `Every small courageous step builds the horizon you dream of, ${name}.`,
+      `Stand tall and trust your light — your finest chapters are yet ahead, ${name}.`,
+      `The mountain only looks steep until you see how far you’ve climbed, ${name}.`,
+    ];
+    closingTaPool = [
+      `முன்னேறிச் செல்லுங்கள் — உங்கள் நம்பிக்கையும் துணிவும் எந்தப் புயலையும் வெல்லும், ${name}.`,
+      `உங்கள் உழைப்பும் நம்பிக்கையும் நிச்சயம் சிகரம் தொடும், ${name}!`,
+      `புதிய விடியல் உங்களுக்காகக் காத்திருக்கிறது — தொடர்ந்து ஒளிருங்கள், ${name}.`,
+    ];
   }
 
-  return { welcomeEn, welcomeTa, closingEn, closingTa };
+  return {
+    welcomeEn: pickFreshLine(welcomeEnPool),
+    welcomeTa: pickFreshLine(welcomeTaPool),
+    closingEn: pickFreshLine(closingEnPool, opts?.excludeClosingEn),
+    closingTa: pickFreshLine(closingTaPool, opts?.excludeClosingTa),
+  };
 }
 
 async function tryOptionalLocalOllama(
@@ -587,7 +795,10 @@ Return strictly JSON with keys: contextSummaryEn, welcomeMessageEn, closingLineE
   }
 }
 
-export async function analyzeEmotionalContext(input: VideoInputPayload): Promise<EmotionAnalysis> {
+export async function analyzeEmotionalContext(
+  input: VideoInputPayload,
+  opts?: { excludeClosingEn?: string; excludeClosingTa?: string }
+): Promise<EmotionAnalysis> {
   const rawScores = applyContextualClauseAnalysis(input);
   const sorted = (Object.entries(rawScores) as Array<[EmotionCategory, number]>)
     .filter(([k]) => k !== 'mixed_emotions')
@@ -631,7 +842,12 @@ export async function analyzeEmotionalContext(input: VideoInputPayload): Promise
   const recommendedFormat: VideoFormat =
     dynamic === 'romantic_intimacy' || input.purposeCategory === 'Love confession' ? '9:16' : '16:9';
 
-  const { welcomeEn, welcomeTa, closingEn, closingTa } = generateWelcomeAndClosing(input, primaryEmotion, dynamic);
+  const { welcomeEn, welcomeTa, closingEn, closingTa } = generateWelcomeAndClosing(
+    input,
+    primaryEmotion,
+    dynamic,
+    opts
+  );
 
   const secondaryDescEn = secondaryEmotion ? ` blended with undertones of ${secondaryEmotion.replace(/_/g, ' ')}` : '';
   const contextSummaryEn = `Emotional reading detects ${primaryEmotion.replace(/_/g, ' ')}${secondaryDescEn} expressed through ${dynamic.replace(/_/g, ' ')} for ${input.recipientName} (${input.occasion}). Visual choreography pairs ${direction.environment.replace(/_/g, ' ')} with ${direction.lighting.replace(/_/g, ' ')} lighting.`;

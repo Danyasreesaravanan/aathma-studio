@@ -614,7 +614,13 @@ app.post('/api/videos/:videoId/prepare-client-regen', requireHostAuth, async (re
 
   const input = db.getVideoInput(video);
   input.originalMessage = video.original_message;
-  const freshAnalysis = mode === 'full' ? await analyzeEmotionalContext(input) : baseAnalysis;
+  const freshAnalysis =
+    mode === 'full'
+      ? await analyzeEmotionalContext(input, {
+          excludeClosingEn: baseAnalysis.closingLineEn,
+          excludeClosingTa: baseAnalysis.closingLineTa,
+        })
+      : baseAnalysis;
   const segments = segmentOriginalMessage(video.original_message);
   const renderToken = crypto.randomUUID();
   const label =
@@ -814,6 +820,14 @@ app.post('/api/videos/:videoId/regenerate', requireHostAuth, async (req: Authent
       // Enforce non-negotiable invariant: exact stored original_message from DB
       input.originalMessage = video.original_message;
 
+      const versionAnalysis =
+        mode === 'full'
+          ? await analyzeEmotionalContext(input, {
+              excludeClosingEn: (baseAnalysis as { closingLineEn?: string }).closingLineEn,
+              excludeClosingTa: (baseAnalysis as { closingLineTa?: string }).closingLineTa,
+            })
+          : (baseAnalysis as Awaited<ReturnType<typeof analyzeEmotionalContext>>);
+
       let rendered;
       if (!visualsChanged) {
         const existingMp4Buffer = await storageProvider.getBuffer(activeVer.video_storage_key);
@@ -831,13 +845,9 @@ app.post('/api/videos/:videoId/regenerate', requireHostAuth, async (req: Authent
           },
         });
       } else {
-        const freshAnalysis =
-          mode === 'full'
-            ? await analyzeEmotionalContext(input)
-            : (baseAnalysis as Awaited<ReturnType<typeof analyzeEmotionalContext>>);
         rendered = await renderFullAnimatedVideo({
           input,
-          analysis: freshAnalysis,
+          analysis: versionAnalysis,
           settings: newSettings,
           expectedSha256: video.original_message_sha256,
           onProgress: (patch) => {
@@ -862,7 +872,7 @@ app.post('/api/videos/:videoId/regenerate', requireHostAuth, async (req: Authent
         versionNumber: nextVersionNumber,
         versionLabel: label,
         settings: newSettings,
-        analysis: baseAnalysis as Awaited<ReturnType<typeof analyzeEmotionalContext>>,
+        analysis: versionAnalysis,
         integrity: rendered.integrity,
         videoStorageKey: videoKey,
         thumbStorageKey: thumbKey,

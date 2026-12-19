@@ -411,6 +411,30 @@ async function testCustomIncidentAndScenePlan() {
     'Daughter sending to Father should keep Father taller than Daughter'
   );
 
+  // Full conversational Tanglish multi-scene parsing
+  const tanglishStoryAnalysis = await analyzeEmotionalContext({
+    ...enInput,
+    recipientName: 'Vikram',
+    relationship: 'Lover',
+    relationshipCategory: 'Lover',
+    optional: {
+      senderGender: 'female',
+      recipientGender: 'male',
+      customActionInstructions:
+        'mudhal la rendu perum kadarkarai la nadandhu varanga, udane aval avana aacharyama paakura, apram avan "en koodave iru da" nu solran, adhukapram katti pidikuranga, kadaisiya mazhai la aval avan thalaiya thadavi aarudhal solra.',
+    },
+  });
+  assert.equal(tanglishStoryAnalysis.storyboard?.length, 5, 'Must parse all 5 Tanglish scenes cleanly');
+  assert.equal(tanglishStoryAnalysis.storyboard?.[0].characterAction, 'walking_in');
+  assert.equal(tanglishStoryAnalysis.storyboard?.[0].environment, 'sunlit_beach');
+  assert.equal(tanglishStoryAnalysis.storyboard?.[1].expression, 'touched_amazed');
+  assert.equal(tanglishStoryAnalysis.storyboard?.[2].dialogueText, 'en koodave iru da');
+  assert.equal(tanglishStoryAnalysis.storyboard?.[2].dialogueSpeaker, 'recipient');
+  assert.equal(tanglishStoryAnalysis.storyboard?.[3].characterAction, 'hugging');
+  assert.equal(tanglishStoryAnalysis.storyboard?.[4].characterAction, 'patting_head');
+  assert.equal(tanglishStoryAnalysis.storyboard?.[4].actorRole, 'sender_to_recipient');
+  assert.equal(tanglishStoryAnalysis.storyboard?.[4].weatherEffect, 'rain_puddles');
+
   console.log('   ✓ Passed EN/Tamil/Tanglish incident parsing, dialogue separation, ambiguity/feasibility, character pairing & override');
 }
 

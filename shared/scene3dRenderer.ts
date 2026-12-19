@@ -364,35 +364,85 @@ function buildCharacterRig3D(
   palette: PaletteColors
 ): CharacterRig3D {
   const isSilhouette = style === 'silhouette_poetic';
+  const isFlatToon = style === 'painterly_anime' || style === 'warm_storybook';
   const skinColor = isSilhouette ? palette.characterFill : spec.skinToneHex;
   const outfitColor = isSilhouette ? palette.characterFill : spec.outfitPrimaryHex;
   const accentColor = isSilhouette ? palette.characterRim : spec.outfitAccentHex;
   const hairColor = isSilhouette ? '#090612' : spec.hairColorHex;
   const gradMap = getToonGradientMap();
 
-  const skinMat = new THREE.MeshToonMaterial({
-    color: skinColor,
-    gradientMap: gradMap,
-    emissive: isSilhouette ? palette.characterRim : skinColor,
-    emissiveIntensity: isSilhouette ? 0.06 : 0.14,
-  });
-  const outfitMat = new THREE.MeshToonMaterial({
-    color: outfitColor,
-    gradientMap: gradMap,
-    emissive: isSilhouette ? palette.characterRim : accentColor,
-    emissiveIntensity: isSilhouette ? 0.08 : 0.06,
-  });
-  const accentMat = new THREE.MeshToonMaterial({
-    color: accentColor,
-    gradientMap: gradMap,
-    emissive: accentColor,
-    emissiveIntensity: isSilhouette ? 0.22 : 0.16,
-  });
-  const hairMat = new THREE.MeshToonMaterial({
-    color: hairColor,
-    gradientMap: gradMap,
-  });
-  const shoeMat = new THREE.MeshToonMaterial({ color: '#1c1917', gradientMap: gradMap });
+  const skinMat: THREE.Material =
+    isSilhouette || isFlatToon
+      ? new THREE.MeshToonMaterial({
+          color: skinColor,
+          gradientMap: gradMap,
+          emissive: isSilhouette ? palette.characterRim : skinColor,
+          emissiveIntensity: isSilhouette ? 0.06 : 0.11,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: skinColor,
+          roughness: 0.68,
+          metalness: 0.0,
+          clearcoat: 0.0,
+          sheen: 0.32,
+          sheenRoughness: 0.82,
+          sheenColor: new THREE.Color('#fda4af'),
+          emissive: skinColor,
+          emissiveIntensity: 0.04,
+        });
+
+  const outfitMat: THREE.Material =
+    isSilhouette || isFlatToon
+      ? new THREE.MeshToonMaterial({
+          color: outfitColor,
+          gradientMap: gradMap,
+          emissive: isSilhouette ? palette.characterRim : accentColor,
+          emissiveIntensity: isSilhouette ? 0.08 : 0.05,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: outfitColor,
+          roughness: 0.64,
+          metalness: 0.02,
+          side: THREE.DoubleSide,
+          sheen: 0.55,
+          sheenRoughness: 0.62,
+          sheenColor: new THREE.Color(accentColor),
+        });
+
+  const accentMat: THREE.Material =
+    isSilhouette || isFlatToon
+      ? new THREE.MeshToonMaterial({
+          color: accentColor,
+          gradientMap: gradMap,
+          emissive: accentColor,
+          emissiveIntensity: isSilhouette ? 0.22 : 0.14,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: accentColor,
+          roughness: 0.38,
+          metalness: 0.22,
+          emissive: accentColor,
+          emissiveIntensity: 0.1,
+        });
+
+  const hairMat: THREE.Material =
+    isSilhouette || isFlatToon
+      ? new THREE.MeshToonMaterial({
+          color: hairColor,
+          gradientMap: gradMap,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: hairColor,
+          roughness: 0.76,
+          metalness: 0.0,
+          sheen: 0.22,
+          sheenRoughness: 0.78,
+          sheenColor: new THREE.Color('#b48a64'),
+        });
+
+  const shoeMat: THREE.Material = isSilhouette
+    ? new THREE.MeshToonMaterial({ color: '#1c1917', gradientMap: gradMap })
+    : new THREE.MeshStandardMaterial({ color: '#171412', roughness: 0.38, metalness: 0.15 });
 
   const root = new THREE.Group();
   const baseScale = spec.ageScale || 1;
@@ -461,41 +511,60 @@ function buildCharacterRig3D(
   torsoMesh.castShadow = true;
   torso.add(torsoMesh);
 
-  // Outfit embellishments
+  // Natural tailored draped skirt (profile ordered bottom-to-top so front normals face outward!)
   let skirtMesh: THREE.Mesh | undefined;
   if (spec.outfitStyle === 'flowing_dress' || spec.outfitStyle === 'traditional_saree') {
-    const skirtGeo = new THREE.CylinderGeometry(0.17, 0.34, 0.76, 20, 1, false);
-    skirtMesh = new THREE.Mesh(skirtGeo, outfitMat);
-    skirtMesh.position.set(0, -0.28, 0);
+    const skirtProfile = [
+      new THREE.Vector2(hipHalf * 1.82, -0.71),
+      new THREE.Vector2(hipHalf * 1.88, -0.68),
+      new THREE.Vector2(hipHalf * 1.56, -0.36),
+      new THREE.Vector2(hipHalf * 1.18, -0.08),
+      new THREE.Vector2(waistWidth * 1.04, 0.07),
+    ];
+    skirtMesh = new THREE.Mesh(new THREE.LatheGeometry(skirtProfile, 28), outfitMat);
     skirtMesh.castShadow = true;
     torso.add(skirtMesh);
 
-    const waistRibbon = new THREE.Mesh(new THREE.TorusGeometry(0.172, 0.017, 10, 24), accentMat);
-    waistRibbon.position.set(0, 0.06, 0);
+    const waistRibbon = new THREE.Mesh(new THREE.TorusGeometry(waistWidth * 1.06, 0.015, 10, 24), accentMat);
+    waistRibbon.position.set(0, 0.075, 0);
     waistRibbon.rotation.x = Math.PI * 0.5;
     torso.add(waistRibbon);
   } else if (spec.outfitStyle === 'tailored_coat') {
-    const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.04), accentMat);
-    lapel.position.set(0, 0.27, 0.14);
-    torso.add(lapel);
+    const shirtFront = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.22, 0.045),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.65 })
+    );
+    shirtFront.position.set(0, 0.36, 0.13);
+    torso.add(shirtFront);
+    const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.3, 0.03), accentMat);
+    lapelL.position.set(-0.06, 0.3, 0.138);
+    lapelL.rotation.z = -0.18;
+    torso.add(lapelL);
+    const lapelR = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.3, 0.03), accentMat);
+    lapelR.position.set(0.06, 0.3, 0.138);
+    lapelR.rotation.z = 0.18;
+    torso.add(lapelR);
   } else if (spec.outfitStyle === 'festive_kurta') {
     const placket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.03), accentMat);
     placket.position.set(0, 0.3, 0.155);
     torso.add(placket);
   } else {
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.038, 10, 20), accentMat);
-    scarf.position.set(0, 0.46, 0);
-    scarf.rotation.x = Math.PI / 2;
-    torso.add(scarf);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.138, 0.028, 10, 20), accentMat);
+    collar.position.set(0, 0.46, 0);
+    collar.rotation.x = Math.PI / 2;
+    torso.add(collar);
   }
 
-  // Arms
+  // Arms with articulated shoulder & hand articulation
   const makeArm = (xOffset: number) => {
     const shoulder = new THREE.Group();
     shoulder.position.set(xOffset, 0.43, 0);
     torso.add(shoulder);
 
-    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.23, 8, 12), outfitMat);
+    const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 12), outfitMat);
+    shoulder.add(shoulderCap);
+
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.23, 8, 14), outfitMat);
     upper.position.set(0, -0.15, 0);
     upper.castShadow = true;
     shoulder.add(upper);
@@ -504,13 +573,14 @@ function buildCharacterRig3D(
     elbow.position.set(0, -0.29, 0);
     shoulder.add(elbow);
 
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.21, 8, 12), skinMat);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.21, 8, 14), skinMat);
     forearm.position.set(0, -0.13, 0);
     forearm.castShadow = true;
     elbow.add(forearm);
 
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 10), skinMat);
-    hand.position.set(0, -0.26, 0);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), skinMat);
+    hand.scale.set(0.82, 1.18, 0.62);
+    hand.position.set(0, -0.26, 0.01);
     elbow.add(hand);
 
     return { shoulder, elbow };
@@ -520,8 +590,8 @@ function buildCharacterRig3D(
   const leftArm = makeArm(-armSpan);
   const rightArm = makeArm(armSpan);
 
-  // Realistic slim adult Neck + smaller 1:7.2 proportioned Head
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.065, 0.14, 14), skinMat);
+  // Realistic slim adult Neck + sculpted 1:7.2 Head, Jaw, Nose, Ears & Layered Hair
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.064, 0.145, 16), skinMat);
   neck.position.set(0, 0.54, 0);
   torso.add(neck);
 
@@ -529,54 +599,90 @@ function buildCharacterRig3D(
   headGroup.position.set(0, 0.73, 0.01);
   torso.add(headGroup);
 
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.158, 24, 18), skinMat);
-  headMesh.scale.set(0.84, 1.09, 0.92);
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.156, 28, 22), skinMat);
+  headMesh.scale.set(0.82, 1.11, 0.94);
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  // Subtle sculpted chin taper & anime nose bridge so face isn't a round plastic sphere
-  const noseBridge = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.036, 8), skinMat);
-  noseBridge.position.set(0, -0.006, 0.15);
-  noseBridge.rotation.x = Math.PI * 0.45;
-  headGroup.add(noseBridge);
+  // Sculpted natural jaw/chin definition
+  const chinSculpt = new THREE.Mesh(new THREE.SphereGeometry(0.088, 16, 12), skinMat);
+  chinSculpt.scale.set(0.86, 0.85, 0.88);
+  chinSculpt.position.set(0, -0.072, 0.032);
+  headGroup.add(chinSculpt);
 
-  // Smooth swept hair crown framing hairline without protruding spikes
+  // Soft anatomical human ears
+  for (const ex of [-0.128, 0.128]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), skinMat);
+    ear.scale.set(0.38, 0.95, 0.62);
+    ear.position.set(ex, -0.008, -0.008);
+    headGroup.add(ear);
+  }
+
+  // Smooth anatomical nasal bridge + soft rounded nose tip
+  const noseBridge = new THREE.Mesh(new THREE.CapsuleGeometry(0.01, 0.03, 6, 10), skinMat);
+  noseBridge.position.set(0, -0.004, 0.145);
+  noseBridge.rotation.x = 0.24;
+  headGroup.add(noseBridge);
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 10), skinMat);
+  noseTip.position.set(0, -0.022, 0.154);
+  headGroup.add(noseTip);
+
+  // Natural layered hair crown + sculpted side temple locks framing cheekbones
   const hairCrown = new THREE.Mesh(
-    new THREE.SphereGeometry(0.167, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    new THREE.SphereGeometry(0.165, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.54),
     hairMat
   );
-  hairCrown.scale.set(0.87, 1.06, 0.94);
-  hairCrown.position.set(0, 0.038, -0.015);
-  hairCrown.rotation.x = -0.32;
+  hairCrown.scale.set(0.86, 1.07, 0.96);
+  hairCrown.position.set(0, 0.04, -0.014);
+  hairCrown.rotation.x = -0.34;
   headGroup.add(hairCrown);
+
+  // Side-swept soft temple hair locks tucked smoothly behind cheeks/ears without skin clipping
+  for (const side of [-1, 1] as const) {
+    const templeLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.13, 8, 12), hairMat);
+    templeLock.scale.set(0.65, 1.0, 0.78);
+    templeLock.position.set(side * 0.122, -0.025, -0.032);
+    templeLock.rotation.z = side * 0.12;
+    templeLock.rotation.x = 0.08;
+    headGroup.add(templeLock);
+  }
 
   const hairBackGroup = new THREE.Group();
   headGroup.add(hairBackGroup);
 
   if (spec.hairStyle === 'long_flowing' || spec.hairStyle === 'braided_waves') {
-    const backCurtain = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.3, 8, 14), hairMat);
-    backCurtain.scale.set(1.02, 1.0, 0.48);
-    backCurtain.position.set(0, -0.16, -0.115);
-    backCurtain.rotation.x = 0.12;
-    hairBackGroup.add(backCurtain);
+    for (const [lx, rotZ] of [
+      [0, 0],
+      [-0.075, -0.14],
+      [0.075, 0.14],
+    ] as Array<[number, number]>) {
+      const waveLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.34, 8, 14), hairMat);
+      waveLock.scale.set(1.05, 1.0, 0.52);
+      waveLock.position.set(lx, -0.18, -0.105);
+      waveLock.rotation.x = 0.14;
+      waveLock.rotation.z = rotZ;
+      hairBackGroup.add(waveLock);
+    }
     if (spec.hairStyle === 'braided_waves') {
-      const braidTip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), accentMat);
-      braidTip.position.set(0, -0.35, -0.15);
+      const braidTip = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 10), accentMat);
+      braidTip.position.set(0, -0.38, -0.14);
       hairBackGroup.add(braidTip);
     }
   } else if (spec.hairStyle === 'curly_bob') {
     for (const [px, py, pz] of [
-      [-0.13, -0.03, -0.05],
-      [0.13, -0.03, -0.05],
+      [-0.12, -0.02, -0.045],
+      [0.12, -0.02, -0.045],
+      [-0.07, -0.06, -0.12],
+      [0.07, -0.06, -0.12],
       [0, -0.05, -0.135],
     ]) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 12), hairMat);
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 12), hairMat);
       puff.position.set(px, py, pz);
       hairBackGroup.add(puff);
     }
   } else {
-    const backCap = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12), hairMat);
-    backCap.position.set(0, 0.02, -0.05);
+    const backCap = new THREE.Mesh(new THREE.SphereGeometry(0.146, 16, 14), hairMat);
+    backCap.position.set(0, 0.02, -0.048);
     hairBackGroup.add(backCap);
   }
 
@@ -626,11 +732,14 @@ function buildCharacterRig3D(
   const leftBrow = makeBrow(-0.052);
   const rightBrow = makeBrow(0.052);
 
-  const mouthMat = new THREE.MeshBasicMaterial({
+  const mouthMat = new THREE.MeshPhysicalMaterial({
     color: isSilhouette ? palette.characterRim : '#9b4a56',
+    roughness: 0.45,
+    clearcoat: 0.12,
   });
-  const mouthMesh = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0024, 6, 16, Math.PI), mouthMat);
-  mouthMesh.position.set(0, -0.052, 0.139);
+  const mouthMesh = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 12), mouthMat);
+  mouthMesh.scale.set(0.95, 0.34, 0.38);
+  mouthMesh.position.set(0, -0.056, 0.136);
   mouthMesh.rotation.z = Math.PI;
   headGroup.add(mouthMesh);
 

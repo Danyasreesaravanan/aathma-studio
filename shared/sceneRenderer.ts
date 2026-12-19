@@ -427,7 +427,23 @@ function drawTaperedLimb(
   const ny2 = Math.cos(angle2);
 
   ctx.save();
-  ctx.fillStyle = fill;
+  if (shadowFill) {
+    // 3D cylindrical directional gradient across the limb (warm front edge -> midtone -> shadow core)
+    const rimLight = lerpColor(fill, '#fff4e6', 0.22);
+    const cylGrad = ctx.createLinearGradient(
+      x1 - nx1 * r1,
+      y1 - ny1 * r1,
+      x2 + nx2 * r2,
+      y2 + ny2 * r2
+    );
+    cylGrad.addColorStop(0, lerpColor(fill, shadowFill, 0.38));
+    cylGrad.addColorStop(0.45, fill);
+    cylGrad.addColorStop(0.88, rimLight);
+    cylGrad.addColorStop(1, fill);
+    ctx.fillStyle = cylGrad;
+  } else {
+    ctx.fillStyle = fill;
+  }
   ctx.beginPath();
   ctx.moveTo(x1 + nx1 * r1, y1 + ny1 * r1);
   ctx.quadraticCurveTo(mx + nmx * rMid, my + nmy * rMid, x2 + nx2 * r2, y2 + ny2 * r2);
@@ -439,7 +455,7 @@ function drawTaperedLimb(
 
   if (shadowFill) {
     ctx.fillStyle = shadowFill;
-    ctx.globalAlpha = 0.28;
+    ctx.globalAlpha = 0.22;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.quadraticCurveTo(mx, my, x2, y2);
@@ -668,6 +684,24 @@ function drawProfileHead(
     ctx.ellipse(8.2, -3.8, 5.2, 3.6, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Soft cheekbone contour shadow under zygomatic arch + warm temple gleam
+    const cheekContour = ctx.createLinearGradient(0, 4.5, 8.5, 11.5);
+    cheekContour.addColorStop(0, 'rgba(82, 36, 26, 0.16)');
+    cheekContour.addColorStop(1, 'rgba(82, 36, 26, 0)');
+    ctx.fillStyle = cheekContour;
+    ctx.beginPath();
+    ctx.ellipse(3.6, 6.2, 5.8, 2.4, 0.28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Warm painterly key highlight along cheekbone & nasal bridge
+    const keyBone = ctx.createRadialGradient(9.2, -0.5, 0.2, 8.5, 0.2, 4.2);
+    keyBone.addColorStop(0, 'rgba(255, 240, 224, 0.34)');
+    keyBone.addColorStop(1, 'rgba(255, 240, 224, 0)');
+    ctx.fillStyle = keyBone;
+    ctx.beginPath();
+    ctx.ellipse(8.8, 0.2, 4.1, 2.2, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+
     // Soft cheekbone warm flush + delicate jaw contour
     const cheekFlush = ctx.createRadialGradient(4.6, 2.4, 0.4, 4.6, 2.4, 4.8);
     cheekFlush.addColorStop(0, expr === 'smiling' || expr === 'laughing' || expr === 'touched_amazed' ? 'rgba(225, 92, 110, 0.28)' : 'rgba(215, 105, 100, 0.14)');
@@ -685,7 +719,7 @@ function drawProfileHead(
     ctx.arc(11.8, 1.8, 0.9, 0.1, Math.PI * 0.9);
     ctx.stroke();
 
-    // Realistic sculpted human ear with inner concha fold
+    // Realistic sculpted human ear with inner concha fold + delicate pearl ear stud gleam
     ctx.globalAlpha = 1;
     ctx.fillStyle = skinFill;
     ctx.beginPath();
@@ -696,6 +730,12 @@ function drawProfileHead(
     ctx.beginPath();
     ctx.arc(-4.4, 2.0, 1.35, -1.2, 1.5);
     ctx.stroke();
+    if (!isMasculine) {
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.arc(-4.3, 4.9, 0.75, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Subtle mature jawline beard/stubble tint for masculine adults
     if (isMasculine) {
@@ -860,20 +900,30 @@ function drawProfileHead(
       ctx.fill();
     }
 
-    // Natural muted human lip tone + delicate parted mouth shade
-    ctx.strokeStyle = lerpColor(dnaSpec?.skinShadowHex || '#8b4a42', '#9d174d', 0.42);
+    // Natural painted two-tone human lips (upper cupid's bow shadow + fuller satin lower lip + gloss glint)
+    const upperLipTone = lerpColor(dnaSpec?.skinShadowHex || '#8b4a42', '#7f1d1d', 0.46);
+    const lowerLipTone = lerpColor(dnaSpec?.skinToneHex || '#d99a7e', '#be185d', 0.42);
+    ctx.strokeStyle = upperLipTone;
     ctx.lineWidth = 1.05;
-    ctx.beginPath();
     if (isSpeaking) {
       const speechOpen = Math.max(0, Math.sin(t * 13.5)) * 1.2 + 0.45;
-      ctx.fillStyle = lerpColor(dnaSpec?.skinShadowHex || '#8b4a42', '#9d174d', 0.5);
-      ctx.ellipse(10.8, 7.2, 1.35, speechOpen, 0, 0, Math.PI * 2);
+      ctx.fillStyle = upperLipTone;
+      ctx.beginPath();
+      ctx.ellipse(10.8, 7.2, 1.45, speechOpen, 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (expr === 'laughing' || expr === 'smiling') {
-      ctx.moveTo(8.9, 7.1);
-      ctx.quadraticCurveTo(10.9, 8.3, 12.4, 6.8);
+      ctx.fillStyle = lowerLipTone;
+      ctx.beginPath();
+      ctx.moveTo(8.7, 7.0);
+      ctx.quadraticCurveTo(10.8, 8.9, 12.5, 6.9);
+      ctx.quadraticCurveTo(10.8, 7.6, 8.7, 7.0);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(8.8, 7.0);
+      ctx.quadraticCurveTo(10.8, 8.1, 12.5, 6.8);
       ctx.stroke();
     } else if (expr === 'teary_sad') {
+      ctx.beginPath();
       ctx.moveTo(9.0, 8.0);
       ctx.quadraticCurveTo(10.7, 7.0, 12.0, 7.8);
       ctx.stroke();
@@ -884,14 +934,27 @@ function drawProfileHead(
       ctx.fill();
       ctx.globalAlpha = 1;
     } else if (expr === 'touched_amazed') {
-      ctx.fillStyle = lerpColor(dnaSpec?.skinShadowHex || '#8b4a42', '#9d174d', 0.48);
+      ctx.fillStyle = upperLipTone;
       ctx.beginPath();
       ctx.ellipse(11.1, 7.3, 0.9, 1.15, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      ctx.moveTo(9.1, 7.1);
-      ctx.quadraticCurveTo(10.8, 7.7, 12.2, 6.9);
+      ctx.fillStyle = lowerLipTone;
+      ctx.beginPath();
+      ctx.moveTo(9.0, 7.0);
+      ctx.quadraticCurveTo(10.8, 8.4, 12.2, 6.9);
+      ctx.quadraticCurveTo(10.8, 7.2, 9.0, 7.0);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(9.1, 7.0);
+      ctx.quadraticCurveTo(10.8, 7.6, 12.2, 6.9);
       ctx.stroke();
+    }
+    if (!isMasculine && expr !== 'teary_sad') {
+      ctx.fillStyle = 'rgba(255, 241, 242, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(10.9, 7.9, 0.55, 0.25, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   } else if (!closedNow) {
@@ -1427,8 +1490,8 @@ function drawRelationshipCharacters(
 ): void {
   const { analysis, input, settings } = scene;
   const isPortrait = height > width;
-  const charBaseY = height * (isPortrait ? 0.895 : 0.915);
-  const charScale = scaleUnit * (isPortrait ? 1.95 : height === width ? 1.72 : 1.62);
+  const charBaseY = height * (isPortrait ? 0.895 : 0.918);
+  const charScale = scaleUnit * (isPortrait ? 2.08 : height === width ? 1.84 : 1.76);
 
   const charStyle = settings.characterStyle || analysis.recommendedCharacterStyle || 'illustrated_2d';
   const isIllustrated = charStyle !== 'silhouette_poetic';

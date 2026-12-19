@@ -1135,8 +1135,16 @@ function splitIncidentClauses(rawText: string): string[] {
   const normalized = masked
     .replace(/\bScene\s*\d+\s*[:.-]?\s*/gi, '\n')
     .replace(/(?:^|\n)\s*\d+\s*[.)]\s+/g, '\n')
-    .replace(/\s*(?:->|;|,\s*then\s+|,\s*next\s+|then\s+|next\s+|after that\s+|later\s+|finally\s+|and then\s+|and finally\s+|apram\s+|apro\s+|பிறகு\s+|அடுத்து\s+|கடைசியாக\s+)/gi, '\n')
-    .replace(/\s+and\s+(?=(?:they|he|she|one)\s+(?:run|hug|walk|hold|kiss|dance|sit|pat))/gi, '\n')
+    .replace(/^\s*(?:mudhal\s*la|modhal\s*la|muthalla|modhala|aaramathula|first\s*la|starting\s*la)\b[\s,:-]*/i, '')
+    .replace(
+      /\s*(?:->|;|,\s*then\s+|,\s*next\s+|then\s+|next\s+|after that\s+|later\s+|finally\s+|and then\s+|and finally\s+|(?:,\s*|\s+)(?:adhukapram|adhukku\s*apram|adhukappuram|athukapram|appuram|apram|apro|aduthu|athuthu|pinnadi|pinbu|udane|odane|kadaisiya|kadaisila|kadisiya|last\s*la|end\s*la|mudiyum\s*bodhu)\b[\s,:-]*|பிறகு\s+|அடுத்து\s+|அதுக்கப்புறம்\s+|உடனே\s+|கடைசியாக\s+)/gi,
+      '\n'
+    )
+    .replace(/\s+and\s+(?=(?:they|he|she|one|rendu\s+perum|avanga)\s+(?:run|hug|walk|hold|kiss|dance|sit|pat|smile|laugh|cry))/gi, '\n')
+    .replace(
+      /,\s*(?=(?:aval|ava|avan|avar|avanga|naan|rendu\s+perum|irandu\s+perum|iruvarum|appa|amma|magal|magan|anna|thambi|akka|thangachi)\b)/gi,
+      '\n'
+    )
     .replace(/([.!?])\s+/g, '$1\n');
 
   return normalized
@@ -1162,7 +1170,8 @@ function parseCustomIncidentDescription(
     environment: VisualEnvironment;
     lighting: LightingMood;
   },
-  seed: number
+  seed: number,
+  dna?: CharacterIdentityDNA
 ): { beats: SceneBeat[]; report: InstructionFeasibilityReport } {
   const raw = (input.optional.customActionInstructions || '').trim();
   const baseVoiceNote =
@@ -1205,28 +1214,82 @@ function parseCustomIncidentDescription(
   const beats: SceneBeat[] = clauses.map((clause, idx) => {
     const low = clause.toLowerCase();
 
-    // Extract quoted or spoken dialogue cleanly without modifying user text
+    // Extract quoted or spoken dialogue cleanly without modifying user text (supports EN + Tamil + Tanglish "nu solran/kekkura")
     let dialogueText: string | undefined;
     let dialogueSpeaker: 'sender' | 'recipient' | undefined;
     const quotedMatch = clause.match(/["“‘']([^"”’']{2,140})["”’']/);
     if (quotedMatch) {
       dialogueText = quotedMatch[1].trim();
     } else {
-      const sayMatch = clause.match(/(?:\bsays?\b|\bspeaks?\b|\btells?\b|\bwhispered\b|\bsolra\b|\bசொல்கி(?:றாள்|றான்|றார்)|கூறுகி(?:றாள்|றான்|றார்))\s*[:,-]?\s*(.+)$/i);
-      if (sayMatch && sayMatch[1]) {
+      const sayMatch = clause.match(
+        /(?:\bsays?\b|\bspeaks?\b|\btells?\b|\bwhispered\b|\bsolra\b|\bsolran\b|\bsolranga\b|\bsonna\b|\bsonnanga\b|\bpesura\b|\bpesuran\b|\bkekkura\b|\bkekkuran\b|\bசொல்கி(?:றாள்|றான்|றார்)|கூறுகி(?:றாள்|றான்|றார்))\s*[:,-]?\s*(.+)$/i
+      );
+      if (sayMatch && sayMatch[1] && !/^(?:nu|nnu|apdinu|endru)\b/i.test(sayMatch[1].trim())) {
         dialogueText = sayMatch[1].trim().slice(0, 140);
       }
     }
 
+    const senderPres = dna?.sender.genderPresentation || 'neutral';
+    const recipientPres = dna?.recipient.genderPresentation || 'neutral';
+    const relLow = `${input.relationshipCategory} ${input.relationship}`.toLowerCase();
+
+    const recipientNamedPattern =
+      recipientLower.length >= 2
+        ? new RegExp(
+            `^\\s*${recipientLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|${recipientLower}.*(?:pats|hugs|smiles|cries|runs|walks|says|asks|looks|solra|solran|solranga|sirikkira|katti|thadavi|paar)`,
+            'i'
+          ).test(low)
+        : false;
+
+    // Context-aware feminine/masculine Tanglish pronoun mapping
+    const hasFemActorTanglish =
+      /\b(aval|ava|magal|thangachi|akka|amma|manaivi|kaadhali)\b\s+(?:vanthu|vandhu|pat|thadav|thatt|katti|anai|sirich|sirikkir|alug|azhu|odi|nadandh|nadak|thirumb|sol|sonna|pes|kek|paar|paak)/i.test(
+        low
+      ) ||
+      /["”’']\s*(?:nu|nnu|apdinu)\s+(?:aval|ava|magal|amma|thangachi|akka)\b/i.test(low) ||
+      /\b(aval|ava)\s+["“‘']/.test(low) ||
+      /அவள்|அவ/.test(low);
+    const hasMascActorTanglish =
+      /\b(avan|avar|avaru|magan|thambi|anna|appa|kanavan|kaadhalan)\b\s+(?:vanthu|vandhu|pat|thadav|thatt|katti|anai|sirich|sirikkir|alug|azhu|odi|nadandh|nadak|thirumb|sol|sonna|pes|kek|paar|paak)/i.test(
+        low
+      ) ||
+      /["”’']\s*(?:nu|nnu|apdinu)\s+(?:avan|avar|avaru|appa|magan|anna|thambi)\b/i.test(low) ||
+      /\b(avan|avar)\s+["“‘']/.test(low) ||
+      /அவன்|அவர்/.test(low);
+
+    const mentionsParentRecipient =
+      /\b(appa|father|dad|amma|mother|mom)\b|அப்பா|அம்மா/.test(relLow) &&
+      /\b(appa|father|dad|amma|mother|mom|avar|avanga)\b/.test(low);
+    const mentionsChildSender =
+      /\b(appa|father|dad|amma|mother|mom)\b/.test(relLow) && /\b(magal|daughter|magan|son)\b/.test(low);
+
+    let inferredFemIsRecipient = recipientPres === 'feminine' && senderPres !== 'feminine';
+    if (senderPres === 'feminine' && recipientPres !== 'feminine') inferredFemIsRecipient = false;
+    let inferredMascIsRecipient = recipientPres === 'masculine' && senderPres !== 'masculine';
+    if (senderPres === 'masculine' && recipientPres !== 'masculine') inferredMascIsRecipient = false;
+
     const mentionsRecipientAsActor =
-      (recipientLower.length >= 2 && new RegExp(`^\\s*${recipientLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|${recipientLower}.*(?:pats|hugs|smiles|cries|runs|walks|says|asks|looks)`, 'i').test(low)) ||
-      /\b(recipient|she|her|he|him|partner)\b\s+(?:pats|strokes|hugs|wipes|speaks|says|said|cries|smiles|looks|kneels|waves)/i.test(low) ||
-      /அவள்|அவன்|பெறுநர்/.test(low);
+      recipientNamedPattern ||
+      mentionsParentRecipient ||
+      /\b(recipient|she|her|he|him|partner)\b\s+(?:pats|strokes|hugs|wipes|speaks|says|said|cries|smiles|looks|kneels|waves)/i.test(
+        low
+      ) ||
+      (hasFemActorTanglish && inferredFemIsRecipient) ||
+      (hasMascActorTanglish && inferredMascIsRecipient) ||
+      /பெறுநர்/.test(low);
     const mentionsSenderAsActor =
-      /\b(i|me|my|sender|character 1)\b\s+(?:pat|pats|hug|wipe|speak|say|said|kneel|give|hold|smile|run|walk)/i.test(low) ||
+      mentionsChildSender ||
+      /\b(i|me|my|naan|naa|sender|character 1)\b\s*(?:pat|pats|hug|wipe|speak|say|said|kneel|give|hold|smile|run|walk|solren|pesuren|kekkuren|thadavi|katti|alug|nadak|odi)?/i.test(
+        low
+      ) ||
       /\bpat(?:s|ting)?\s+(?:the other|their|his|her)\s+head/i.test(low) ||
+      (hasFemActorTanglish && !inferredFemIsRecipient && senderPres === 'feminine') ||
+      (hasMascActorTanglish && !inferredMascIsRecipient && senderPres === 'masculine') ||
       /நான்|ஒருவர்/.test(low);
-    const mentionsBoth = /\b(both|they|each other|together|two characters)\b|இருவரும்|ஒருவரை ஒருவர்/.test(low);
+    const mentionsBoth =
+      /\b(both|they|each other|together|two characters|rendu\s+perum|irandu\s+perum|iruvarum|onna|onnah)\b|இருவரும்|ஒருவரை ஒருவர்/.test(
+        low
+      );
 
     let actorRole: SceneActorRole = 'both';
     if (!mentionsBoth) {
@@ -1239,103 +1302,122 @@ function parseCustomIncidentDescription(
 
     if (dialogueText) {
       const explicitRecipientSpeech =
-        (recipientLower.length >= 2 && new RegExp(`${recipientLower}.*(?:says|said|speaks|asks|whispers)`, 'i').test(low)) ||
+        (recipientLower.length >= 2 && new RegExp(`${recipientLower}.*(?:says|said|speaks|asks|whispers|solra|solran|solranga|kekkura)`, 'i').test(low)) ||
         /\b(she|he|recipient|partner)\b\s+(?:says|said|speaks|asks|whispers)/i.test(low) ||
-        /அவள்|அவன்|பெறுநர்/.test(low);
+        /\b(appa|amma|recipient|partner|avar)\b.*(?:solra|solran|solranga|kekkura|sonna)/i.test(low) ||
+        (hasFemActorTanglish && inferredFemIsRecipient) ||
+        (hasMascActorTanglish && inferredMascIsRecipient) ||
+        /பெறுநர்/.test(low);
       dialogueSpeaker = explicitRecipientSpeech || actorRole === 'recipient_to_sender' ? 'recipient' : 'sender';
     }
 
-    // Action understanding (EN + Tamil + Tanglish)
+    // Action understanding (EN + Tamil + rich conversational Tanglish)
     let action: CharacterActionType = 'standing_gaze';
-    if (/\b(pat|pats|patting|caress|stroke)\b.*(?:head|hair)|(?:head|hair).*pat|தலைய|thalai/.test(low)) {
+    if (
+      /\b(pat|pats|patting|caress|stroke)\b.*(?:head|hair)|(?:head|hair).*pat|thalai(?:ya|yai|la)?.*(?:thadav|thatt|neev|thottu)|thala.*thadav|தலைய|தடவி/.test(
+        low
+      )
+    ) {
       action = 'patting_head';
       if (actorRole === 'both') actorRole = 'sender_to_recipient';
-    } else if (/kneel|ring|propos|மண்டியி|மோதிரம்/.test(low)) {
+    } else if (/kneel|ring|propos|mandi\s*pott|mutti\s*pott|modhiram|mothiram|kalyanam\s*pann|மண்டியி|மோதிரம்/.test(low)) {
       action = 'kneeling_proposal';
-    } else if (/\bkiss|forehead kiss|முத்த|mutham/.test(low)) {
+    } else if (/\bkiss|forehead kiss|mutham|muththam|neththi.*mutham|nethi.*kiss|kannathula.*kiss|முத்த/.test(low)) {
       action = 'romantic_kiss';
-    } else if (/\b(run|running|rush|sprint)\b|ஓடி|odi/.test(low)) {
+    } else if (/\b(run|running|rush|sprint|odi\s*va|odi\s*var|odi\s*po|odura|oduran|oduranga)\b|ஓடி/.test(low)) {
       action = 'running_towards';
-    } else if (/\b(hug|hugging|embrace|cuddle|hold tight)\b|அணை|கட்டிப்பிடி|katti pidi/.test(low)) {
+    } else if (
+      /\b(hug|hugging|embrace|cuddle|hold tight)\b|katti\s*pidi|kattipidi|anaich|anai|irukkama.*pidi|maarbu.*saanj|அணை|கட்டிப்பிடி/.test(
+        low
+      )
+    ) {
       action = 'hugging';
-    } else if (/\b(cry|crying|tears|sob|wipe)\b|அழு|கண்ணீர்|azhu/.test(low)) {
+    } else if (/\b(cry|crying|tears|sob|wipe)\b|azhu|alug|aluv|azhudh|azhuv|kanneer|kan\s*kalang|thudaik|அழு|கண்ணீர்/.test(low)) {
       action = 'crying_comfort';
       if (actorRole === 'both') actorRole = 'sender_to_recipient';
-    } else if (/shoulder|comfort|console|தோள்|ஆறுதல்/.test(low)) {
+    } else if (/shoulder|comfort|console|thol\s*mela|thol.*saanj|thol.*kai|aarudhal|aaruthal|thairiyam|தோள்|ஆறுதல்/.test(low)) {
       action = 'comfort_shoulder';
-    } else if (/hold.*hand|holding hands|கை கோர்|கைபிடி/.test(low)) {
+    } else if (/hold.*hand|holding hands|kai\s*pidi|kaiya\s*pidi|kai\s*korth|கை\s*கோர்|கைபிடி/.test(low)) {
       action = 'holding_hands';
-    } else if (/\b(sit|seated|bench|couch|sofa)\b|அமர்|உட்கார்/.test(low)) {
+    } else if (/\b(sit|seated|bench|couch|sofa)\b|okkanth|ukkar|otkan|amar|உட்கார்|அமர்/.test(low)) {
       action = 'sitting_together';
-    } else if (/\b(danc|sway|waltz|twirl)\b|ஆடு|நடனம்/.test(low)) {
+    } else if (/\b(danc|sway|waltz|twirl)\b|aadur|aadura|aaduran|aaduranga|aattam|aadi|ஆடு|நடனம்/.test(low)) {
       action = 'dancing_sway';
-    } else if (/look back|turn back|walk away|leave|திரும்பி|பிரி/.test(low)) {
+    } else if (/look back|walk away|leave|thirumbi\s*paar|thirumbi\s*paak|thirumbi\s*nad|poitu\s*thirumb|திரும்பி\s*பார்|பிரி/.test(low)) {
       action = 'looking_back';
-    } else if (/turn around/.test(low)) {
+    } else if (/turn around|turn back|\bthirumb/.test(low)) {
       action = 'turning_around';
-    } else if (/\b(notice|spot|spot each|realize)\b|கவனி/.test(low)) {
+    } else if (/^.*\b(notice|spot|spot each|realize)\b|கவனி/.test(low)) {
       action = 'looking_at_partner';
-    } else if (/\b(wave|cheer|celebrat|high five|clap)\b|கை அசை|கொண்டா/.test(low)) {
+    } else if (/\b(wave|cheer|celebrat|high five|clap)\b|kai\s*aat|tata|kondaad|cake\s*cut|wish\s*pan|கை அசை|கொண்டா/.test(low)) {
       action = 'waving_celebrating';
-    } else if (dialogueText || /\b(talk|speak|chat|ask|reply|whisper)\b|பேசு|பேச|சொல்/.test(low)) {
+    } else if (
+      dialogueText ||
+      /\b(talk|speak|chat|ask|reply|whisper|pesur|pesura|pesuran|pesuranga|pesi|solra|solran|solranga|solren|kekkura|kekkuran)\b|பேசு|பேச|சொல்/.test(
+        low
+      )
+    ) {
       action = 'talking_dialogue';
-    } else if (/\b(look|gaze|stare|eye contact)\b|பார்/.test(low)) {
+    } else if (/\b(look|gaze|stare|eye contact)\b|kanna\s*paar|paakkur|paakura|paakuran|paakuranga|paathu|rasikkir|பார்/.test(low)) {
       action = 'looking_at_partner';
-    } else if (/\b(walk|approach|enter|stroll|step)\b|நடந்து|நட/.test(low)) {
+    } else if (/\b(walk|approach|enter|stroll|step)\b|nadandhu|nadanthu|nadakur|nadakuran|nadakuranga|நடந்து|நட/.test(low)) {
       action = 'walking_in';
     }
 
-    // Expression understanding
+    // Expression understanding (EN + Tamil + Tanglish)
     let expression: FacialExpressionType = 'smiling';
-    if (/surpris|shock|amaz|wow|stun|ஆச்சரிய|திகை/.test(low)) {
+    if (/surpris|shock|amaz|wow|stun|aacharyam|aachariyam|asandhu|ஆச்சரிய|திகை/.test(low)) {
       expression = 'touched_amazed';
-    } else if (/laugh|giggle|chuckle|burst.*joy|சிரி|sirippu/.test(low)) {
+    } else if (/laugh|giggle|chuckle|burst.*joy|sirikkir|sirichi|sirichitu|sirippu|sirikira|sirikiran|sirikiranga|சிரி/.test(low)) {
       expression = 'laughing';
-    } else if (/cry|tear|sad|sob|pain|hurt|அழு|கண்ணீர்|சோகம்/.test(low)) {
+    } else if (/cry|tear|sad|sob|pain|hurt|azhu|alug|kanneer|sogam|kavalai|varutham|அழு|கண்ணீர்|சோகம்/.test(low)) {
       expression = 'teary_sad';
-    } else if (/close.*eye|bliss|relief|கண் மூடி/.test(low)) {
+    } else if (/close.*eye|bliss|relief|kann?\s*moodi|nimmadhi|nimmathi|கண் மூடி|நிம்மதி/.test(low)) {
       expression = 'blissful_closed';
-    } else if (/pat|calm|gentle|peace|அமைதி|சாந்த/.test(low)) {
+    } else if (/pat|calm|gentle|peace|amaidhi|saantham|medhuva|aarudhal|அமைதி|சாந்த/.test(low)) {
       expression = 'peaceful_calm';
-    } else if (/tender|warm|blush|affection|அன்பு/.test(low)) {
+    } else if (/tender|warm|blush|affection|anbu|paasam|kaadhal|vetkam|அன்பு|பாசம்/.test(low)) {
       expression = 'tender_gaze';
     }
 
-    // Environment & Weather inference per clause
+    // Environment & Weather inference per clause (EN + Tamil + Tanglish)
     const prevEnv = runningEnv;
-    if (/rain|rainy|storm|drizzle|monsoon|மழை|mazhai/.test(low)) {
-      runningEnv = /street|city|neon|road|வீதி|நகர/.test(low) ? 'rainy_neon_street' : 'rainy_window';
+    if (/rain|rainy|storm|drizzle|monsoon|\bmazhai\b|mazhaiy|\bthooral\b|மழை/.test(low)) {
+      runningEnv = /street|city|neon|road|theru|kadai|நகர|வீதி/.test(low) ? 'rainy_neon_street' : 'rainy_window';
       runningLighting = 'soft_rain_overcast';
-    } else if (/beach|waves|ocean|sea|shore|கடற்கரை|கடல்/.test(low)) {
-      runningEnv = /night|star|moon|இரவு|நிலா/.test(low) ? 'starry_shoreline' : 'sunlit_beach';
+    } else if (/beach|waves|ocean|sea|shore|kadarkarai|\bkadal\b|\balai\b|கடற்கரை|கடல்/.test(low)) {
+      runningEnv = /night|star|moon|raathiri|iravu|nila|இரவு|நிலா/.test(low) ? 'starry_shoreline' : 'sunlit_beach';
       runningLighting = runningEnv === 'sunlit_beach' ? 'golden_hour' : 'moonlit_silver';
-    } else if (/waterfall|cascade|stream|அருவி/.test(low)) {
+    } else if (/waterfall|cascade|stream|\baruvi\b|அருவி/.test(low)) {
       runningEnv = 'emerald_waterfall';
       runningLighting = 'golden_hour';
-    } else if (/garden|flowers|petals|blossom|பூ|தோட்டம்/.test(low)) {
-      runningEnv = /candle|night|evening/.test(low) ? 'candlelight_garden' : 'cherry_blossom_breeze';
+    } else if (/garden|flowers|petals|blossom|poonga|thottam|\bpoo\b|roja|malligai|பூ|தோட்டம்/.test(low)) {
+      runningEnv = /candle|night|evening|vilakku|deepam/.test(low) ? 'candlelight_garden' : 'cherry_blossom_breeze';
       runningLighting = 'candlelight_warm';
-    } else if (/home|indoor|room|couch|window|வீடு|அறை/.test(low)) {
+    } else if (/home|indoor|room|couch|sofa|window|veedu|veetla|\barai\b|jannal|வீடு|அறை/.test(low)) {
       runningEnv = 'cozy_indoor_window';
       runningLighting = 'candlelight_warm';
-    } else if (/castle|kingdom|fantasy|magic|dream/.test(low)) {
+    } else if (/temple|kovil|koil|vidiyal|கோவில்/.test(low)) {
+      runningEnv = 'mountain_temple_dawn';
+      runningLighting = 'golden_hour';
+    } else if (/castle|kingdom|fantasy|magic|dream|kanavu/.test(low)) {
       runningEnv = 'fantasy_kingdom';
       runningLighting = 'prism_rainbow_mist';
-    } else if (/sunrise|dawn|morning|sunlight|meadow/.test(low)) {
+    } else if (/sunrise|dawn|morning|sunlight|meadow|kaalai|kalaila|sooriyan|காலை/.test(low)) {
       runningEnv = 'golden_meadow';
       runningLighting = 'golden_hour';
-    } else if (/star|night|moon|sky|galaxy|வானம்|நட்சத்திரம்/.test(low)) {
+    } else if (/star|night|moon|sky|galaxy|natchathiram|\bnila\b|vaanam|raathiri|iravu|வானம்|நட்சத்திரம்/.test(low)) {
       runningEnv = 'starry_shoreline';
       runningLighting = 'moonlit_silver';
     }
 
-    if (/rain|storm|drizzle|மழை|mazhai/.test(low)) runningWeather = 'rain_puddles';
-    else if (/snow|winter|பனி/.test(low)) runningWeather = 'snowflakes';
-    else if (/petal|blossom|flower|பூ/.test(low)) runningWeather = 'sakura_petals';
-    else if (/firework|sparkle|celebrat|பட்டாசு/.test(low)) runningWeather = 'fireworks';
-    else if (/lantern|விளக்கு/.test(low)) runningWeather = 'floating_lanterns';
-    else if (/star|night|moon/.test(low)) runningWeather = 'stars_glow';
-    else if (/sun|day|beach|cloud/.test(low)) runningWeather = 'clouds_godrays';
+    if (/rain|storm|drizzle|\bmazhai\b|mazhaiy|\bthooral\b|மழை/.test(low)) runningWeather = 'rain_puddles';
+    else if (/snow|winter|pani|பனி/.test(low)) runningWeather = 'snowflakes';
+    else if (/petal|blossom|flower|\bpoo\b|பூ/.test(low)) runningWeather = 'sakura_petals';
+    else if (/firework|sparkle|celebrat|vedikai|pattasu|பட்டாசு/.test(low)) runningWeather = 'fireworks';
+    else if (/lantern|vilakku|deepam|விளக்கு/.test(low)) runningWeather = 'floating_lanterns';
+    else if (/star|night|moon|natchathiram|\bnila\b/.test(low)) runningWeather = 'stars_glow';
+    else if (/sun|day|beach|cloud|kaalai|kalaila/.test(low)) runningWeather = 'clouds_godrays';
     const weatherEffect: WeatherEffectType = runningWeather;
 
     let cameraShot: CameraShotType =
@@ -1349,23 +1431,23 @@ function parseCustomIncidentDescription(
               ? 'dolly_push_in'
               : 'medium_two_shot';
 
-    if (/extreme close|tight close|eyes close/.test(low)) cameraShot = 'extreme_closeup';
-    else if (/close\s?-?\s?up|closeup/.test(low)) cameraShot = 'emotional_closeup';
-    else if (/wide shot|wide view|panorama/.test(low)) cameraShot = 'wide_establishing';
-    else if (/orbit|circle around/.test(low)) cameraShot = 'gentle_orbit';
-    else if (/follow|tracking/.test(low)) cameraShot = 'follow_character';
+    if (/extreme close|tight close|eyes close|romba kitta/.test(low)) cameraShot = 'extreme_closeup';
+    else if (/close\s?-?\s?up|closeup|kitta kaat|kitta va|mugam/.test(low)) cameraShot = 'emotional_closeup';
+    else if (/wide shot|wide view|panorama|dooram|thooram/.test(low)) cameraShot = 'wide_establishing';
+    else if (/orbit|circle around|suthi kaat/.test(low)) cameraShot = 'gentle_orbit';
+    else if (/follow|tracking|pinadi po/.test(low)) cameraShot = 'follow_character';
     else if (/zoom in|push in/.test(low)) cameraShot = 'dolly_push_in';
 
     let transitionIn: SceneTransitionType =
       idx === 0 ? 'smooth_dissolve' : pickConnectedTransition(prevEnv, runningEnv, seed + idx);
-    if (/rain.*blossom|rain.*flower/.test(low)) transitionIn = 'rain_to_blossoms';
+    if (/rain.*blossom|rain.*flower|mazhai.*poo/.test(low)) transitionIn = 'rain_to_blossoms';
     else if (/portal|step into/.test(low)) transitionIn = 'portal_walkthrough';
 
     // Feasibility checks (never silently pretend impossible photoreal props render cleanly)
-    if (/\b(car|bike|motorcycle|train|airplane|helicopter|bus|drive|driving)\b|கார்|பைக்/.test(low)) {
+    if (/\b(car|bike|motorcycle|train|airplane|helicopter|bus|drive|driving|vandi|flight)\b|கார்|பைக்/.test(low)) {
       addWarning('Vehicles (car/bike/train) cannot be rendered in custom 3D motion on ₹0 Canvas/WebGL; characters walk/run smoothly in the requested setting instead.');
     }
-    if (/\b(crowd|100 people|audience|party of 10|multiple friends)\b|கூட்டம்/.test(low)) {
+    if (/\b(crowd|100 people|audience|party of 10|multiple friends|kootam|niraiya per|ellorum)\b|கூட்டம்/.test(low)) {
       addWarning('Large crowds (more than 2 articulated characters) are not rigged in ₹0 Canvas/WebGL; focus centers on the two main characters.');
     }
     if (/\b(dog|cat|puppy|horse|bird|pet)\b|நாய்|பூனை/.test(low)) {
@@ -1946,7 +2028,12 @@ export async function analyzeEmotionalContext(
   const recommendedTypography = chooseTypographyDirection(input, primaryEmotion, dynamic);
   const characterSeed = crypto.randomInt(1000, 999999);
   const characterDNA = buildCharacterIdentityDNA(input, primaryEmotion, dynamic, characterSeed);
-  const { beats: customBeats, report: instructionReport } = parseCustomIncidentDescription(input, direction, creativeSeed);
+  const { beats: customBeats, report: instructionReport } = parseCustomIncidentDescription(
+    input,
+    direction,
+    creativeSeed,
+    characterDNA
+  );
   const storyboard =
     input.optional.customStoryboardOverride && input.optional.customStoryboardOverride.length > 0
       ? normalizeBeatTiming(input.optional.customStoryboardOverride)

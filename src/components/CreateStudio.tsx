@@ -362,6 +362,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   // Optional personalization
   const [showOptional, setShowOptional] = useState(false);
   const [recipientAge, setRecipientAge] = useState('');
+  const [senderGender, setSenderGender] = useState<'unspecified' | 'female' | 'male' | 'non_binary'>('unspecified');
   const [recipientGender, setRecipientGender] = useState<'unspecified' | 'female' | 'male' | 'non_binary'>('unspecified');
   const [appearanceOrCharacter, setAppearanceOrCharacter] = useState('');
   const [preferredVisualStyle, setPreferredVisualStyle] = useState<AnimationStyle | 'auto'>('auto');
@@ -412,6 +413,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setOccasionCategory('Just Because');
     setCustomOccasion('');
     setRecipientAge('');
+    setSenderGender('unspecified');
     setRecipientGender('unspecified');
     setAppearanceOrCharacter('');
     setPreferredVisualStyle('auto');
@@ -476,6 +478,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
       occasionCategory,
       optional: {
         recipientAge: recipientAge.trim() || undefined,
+        senderGender,
         recipientGender,
         appearanceOrCharacter: appearanceOrCharacter.trim() || undefined,
         preferredVisualStyle,
@@ -804,6 +807,88 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
           </div>
 
+          {/* Animated Character Pairing Selection (Fixes 2 Girls / 2 Boys / Custom Pairings!) */}
+          <div className="mt-4 rounded-2xl border border-white/10 bg-black/25 p-3.5">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-amber-200">
+                  {t.create.characterPairLabel}
+                </label>
+                <select
+                  value={
+                    senderGender === 'female' && recipientGender === 'female'
+                      ? 'two_girls'
+                      : senderGender === 'male' && recipientGender === 'male'
+                        ? 'two_boys'
+                        : senderGender === 'male' && recipientGender === 'female'
+                          ? 'boy_to_girl'
+                          : senderGender === 'female' && recipientGender === 'male'
+                            ? 'girl_to_boy'
+                            : 'auto'
+                  }
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === 'two_girls') {
+                      setSenderGender('female');
+                      setRecipientGender('female');
+                    } else if (v === 'two_boys') {
+                      setSenderGender('male');
+                      setRecipientGender('male');
+                    } else if (v === 'boy_to_girl') {
+                      setSenderGender('male');
+                      setRecipientGender('female');
+                    } else if (v === 'girl_to_boy') {
+                      setSenderGender('female');
+                      setRecipientGender('male');
+                    } else {
+                      setSenderGender('unspecified');
+                      setRecipientGender('unspecified');
+                    }
+                  }}
+                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                >
+                  <option value="auto">{t.create.characterPairOptions.auto}</option>
+                  <option value="two_girls">{t.create.characterPairOptions.two_girls}</option>
+                  <option value="two_boys">{t.create.characterPairOptions.two_boys}</option>
+                  <option value="boy_to_girl">{t.create.characterPairOptions.boy_to_girl}</option>
+                  <option value="girl_to_boy">{t.create.characterPairOptions.girl_to_boy}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-stone-300">
+                  {t.create.senderGenderLabel}
+                </label>
+                <select
+                  value={senderGender}
+                  onChange={(e) => setSenderGender(e.target.value as typeof senderGender)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                >
+                  <option value="unspecified">{t.create.genderOptions.unspecified}</option>
+                  <option value="female">{t.create.genderOptions.female}</option>
+                  <option value="male">{t.create.genderOptions.male}</option>
+                  <option value="non_binary">{t.create.genderOptions.non_binary}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-stone-300">
+                  {t.create.genderLabel}
+                </label>
+                <select
+                  value={recipientGender}
+                  onChange={(e) => setRecipientGender(e.target.value as typeof recipientGender)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                >
+                  <option value="unspecified">{t.create.genderOptions.unspecified}</option>
+                  <option value="female">{t.create.genderOptions.female}</option>
+                  <option value="male">{t.create.genderOptions.male}</option>
+                  <option value="non_binary">{t.create.genderOptions.non_binary}</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
           {/* Custom Incident & Action Instruction Description */}
           <div className="mt-5 rounded-2xl border border-amber-400/20 bg-black/30 p-4">
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -872,6 +957,12 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-stone-200">
                     Characters: {t.characterStyles[previewAnalysis.recommendedCharacterStyle]}
                   </span>
+                  {previewAnalysis.characterDNA && (
+                    <span className="rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-emerald-200">
+                      Cast: You ({previewAnalysis.characterDNA.sender.genderPresentation}) &{' '}
+                      {recipientName || 'Recipient'} ({previewAnalysis.characterDNA.recipient.genderPresentation})
+                    </span>
+                  )}
                   {previewAnalysis.recommendedStoryStructure && (
                     <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-stone-200">
                       Structure: {t.storyStructures[previewAnalysis.recommendedStoryStructure]}
@@ -1203,20 +1294,6 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.genderLabel}</label>
-                <select
-                  value={recipientGender}
-                  onChange={(e) => setRecipientGender(e.target.value as typeof recipientGender)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
-                >
-                  <option value="unspecified">{t.create.genderOptions.unspecified}</option>
-                  <option value="female">{t.create.genderOptions.female}</option>
-                  <option value="male">{t.create.genderOptions.male}</option>
-                  <option value="non_binary">{t.create.genderOptions.non_binary}</option>
-                </select>
-              </div>
-
-              <div>
                 <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.preferredStyleLabel}</label>
                 <select
                   value={preferredVisualStyle}
@@ -1338,6 +1415,88 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   className="mt-2 w-full accent-amber-400"
                 />
               )}
+            </div>
+          </div>
+
+          {/* Animated Character Pairing Selection (Fixes 2 Girls / 2 Boys / Custom Pairings!) */}
+          <div className="mt-4 rounded-2xl border border-white/10 bg-black/25 p-3.5">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-amber-200">
+                  {t.create.characterPairLabel}
+                </label>
+                <select
+                  value={
+                    senderGender === 'female' && recipientGender === 'female'
+                      ? 'two_girls'
+                      : senderGender === 'male' && recipientGender === 'male'
+                        ? 'two_boys'
+                        : senderGender === 'male' && recipientGender === 'female'
+                          ? 'boy_to_girl'
+                          : senderGender === 'female' && recipientGender === 'male'
+                            ? 'girl_to_boy'
+                            : 'auto'
+                  }
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === 'two_girls') {
+                      setSenderGender('female');
+                      setRecipientGender('female');
+                    } else if (v === 'two_boys') {
+                      setSenderGender('male');
+                      setRecipientGender('male');
+                    } else if (v === 'boy_to_girl') {
+                      setSenderGender('male');
+                      setRecipientGender('female');
+                    } else if (v === 'girl_to_boy') {
+                      setSenderGender('female');
+                      setRecipientGender('male');
+                    } else {
+                      setSenderGender('unspecified');
+                      setRecipientGender('unspecified');
+                    }
+                  }}
+                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                >
+                  <option value="auto">{t.create.characterPairOptions.auto}</option>
+                  <option value="two_girls">{t.create.characterPairOptions.two_girls}</option>
+                  <option value="two_boys">{t.create.characterPairOptions.two_boys}</option>
+                  <option value="boy_to_girl">{t.create.characterPairOptions.boy_to_girl}</option>
+                  <option value="girl_to_boy">{t.create.characterPairOptions.girl_to_boy}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-stone-300">
+                  {t.create.senderGenderLabel}
+                </label>
+                <select
+                  value={senderGender}
+                  onChange={(e) => setSenderGender(e.target.value as typeof senderGender)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                >
+                  <option value="unspecified">{t.create.genderOptions.unspecified}</option>
+                  <option value="female">{t.create.genderOptions.female}</option>
+                  <option value="male">{t.create.genderOptions.male}</option>
+                  <option value="non_binary">{t.create.genderOptions.non_binary}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-stone-300">
+                  {t.create.genderLabel}
+                </label>
+                <select
+                  value={recipientGender}
+                  onChange={(e) => setRecipientGender(e.target.value as typeof recipientGender)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                >
+                  <option value="unspecified">{t.create.genderOptions.unspecified}</option>
+                  <option value="female">{t.create.genderOptions.female}</option>
+                  <option value="male">{t.create.genderOptions.male}</option>
+                  <option value="non_binary">{t.create.genderOptions.non_binary}</option>
+                </select>
+              </div>
             </div>
           </div>
 

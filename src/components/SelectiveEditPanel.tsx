@@ -483,8 +483,24 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
             const spec = characterDNA[roleKey];
             return (
               <div key={roleKey} className="rounded-xl border border-white/10 bg-black/30 p-2.5">
-                <div className="mb-2 text-[11px] font-semibold capitalize text-stone-200">
-                  {roleKey === 'sender' ? 'Sender Character' : 'Recipient Character'}
+                <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold capitalize text-stone-200">
+                  <span>{roleKey === 'sender' ? 'Sender Character' : 'Recipient Character'}</span>
+                  <select
+                    value={spec.genderPresentation}
+                    onChange={(e) => {
+                      const gp = e.target.value as CharacterAppearanceSpec['genderPresentation'];
+                      updateCharacterSpec(roleKey, {
+                        genderPresentation: gp,
+                        hairStyle: gp === 'feminine' ? (roleKey === 'sender' ? 'long_flowing' : 'braided_waves') : gp === 'masculine' ? (roleKey === 'sender' ? 'side_parted' : 'messy_waves') : spec.hairStyle,
+                        outfitStyle: gp === 'feminine' ? 'flowing_dress' : gp === 'masculine' ? 'tailored_coat' : spec.outfitStyle,
+                      });
+                    }}
+                    className="rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-0.5 text-[10px] capitalize text-amber-200 outline-none"
+                  >
+                    <option value="feminine">Female</option>
+                    <option value="masculine">Male</option>
+                    <option value="neutral">Neutral</option>
+                  </select>
                 </div>
                 <div className="grid gap-2">
                   <div className="grid grid-cols-2 gap-2">

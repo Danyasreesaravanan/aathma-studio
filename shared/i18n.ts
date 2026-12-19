@@ -70,6 +70,15 @@ export interface I18nStrings {
     optionalSubheading: string;
     ageLabel: string;
     agePlaceholder: string;
+    characterPairLabel: string;
+    characterPairOptions: {
+      auto: string;
+      two_girls: string;
+      two_boys: string;
+      boy_to_girl: string;
+      girl_to_boy: string;
+    };
+    senderGenderLabel: string;
     genderLabel: string;
     genderOptions: {
       unspecified: string;
@@ -296,11 +305,20 @@ const EN: I18nStrings = {
       'Leave blank if unknown—our director will choose tasteful artistic silhouettes without inventing personal facts.',
     ageLabel: 'Recipient Age / Stage (Optional)',
     agePlaceholder: 'e.g., 24, teenager, elder',
-    genderLabel: 'Gender (Optional)',
+    characterPairLabel: 'Animated Characters Pairing',
+    characterPairOptions: {
+      auto: 'Auto Match from Relationship',
+      two_girls: '2 Girls / Women',
+      two_boys: '2 Boys / Men',
+      boy_to_girl: 'Male (You) → Female (Recipient)',
+      girl_to_boy: 'Female (You) → Male (Recipient)',
+    },
+    senderGenderLabel: 'Your Character (Character 1)',
+    genderLabel: 'Recipient Character (Character 2)',
     genderOptions: {
-      unspecified: 'Not specified / Keep universal',
-      female: 'Female',
-      male: 'Male',
+      unspecified: 'Auto / Match Relationship',
+      female: 'Female / Girl',
+      male: 'Male / Boy',
       non_binary: 'Non-binary / Expressive',
     },
     appearanceLabel: 'Appearance or Character Details (Optional)',
@@ -777,9 +795,18 @@ const TA: I18nStrings = {
       'தெரியாவிட்டால் காலியாக விடலாம்—AI இல்லாத தகவல்களைக் கற்பனை செய்யாமல் அழகான காட்சித் தேர்வுகளை எடுக்கும்.',
     ageLabel: 'பெறுநர் வயது (விருப்பம்)',
     agePlaceholder: 'எ.கா., 24, பெரியவர்',
-    genderLabel: 'பாலினம் (விருப்பம்)',
+    characterPairLabel: 'வீடியோ கதாபாத்திரங்கள் இணை',
+    characterPairOptions: {
+      auto: 'உறவுக்கு ஏற்ப தானாகத் தேர்வு செய்',
+      two_girls: '2 பெண்கள் (Girls / Sisters / Friends)',
+      two_boys: '2 ஆண்கள் (Boys / Brothers / Friends)',
+      boy_to_girl: 'ஆண் (நீங்கள்) → பெண் (பெறுநர்)',
+      girl_to_boy: 'பெண் (நீங்கள்) → ஆண் (பெறுநர்)',
+    },
+    senderGenderLabel: 'உங்கள் கதாபாத்திரம் (கதாபாத்திரம் 1)',
+    genderLabel: 'பெறுநர் கதாபாத்திரம் (கதாபாத்திரம் 2)',
     genderOptions: {
-      unspecified: 'குறிப்பிடவில்லை / பொதுவானது',
+      unspecified: 'தானியங்கி / உறவுக்கு ஏற்ப',
       female: 'பெண்',
       male: 'ஆண்',
       non_binary: 'பிற',

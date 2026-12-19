@@ -342,6 +342,7 @@ export interface VideoQualityReport {
 
 export interface OptionalPersonalization {
   recipientAge?: string;
+  senderGender?: 'unspecified' | 'female' | 'male' | 'non_binary';
   recipientGender?: 'unspecified' | 'female' | 'male' | 'non_binary';
   appearanceOrCharacter?: string;
   preferredVisualStyle?: AnimationStyle | 'auto';

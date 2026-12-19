@@ -163,38 +163,47 @@ function getTypographyFontStack(fontStyle: TypographyFontStyle): string {
 }
 
 function getFallbackCharacterDNA(scene: SceneRenderContext): CharacterIdentityDNA {
-  const gender = scene.input.optional.recipientGender || 'unspecified';
+  const senderGender = scene.input.optional.senderGender || 'unspecified';
+  const recipientGender = scene.input.optional.recipientGender || 'unspecified';
+  const rel = `${scene.input.relationshipCategory} ${scene.input.relationship}`.toLowerCase();
   const appText = (scene.input.optional.appearanceOrCharacter || '').toLowerCase();
   const ageText = (scene.input.optional.recipientAge || '').toLowerCase();
-  const isChild = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${scene.input.relationship}`);
+  const isChild = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${rel}`);
   const hasGlasses = /glass|spectacle|specs/.test(appText);
-  const longHair = gender === 'female' || /long hair|braid|curl|saree|dupatta|ponytail/.test(appText) || gender === 'unspecified';
+
+  const recFem = recipientGender === 'female' || (/wife|girlfriend|mother|sister|daughter/.test(rel) && recipientGender !== 'male');
+  const recMasc = recipientGender === 'male' || (/husband|boyfriend|father|brother|son/.test(rel) && recipientGender !== 'female');
+  const recPres: CharacterAppearanceSpec['genderPresentation'] = recFem ? 'feminine' : recMasc ? 'masculine' : 'neutral';
+
+  const sndFem = senderGender === 'female' || (senderGender === 'unspecified' && recPres === 'feminine' && !/husband|boyfriend|lover|partner/.test(rel));
+  const sndMasc = senderGender === 'male' || (senderGender === 'unspecified' && recPres === 'masculine' && !/wife|girlfriend/.test(rel));
+  const sndPres: CharacterAppearanceSpec['genderPresentation'] = sndFem ? 'feminine' : sndMasc ? 'masculine' : 'neutral';
 
   return {
     consistencySeed: scene.settings.seed || 1001,
     sender: {
       role: 'sender',
-      genderPresentation: gender === 'female' ? 'masculine' : 'neutral',
+      genderPresentation: sndPres,
       skinToneHex: '#e2a886',
       skinShadowHex: '#b97b59',
-      hairStyle: 'short_tapered',
+      hairStyle: sndPres === 'feminine' ? 'long_flowing' : 'short_tapered',
       hairColorHex: '#1f181c',
-      outfitStyle: scene.analysis.primaryEmotion === 'celebration' ? 'festive_kurta' : 'tailored_coat',
-      outfitPrimaryHex: '#1f2937',
+      outfitStyle: sndPres === 'feminine' ? 'flowing_dress' : scene.analysis.primaryEmotion === 'celebration' ? 'festive_kurta' : 'tailored_coat',
+      outfitPrimaryHex: sndPres === 'feminine' ? '#881337' : '#1f2937',
       outfitAccentHex: '#fbbf24',
       eyeColorHex: '#271c19',
       hasGlasses: false,
-      ageScale: 1.02,
+      ageScale: 1.0,
     },
     recipient: {
       role: 'recipient',
-      genderPresentation: gender === 'male' ? 'masculine' : gender === 'female' ? 'feminine' : 'neutral',
+      genderPresentation: recPres,
       skinToneHex: '#eab494',
       skinShadowHex: '#c38462',
-      hairStyle: longHair ? 'long_flowing' : 'messy_waves',
-      hairColorHex: '#1b1418',
-      outfitStyle: longHair ? 'flowing_dress' : 'casual_knit',
-      outfitPrimaryHex: '#881337',
+      hairStyle: recPres === 'feminine' ? (sndPres === 'feminine' ? 'braided_waves' : 'long_flowing') : 'messy_waves',
+      hairColorHex: recPres === 'feminine' && sndPres === 'feminine' ? '#4a2b1c' : '#1b1418',
+      outfitStyle: recPres === 'feminine' ? 'flowing_dress' : 'casual_knit',
+      outfitPrimaryHex: recPres === 'feminine' ? '#312e81' : '#0f766e',
       outfitAccentHex: '#fde68a',
       eyeColorHex: '#271c19',
       hasGlasses,
@@ -1001,10 +1010,15 @@ function drawBodyRig(
   const shoulderY = hipY - 58 - breath * 0.35;
   const skinShadowFill = isIll ? style.dnaSpec!.skinShadowHex : style.fill;
   const shoeColor = isIll ? lerpColor(outfitFill, '#090d16', 0.72) : style.fill;
+  const explicitSkirt =
+    style.dnaSpec?.outfitStyle === 'flowing_dress' || style.dnaSpec?.outfitStyle === 'traditional_saree';
+  const explicitPants =
+    style.dnaSpec?.outfitStyle === 'tailored_coat' ||
+    style.dnaSpec?.outfitStyle === 'casual_knit' ||
+    style.dnaSpec?.outfitStyle === 'hoodie_casual' ||
+    style.dnaSpec?.outfitStyle === 'festive_kurta';
   const isFeminineOutfit =
-    style.longHair ||
-    style.dnaSpec?.outfitStyle === 'flowing_dress' ||
-    style.dnaSpec?.outfitStyle === 'traditional_saree';
+    explicitSkirt || (!explicitPants && (style.dnaSpec?.genderPresentation === 'feminine' || style.longHair));
 
   // Sculpted Anatomical Back Leg (thigh quadriceps -> knee -> tapered calf -> slim ankle)
   const trouserFront = lerpColor(outfitFill, '#1e293b', 0.48);
@@ -1419,19 +1433,26 @@ function drawRelationshipCharacters(
   const charStyle = settings.characterStyle || analysis.recommendedCharacterStyle || 'illustrated_2d';
   const isIllustrated = charStyle !== 'silhouette_poetic';
 
+  const senderGender = input.optional.senderGender || 'unspecified';
   const gender = input.optional.recipientGender || 'unspecified';
   const appText = (input.optional.appearanceOrCharacter || '').toLowerCase();
   const ageText = (input.optional.recipientAge || '').toLowerCase();
 
   const recipientLongHair =
-    gender === 'female' || /long hair|braid|curl|saree|dupatta|ponytail/.test(appText);
-  const senderLongHair = gender === 'male' ? true : false;
+    dna
+      ? dna.recipient.hairStyle === 'long_flowing' || dna.recipient.hairStyle === 'braided_waves'
+      : gender === 'female' || /long hair|braid|curl|saree|dupatta|ponytail/.test(appText);
+  const senderLongHair =
+    dna
+      ? dna.sender.hairStyle === 'long_flowing' || dna.sender.hairStyle === 'braided_waves'
+      : senderGender === 'female';
   const recipientGlasses = /glass|spectacle|specs/.test(appText);
   const childScale = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${input.relationship}`) ? 0.78 : 0.96;
 
   // Harmonize natural heights using CharacterIdentityDNA if available
-  const leftIsFemale = senderLongHair && !recipientLongHair;
-  const heightA = dna?.sender.ageScale || (leftIsFemale ? 0.95 : 1.03);
+  const leftIsFemale =
+    dna ? dna.sender.genderPresentation === 'feminine' && dna.recipient.genderPresentation !== 'feminine' : senderLongHair && !recipientLongHair;
+  const heightA = dna?.sender.ageScale || (leftIsFemale ? 0.96 : 1.0);
   const heightB =
     dna?.recipient.ageScale ||
     (motif === 'romantic' || motif === 'proposal' ? (leftIsFemale ? 1.03 : childScale) : childScale);

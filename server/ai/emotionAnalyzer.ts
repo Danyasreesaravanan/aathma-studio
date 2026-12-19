@@ -908,55 +908,154 @@ function buildCharacterIdentityDNA(
 ): CharacterIdentityDNA {
   const appText = (input.optional.appearanceOrCharacter || '').toLowerCase();
   const ageText = (input.optional.recipientAge || '').toLowerCase();
-  const gender = input.optional.recipientGender || 'unspecified';
+  const extraText = (input.optional.extraPersonalContext || '').toLowerCase();
+  const actionText = (input.optional.customActionInstructions || '').toLowerCase();
+  const msgText = (input.originalMessage || '').toLowerCase();
   const rel = `${input.relationshipCategory} ${input.relationship}`.toLowerCase();
+  const fullHintText = `${rel} ${appText} ${extraText} ${actionText} ${msgText}`;
 
-  const recipientFem =
-    gender === 'female' ||
-    /girl|woman|wife|girlfriend|mother|mom|amma|sister|daughter|she|her|saree|dress|braid|long hair/.test(
-      `${appText} ${rel}`
+  const senderGenderOpt = input.optional.senderGender || 'unspecified';
+  const recipientGenderOpt = input.optional.recipientGender || 'unspecified';
+
+  const twoGirlsHint =
+    /\b(2\s*girls?|two\s*girls?|both\s*girls?|two\s*women|both\s*women|two\s*sisters?|both\s*sisters?|girls?\s*only|female\s*friends?|mother\s*(?:and|&|\+)\s*daughter|akka\s*(?:and|&)?\s*thangachi)\b|இரண்டு\s*பெண்கள்|இரு\s*பெண்கள்|அக்கா\s*தங்கை|தோழிகள்|ரெண்டு\s*பொண்ணு/.test(
+      fullHintText
     );
-  const recipientMasc = gender === 'male' || /boy|man|husband|boyfriend|father|dad|appa|brother|son|he|him|beard/.test(`${appText} ${rel}`);
+  const twoBoysHint =
+    /\b(2\s*boys?|two\s*boys?|both\s*boys?|two\s*men|both\s*men|two\s*brothers?|both\s*brothers?|boys?\s*only|guys?\s*only|male\s*friends?|father\s*(?:and|&|\+)\s*son|dad\s*(?:and|&|\+)\s*son|anna\s*(?:and|&)?\s*thambi)\b|இரண்டு\s*ஆண்கள்|இரு\s*ஆண்கள்|அண்ணன்\s*தம்பி|நண்பர்கள்|ரெண்டு\s*பசங்க/.test(
+      fullHintText
+    );
 
-  const recipientGenderPres: CharacterAppearanceSpec['genderPresentation'] = recipientFem
-    ? 'feminine'
-    : recipientMasc
-      ? 'masculine'
-      : 'neutral';
+  const recipientFemCues =
+    /\b(girl|woman|wife|girlfriend|mother|mom|amma|sister|daughter|akka|thangachi|bestie|she|her|saree|dress|braid|long hair)\b|மகள்|அம்மா|சகோதரி|மனைவி|காதலி|தோழி/.test(
+      `${rel} ${appText}`
+    );
+  const recipientMascCues =
+    /\b(boy|man|husband|boyfriend|father|dad|appa|brother|son|anna|thambi|he|him|beard|mustache)\b|மகன்|அப்பா|சகோதரன்|கணவன்|காதலன்|நண்பன்/.test(
+      `${rel} ${appText}`
+    );
 
-  const senderGenderPres: CharacterAppearanceSpec['genderPresentation'] =
-    dynamic === 'romantic_intimacy'
-      ? recipientGenderPres === 'feminine'
+  const recipientGenderPres: CharacterAppearanceSpec['genderPresentation'] =
+    recipientGenderOpt === 'female'
+      ? 'feminine'
+      : recipientGenderOpt === 'male'
         ? 'masculine'
-        : 'feminine'
-      : 'masculine';
+        : recipientGenderOpt === 'non_binary'
+          ? 'neutral'
+          : twoGirlsHint
+            ? 'feminine'
+            : twoBoysHint
+              ? 'masculine'
+              : recipientFemCues && !recipientMascCues
+                ? 'feminine'
+                : recipientMascCues && !recipientFemCues
+                  ? 'masculine'
+                  : 'neutral';
 
+  const senderFemCues =
+    /\b(i am (?:a )?(?:girl|woman|sister|mother|daughter|her sister|his sister)|your sister|your daughter|your mom|your amma|your wife|your girlfriend|my saree|my dress)\b|உன்\s*தங்கை|உன்\s*அக்கா|உன்\s*மகள்/.test(
+      fullHintText
+    );
+  const senderMascCues =
+    /\b(i am (?:a )?(?:boy|man|brother|father|son|her brother|his brother)|your brother|your son|your dad|your appa|your husband|your boyfriend)\b|உன்\s*அண்ணன்|உன்\s*தம்பி|உன்\s*மகன்/.test(
+      fullHintText
+    );
+
+  let senderGenderPres: CharacterAppearanceSpec['genderPresentation'];
+  if (senderGenderOpt === 'female') {
+    senderGenderPres = 'feminine';
+  } else if (senderGenderOpt === 'male') {
+    senderGenderPres = 'masculine';
+  } else if (senderGenderOpt === 'non_binary') {
+    senderGenderPres = 'neutral';
+  } else if (twoGirlsHint && recipientGenderPres !== 'masculine') {
+    senderGenderPres = 'feminine';
+  } else if (twoBoysHint && recipientGenderPres !== 'feminine') {
+    senderGenderPres = 'masculine';
+  } else if (senderFemCues && !senderMascCues) {
+    senderGenderPres = 'feminine';
+  } else if (senderMascCues && !senderFemCues) {
+    senderGenderPres = 'masculine';
+  } else if (dynamic === 'romantic_intimacy') {
+    senderGenderPres =
+      recipientGenderPres === 'feminine'
+        ? 'masculine'
+        : recipientGenderPres === 'masculine'
+          ? 'feminine'
+          : 'masculine';
+  } else if (dynamic === 'platonic_companionship') {
+    // Match peer friendship naturally (2 girls when female friend selected, 2 boys when male friend selected, unless cross-gender explicitly set)
+    senderGenderPres =
+      recipientGenderPres === 'feminine'
+        ? 'feminine'
+        : recipientGenderPres === 'masculine'
+          ? 'masculine'
+          : /\bmachan\b|\bda\b|\bbro\b|\bman\b/.test(fullHintText)
+            ? 'masculine'
+            : /\bdi\b|\bbestie\b|\bgirl\b/.test(fullHintText)
+              ? 'feminine'
+              : 'neutral';
+  } else if (/sister/.test(rel)) {
+    senderGenderPres = 'feminine';
+  } else if (/brother/.test(rel)) {
+    senderGenderPres = 'masculine';
+  } else if (/mother|mom|amma/.test(rel)) {
+    senderGenderPres = /\b(son|boy)\b|மகன்/.test(fullHintText) ? 'masculine' : 'feminine';
+  } else if (/father|dad|appa/.test(rel)) {
+    senderGenderPres = /\b(daughter|girl)\b|மகள்/.test(fullHintText) ? 'feminine' : 'masculine';
+  } else {
+    senderGenderPres = recipientGenderPres === 'neutral' ? 'neutral' : recipientGenderPres;
+  }
+
+  const samePair = senderGenderPres === recipientGenderPres;
   const isFestive = primary === 'celebration' || primary === 'happiness';
-  const masculineTones = ['#1e293b', '#1c1917', '#312e81', '#0f172a'];
+  const masculineTones = ['#1e293b', '#1c1917', '#312e81', '#0f766e'];
   const feminineTones = isFestive
-    ? ['#e7d2c0', '#be185d', '#b45309', '#9f1239']
-    : ['#d6c2b2', '#9f1239', '#7c2d12', '#3730a3'];
+    ? ['#be185d', '#b45309', '#4338ca', '#9f1239']
+    : ['#881337', '#312e81', '#0f766e', '#7c2d12'];
 
   const senderHair: CharacterAppearanceSpec['hairStyle'] =
-    senderGenderPres === 'feminine' ? 'long_flowing' : 'messy_waves';
+    senderGenderPres === 'feminine'
+      ? 'long_flowing'
+      : senderGenderPres === 'masculine'
+        ? 'side_parted'
+        : 'short_tapered';
+
   const recipientHair: CharacterAppearanceSpec['hairStyle'] = /braid/.test(appText)
     ? 'braided_waves'
-    : /curl/.test(appText)
+    : /curl|bob/.test(appText)
       ? 'curly_bob'
       : recipientGenderPres === 'feminine'
-        ? 'long_flowing'
-        : 'messy_waves';
+        ? samePair
+          ? 'braided_waves'
+          : 'long_flowing'
+        : recipientGenderPres === 'masculine'
+          ? 'messy_waves'
+          : 'curly_bob';
 
-  const senderHairColor = senderGenderPres === 'feminine' ? '#3d251b' : '#141115';
-  const recipientHairColor = recipientGenderPres === 'feminine' ? '#3a2218' : '#161217';
+  const senderHairColor = senderGenderPres === 'feminine' ? '#2c1915' : '#141115';
+  const recipientHairColor =
+    recipientGenderPres === 'feminine' ? (samePair ? '#4a2b1c' : '#3a2218') : samePair ? '#241b19' : '#161217';
+
   const senderOutfitPrimary =
     senderGenderPres === 'feminine'
       ? feminineTones[seed % feminineTones.length]
       : masculineTones[seed % masculineTones.length];
   const recipientOutfitPrimary =
     recipientGenderPres === 'feminine'
-      ? feminineTones[(seed + 1) % feminineTones.length]
-      : masculineTones[(seed + 1) % masculineTones.length];
+      ? feminineTones[(seed + (samePair ? 2 : 1)) % feminineTones.length]
+      : masculineTones[(seed + (samePair ? 2 : 1)) % masculineTones.length];
+
+  const senderOutfit: CharacterAppearanceSpec['outfitStyle'] =
+    senderGenderPres === 'feminine'
+      ? /saree|kurti|traditional/.test(fullHintText)
+        ? 'traditional_saree'
+        : 'flowing_dress'
+      : senderGenderPres === 'masculine'
+        ? isFestive
+          ? 'festive_kurta'
+          : 'tailored_coat'
+        : 'casual_knit';
 
   const recipientOutfit: CharacterAppearanceSpec['outfitStyle'] = /saree|kurti|traditional/.test(appText)
     ? 'traditional_saree'
@@ -966,9 +1065,11 @@ function buildCharacterIdentityDNA(
         ? 'hoodie_casual'
         : recipientGenderPres === 'feminine'
           ? 'flowing_dress'
-          : isFestive
-            ? 'casual_knit'
-            : 'tailored_coat';
+          : recipientGenderPres === 'masculine'
+            ? isFestive || samePair
+              ? 'casual_knit'
+              : 'tailored_coat'
+            : 'casual_knit';
 
   const childScale = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${input.relationship}`) ? 0.8 : 0.96;
 
@@ -981,26 +1082,34 @@ function buildCharacterIdentityDNA(
       skinShadowHex: '#b87d5b',
       hairStyle: senderHair,
       hairColorHex: senderHairColor,
-      outfitStyle: senderGenderPres === 'feminine' ? 'flowing_dress' : 'tailored_coat',
+      outfitStyle: senderOutfit,
       outfitPrimaryHex: senderOutfitPrimary,
       outfitAccentHex: '#e5c17d',
       eyeColorHex: '#231618',
       hasGlasses: false,
-      ageScale: senderGenderPres === 'feminine' && recipientGenderPres === 'masculine' ? 0.96 : 1.02,
+      ageScale:
+        senderGenderPres === 'feminine' && recipientGenderPres === 'masculine'
+          ? 0.96
+          : senderGenderPres === 'masculine' && recipientGenderPres === 'feminine'
+            ? 1.03
+            : 1.0,
     },
     recipient: {
       role: 'recipient',
       genderPresentation: recipientGenderPres,
-      skinToneHex: '#e5b291',
+      skinToneHex: samePair ? '#ebb898' : '#e5b291',
       skinShadowHex: '#bc815e',
       hairStyle: recipientHair,
       hairColorHex: recipientHairColor,
       outfitStyle: recipientOutfit,
       outfitPrimaryHex: recipientOutfitPrimary,
-      outfitAccentHex: '#f5d0c5',
+      outfitAccentHex: samePair ? '#bae6fd' : '#f5d0c5',
       eyeColorHex: '#231618',
       hasGlasses: /glass|spectacle|specs/.test(appText),
-      ageScale: senderGenderPres === 'feminine' && recipientGenderPres === 'masculine' ? 1.03 : childScale,
+      ageScale:
+        senderGenderPres === 'feminine' && recipientGenderPres === 'masculine'
+          ? 1.03
+          : childScale,
     },
   };
 }

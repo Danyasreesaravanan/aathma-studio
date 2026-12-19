@@ -359,7 +359,44 @@ async function testCustomIncidentAndScenePlan() {
   assert.equal(overrideSettings.storyboard?.[0].dialogueText, 'Take care!');
   assert.equal(overrideSettings.storyboard?.[1].characterAction, 'looking_back');
 
-  console.log('   ✓ Passed EN/Tamil/Tanglish incident parsing, dialogue separation, ambiguity/feasibility reporting & scene override');
+  // Character Pairing Inference & Explicit Pairings (2 girls, 2 boys, Sisters, Brothers)
+  const twoGirlsAnalysis = await analyzeEmotionalContext({
+    ...enInput,
+    relationship: 'Best friend',
+    relationshipCategory: 'Best friend',
+    optional: { senderGender: 'female', recipientGender: 'female' },
+  });
+  assert.equal(twoGirlsAnalysis.characterDNA?.sender.genderPresentation, 'feminine');
+  assert.equal(twoGirlsAnalysis.characterDNA?.recipient.genderPresentation, 'feminine');
+
+  const twoBoysAnalysis = await analyzeEmotionalContext({
+    ...enInput,
+    relationship: 'Brother',
+    relationshipCategory: 'Brother',
+    optional: { senderGender: 'male', recipientGender: 'male' },
+  });
+  assert.equal(twoBoysAnalysis.characterDNA?.sender.genderPresentation, 'masculine');
+  assert.equal(twoBoysAnalysis.characterDNA?.recipient.genderPresentation, 'masculine');
+
+  const sisterAutoAnalysis = await analyzeEmotionalContext({
+    ...enInput,
+    relationship: 'Sister',
+    relationshipCategory: 'Sister',
+    optional: {},
+  });
+  assert.equal(sisterAutoAnalysis.characterDNA?.sender.genderPresentation, 'feminine');
+  assert.equal(sisterAutoAnalysis.characterDNA?.recipient.genderPresentation, 'feminine');
+
+  const customTwoGirlsAnalysis = await analyzeEmotionalContext({
+    ...enInput,
+    relationship: '2 girls besties',
+    relationshipCategory: 'Custom',
+    optional: {},
+  });
+  assert.equal(customTwoGirlsAnalysis.characterDNA?.sender.genderPresentation, 'feminine');
+  assert.equal(customTwoGirlsAnalysis.characterDNA?.recipient.genderPresentation, 'feminine');
+
+  console.log('   ✓ Passed EN/Tamil/Tanglish incident parsing, dialogue separation, ambiguity/feasibility, character pairing & override');
 }
 
 async function testAudioSynthesis() {

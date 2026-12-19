@@ -1071,7 +1071,25 @@ function buildCharacterIdentityDNA(
               : 'tailored_coat'
             : 'casual_knit';
 
-  const childScale = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${input.relationship}`) ? 0.8 : 0.96;
+  const recipientIsParent = /\b(father|dad|appa|mother|mom|amma)\b|அப்பா|அம்மா/.test(rel);
+  const recipientIsChild = /\b(son|daughter|child|kid|baby)\b|மகன்|மகள்/.test(`${ageText} ${rel}`);
+  const childScale = recipientIsChild || /little|teen/.test(ageText) ? 0.8 : 0.96;
+
+  const senderAgeScale = recipientIsParent
+    ? 0.92
+    : recipientIsChild
+      ? 1.03
+      : senderGenderPres === 'feminine' && recipientGenderPres === 'masculine'
+        ? 0.96
+        : senderGenderPres === 'masculine' && recipientGenderPres === 'feminine'
+          ? 1.03
+          : 1.0;
+
+  const recipientAgeScale = recipientIsParent
+    ? 1.04
+    : senderGenderPres === 'feminine' && recipientGenderPres === 'masculine'
+      ? 1.03
+      : childScale;
 
   return {
     consistencySeed: seed,
@@ -1087,12 +1105,7 @@ function buildCharacterIdentityDNA(
       outfitAccentHex: '#e5c17d',
       eyeColorHex: '#231618',
       hasGlasses: false,
-      ageScale:
-        senderGenderPres === 'feminine' && recipientGenderPres === 'masculine'
-          ? 0.96
-          : senderGenderPres === 'masculine' && recipientGenderPres === 'feminine'
-            ? 1.03
-            : 1.0,
+      ageScale: senderAgeScale,
     },
     recipient: {
       role: 'recipient',
@@ -1106,10 +1119,7 @@ function buildCharacterIdentityDNA(
       outfitAccentHex: samePair ? '#bae6fd' : '#f5d0c5',
       eyeColorHex: '#231618',
       hasGlasses: /glass|spectacle|specs/.test(appText),
-      ageScale:
-        senderGenderPres === 'feminine' && recipientGenderPres === 'masculine'
-          ? 1.03
-          : childScale,
+      ageScale: recipientAgeScale,
     },
   };
 }

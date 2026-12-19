@@ -887,6 +887,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 </select>
               </div>
             </div>
+            <p className="mt-2 text-[11px] text-stone-400">{t.create.characterPairHint}</p>
           </div>
 
           {/* Custom Incident & Action Instruction Description */}
@@ -1498,6 +1499,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 </select>
               </div>
             </div>
+            <p className="mt-2 text-[11px] text-stone-400">{t.create.characterPairHint}</p>
           </div>
 
           {/* Visual World, Effects, Palette & Lighting Selectors */}

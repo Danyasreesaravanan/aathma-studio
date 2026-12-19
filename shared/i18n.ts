@@ -80,6 +80,7 @@ export interface I18nStrings {
     };
     senderGenderLabel: string;
     genderLabel: string;
+    characterPairHint: string;
     genderOptions: {
       unspecified: string;
       female: string;
@@ -310,15 +311,17 @@ const EN: I18nStrings = {
       auto: 'Auto Match from Relationship',
       two_girls: '2 Girls / Women',
       two_boys: '2 Boys / Men',
-      boy_to_girl: 'Male (You) → Female (Recipient)',
-      girl_to_boy: 'Female (You) → Male (Recipient)',
+      boy_to_girl: 'Male (Sender) → Female (Recipient)',
+      girl_to_boy: 'Female (Sender) → Male (Recipient)',
     },
-    senderGenderLabel: 'Your Character (Character 1)',
-    genderLabel: 'Recipient Character (Character 2)',
+    senderGenderLabel: 'Sender Gender (You)',
+    genderLabel: 'Recipient Gender',
+    characterPairHint:
+      'Set both genders accurately for any bond—such as Daughter → Father, Son → Mother, 2 Sisters, or 2 Brothers.',
     genderOptions: {
       unspecified: 'Auto / Match Relationship',
-      female: 'Female / Girl',
-      male: 'Male / Boy',
+      female: 'Female (Girl / Woman)',
+      male: 'Male (Boy / Man)',
       non_binary: 'Non-binary / Expressive',
     },
     appearanceLabel: 'Appearance or Character Details (Optional)',
@@ -800,11 +803,13 @@ const TA: I18nStrings = {
       auto: 'உறவுக்கு ஏற்ப தானாகத் தேர்வு செய்',
       two_girls: '2 பெண்கள் (Girls / Sisters / Friends)',
       two_boys: '2 ஆண்கள் (Boys / Brothers / Friends)',
-      boy_to_girl: 'ஆண் (நீங்கள்) → பெண் (பெறுநர்)',
-      girl_to_boy: 'பெண் (நீங்கள்) → ஆண் (பெறுநர்)',
+      boy_to_girl: 'ஆண் (அனுப்புநர்) → பெண் (பெறுநர்)',
+      girl_to_boy: 'பெண் (அனுப்புநர்) → ஆண் (பெறுநர்)',
     },
-    senderGenderLabel: 'உங்கள் கதாபாத்திரம் (கதாபாத்திரம் 1)',
-    genderLabel: 'பெறுநர் கதாபாத்திரம் (கதாபாத்திரம் 2)',
+    senderGenderLabel: 'அனுப்புநர் பாலினம் (நீங்கள்)',
+    genderLabel: 'பெறுநர் பாலினம்',
+    characterPairHint:
+      'மகள் → அப்பா, மகன் → அம்மா, அக்கா-தங்கை, அண்ணன்-தம்பி என எதற்கும் இருவரின் பாலினத்தையும் இங்கே தேர்வு செய்யலாம்.',
     genderOptions: {
       unspecified: 'தானியங்கி / உறவுக்கு ஏற்ப',
       female: 'பெண்',

@@ -396,6 +396,21 @@ async function testCustomIncidentAndScenePlan() {
   assert.equal(customTwoGirlsAnalysis.characterDNA?.sender.genderPresentation, 'feminine');
   assert.equal(customTwoGirlsAnalysis.characterDNA?.recipient.genderPresentation, 'feminine');
 
+  // Daughter -> Father (sender female, recipient Father) gets shorter daughter & taller father
+  const daughterToFather = await analyzeEmotionalContext({
+    ...enInput,
+    recipientName: 'Appa',
+    relationship: 'Father',
+    relationshipCategory: 'Father',
+    optional: { senderGender: 'female' },
+  });
+  assert.equal(daughterToFather.characterDNA?.sender.genderPresentation, 'feminine');
+  assert.equal(daughterToFather.characterDNA?.recipient.genderPresentation, 'masculine');
+  assert.ok(
+    (daughterToFather.characterDNA?.sender.ageScale || 1) < (daughterToFather.characterDNA?.recipient.ageScale || 1),
+    'Daughter sending to Father should keep Father taller than Daughter'
+  );
+
   console.log('   ✓ Passed EN/Tamil/Tanglish incident parsing, dialogue separation, ambiguity/feasibility, character pairing & override');
 }
 

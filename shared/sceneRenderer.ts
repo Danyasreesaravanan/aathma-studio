@@ -547,61 +547,75 @@ function drawProfileHead(
   const expr = expression || 'smiling';
   const isMasculine = dnaSpec?.genderPresentation === 'masculine';
 
-  // Multi-layered back hair silhouette with individual swaying hair locks
+  // Lush voluminous layered wavy hair silhouettes (chestnut/ebony cascading waves & thick sculpted curls)
   ctx.fillStyle = hairFill;
   const hairWave = Math.sin(t * 2.1) * 4.5;
   const hairWave2 = Math.cos(t * 2.5 + 0.8) * 3.2;
   if (longHair || dnaSpec?.hairStyle === 'long_flowing' || dnaSpec?.hairStyle === 'braided_waves') {
-    const hairGrad = ctx.createLinearGradient(-28, -14, -8, 56);
-    hairGrad.addColorStop(0, hairFill);
-    hairGrad.addColorStop(0.55, lerpColor(hairFill, '#09090b', 0.28));
+    const hairGrad = ctx.createLinearGradient(-30, -16, -6, 62);
+    hairGrad.addColorStop(0, lerpColor(hairFill, '#8b5e3c', 0.16));
+    hairGrad.addColorStop(0.45, hairFill);
+    hairGrad.addColorStop(0.85, lerpColor(hairFill, '#09090b', 0.32));
     hairGrad.addColorStop(1, hairFill);
     ctx.fillStyle = hairGrad;
 
+    // Back flowing waterfall cascade curls
     ctx.beginPath();
-    ctx.moveTo(-8, -13);
-    ctx.bezierCurveTo(-24, -6, -30 - hairWave * 0.45, 22, -22 - hairWave, 58);
-    ctx.quadraticCurveTo(-13 - hairWave * 0.35, 48, -9.5, 30);
-    ctx.quadraticCurveTo(-14 - hairWave2, 49, -15 - hairWave2, 62);
-    ctx.quadraticCurveTo(-3, 46, -1, 16);
+    ctx.moveTo(-7, -14);
+    ctx.bezierCurveTo(-26, -7, -33 - hairWave * 0.45, 22, -24 - hairWave, 62);
+    ctx.quadraticCurveTo(-15 - hairWave * 0.35, 51, -10, 32);
+    ctx.quadraticCurveTo(-16 - hairWave2, 52, -16.5 - hairWave2, 66);
+    ctx.quadraticCurveTo(-4, 48, 0, 17);
     ctx.closePath();
     ctx.fill();
 
+    // Soft textured curly hair crown volume
     ctx.beginPath();
-    ctx.ellipse(-8.5, -5.5, 11.2, 12.0, -0.16, 0, Math.PI * 2);
+    ctx.ellipse(-8.5, -5.8, 12.2, 13.0, -0.18, 0, Math.PI * 2);
     ctx.fill();
+
+    // Fine chestnut/gold wavy hair strand shimmer strokes across cascading hair
+    ctx.save();
+    ctx.strokeStyle = lerpColor(hairFill, '#f6d27a', 0.36);
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(-14, -4);
+    ctx.bezierCurveTo(-22, 14, -20 - hairWave * 0.3, 32, -17 - hairWave * 0.6, 52);
+    ctx.stroke();
+    ctx.restore();
 
     if (dnaSpec?.hairStyle === 'braided_waves') {
       ctx.fillStyle = dnaSpec.outfitAccentHex || accent;
       ctx.beginPath();
-      ctx.ellipse(-20.2 - hairWave * 0.72, 48, 3.3, 2.0, 0.35, 0, Math.PI * 2);
+      ctx.ellipse(-20.5 - hairWave * 0.72, 50, 3.3, 2.0, 0.35, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = hairFill;
     }
   } else if (dnaSpec?.hairStyle === 'curly_bob') {
     for (const [cx, cy, cr] of [
-      [-10.5, -7.5, 9.8],
-      [-13.5, 4.5, 8.8],
-      [-4.5, -14.5, 9.0],
-      [-15.2, 12.5, 6.4],
+      [-10.5, -7.5, 10.2],
+      [-13.5, 4.5, 9.2],
+      [-4.5, -14.5, 9.4],
+      [-15.5, 12.5, 6.8],
     ]) {
       ctx.beginPath();
       ctx.arc(cx + hairWave * 0.1, cy, cr, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (dnaSpec?.hairStyle === 'messy_waves') {
-    ctx.beginPath();
-    ctx.moveTo(-13, 5);
-    ctx.bezierCurveTo(-19, -13, -7, -21, 6, -17);
-    ctx.quadraticCurveTo(13, -12, 11.5, -6);
-    ctx.quadraticCurveTo(3, -8, -6, 2);
-    ctx.closePath();
-    ctx.fill();
   } else {
+    // Voluminous swept wavy crown curls (thick dark cinema hair waves instead of tight helmet cap!)
+    const crownGrad = ctx.createLinearGradient(-16, -22, 14, -4);
+    crownGrad.addColorStop(0, lerpColor(hairFill, '#050507', 0.35));
+    crownGrad.addColorStop(0.55, hairFill);
+    crownGrad.addColorStop(1, lerpColor(hairFill, '#78716c', 0.2));
+    ctx.fillStyle = crownGrad;
     ctx.beginPath();
-    ctx.moveTo(-12.2, 4);
-    ctx.bezierCurveTo(-16.5, -15, 2, -20.5, 13.0, -11.2);
-    ctx.quadraticCurveTo(6, -7, -3, -3);
+    ctx.moveTo(-13.5, 5);
+    ctx.bezierCurveTo(-19, -12, -10, -23.5, 2.5, -21.2);
+    ctx.bezierCurveTo(9.5, -20.0, 14.8, -14.2, 13.8, -7.8);
+    ctx.quadraticCurveTo(11.2, -10.2, 7.2, -7.4);
+    ctx.quadraticCurveTo(2.0, -9.2, -4.2, -2.5);
     ctx.closePath();
     ctx.fill();
   }
@@ -688,50 +702,55 @@ function drawProfileHead(
     ctx.restore();
   }
 
-  // Natural layered hair crown + wispy individual hairline brush strands (never chunky flat blocks)
+  // Flowing volumetric wavy locks curving softly over temple, forehead & shoulder (soft painted curls!)
   ctx.save();
   ctx.fillStyle = hairFill;
   ctx.beginPath();
-  ctx.moveTo(-14.2, 2);
-  ctx.bezierCurveTo(-15.5, -14.5, -2.2, -19.8, 11.4, -11.0);
-  ctx.quadraticCurveTo(12.2 + hairWave * 0.1, -8.2, 8.8 + hairWave * 0.12, -7.0);
-  ctx.quadraticCurveTo(4.6, -9.8, 1.2 + hairWave * 0.09, -6.2);
-  ctx.quadraticCurveTo(-2.5, -3.5, -3.8, 1.5);
-  ctx.quadraticCurveTo(-6.2 + hairWave * 0.12, 8.5, -9.0 + hairWave * 0.15, 13.0);
-  ctx.quadraticCurveTo(-11.5, 7, -14.2, 2);
+  ctx.moveTo(-14.6, 2.5);
+  ctx.bezierCurveTo(-16.5, -15.5, -2.5, -21.8, 12.0, -11.6);
+  ctx.quadraticCurveTo(13.0 + hairWave * 0.12, -8.5, 9.6 + hairWave * 0.14, -7.0);
+  ctx.quadraticCurveTo(5.0, -10.5, 1.4 + hairWave * 0.1, -6.2);
+  ctx.quadraticCurveTo(-2.5, -3.5, -4.0, 1.8);
+  ctx.quadraticCurveTo(-6.2 + hairWave * 0.14, 9.0, -9.2 + hairWave * 0.18, 14.2);
+  if (longHair) {
+    // Draped front shoulder wave curling past jawline for lush realistic cinema framing!
+    ctx.bezierCurveTo(-9.5 + hairWave * 0.25, 24, -4.5 + hairWave * 0.3, 35, -1.5 + hairWave * 0.35, 42);
+    ctx.quadraticCurveTo(-8.5 + hairWave * 0.2, 34, -12.8, 16);
+  }
+  ctx.quadraticCurveTo(-12.2, 7.5, -14.6, 2.5);
   ctx.closePath();
   ctx.fill();
 
   if (isIllustrated) {
-    // Natural silky hair shine sheen & fine strand strokes
-    ctx.strokeStyle = rim;
-    ctx.globalAlpha = 0.24;
-    ctx.lineWidth = 1.25;
+    // Soft candlelight brushed-hair crown highlight + individual wavy strand lines
+    ctx.strokeStyle = lerpColor(rim, '#fde68a', 0.45);
+    ctx.globalAlpha = 0.22;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(-9.5, -10.8);
-    ctx.quadraticCurveTo(0, -15.2, 7.8, -10.2);
+    ctx.moveTo(-10.2, -11.8);
+    ctx.quadraticCurveTo(0, -16.8, 8.5, -10.8);
     ctx.stroke();
 
     ctx.strokeStyle = hairFill;
-    ctx.globalAlpha = 0.52;
-    ctx.lineWidth = 0.7;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 0.72;
     ctx.beginPath();
-    ctx.moveTo(4.5, -11.2);
-    ctx.quadraticCurveTo(8.5 + hairWave * 0.14, -7.8, 10.6 + hairWave * 0.16, -5.6);
+    ctx.moveTo(4.2, -11.6);
+    ctx.quadraticCurveTo(8.5 + hairWave * 0.14, -7.8, 11.2 + hairWave * 0.16, -5.6);
     ctx.moveTo(-2.5, 0.5);
-    ctx.quadraticCurveTo(-4.8 + hairWave * 0.15, 7.5, -6.4 + hairWave * 0.2, 13.5);
+    ctx.quadraticCurveTo(-4.8 + hairWave * 0.15, 7.8, -6.5 + hairWave * 0.2, 14.5);
     ctx.stroke();
   }
   ctx.restore();
 
-  // Soft golden rim light catching edge of brow, soft nose ridge & chin
+  // Subtle chiaroscuro candlelight edge reflection along nose bridge & chin (feathered, never hard outline!)
   ctx.save();
   ctx.strokeStyle = rim;
-  ctx.globalAlpha = isIllustrated ? 0.34 : 0.42;
-  ctx.lineWidth = 0.85;
+  ctx.globalAlpha = isIllustrated ? 0.20 : 0.40;
+  ctx.lineWidth = 0.75;
   ctx.beginPath();
-  ctx.moveTo(5.5, -14.0);
-  ctx.quadraticCurveTo(10.8, -11.2, 11.3, -4.6);
+  ctx.moveTo(6.2, -13.6);
+  ctx.quadraticCurveTo(10.8, -11.0, 11.3, -4.6);
   ctx.quadraticCurveTo(13.5, -0.6, 15.0, 1.2);
   ctx.stroke();
   ctx.restore();
@@ -1064,11 +1083,29 @@ function drawBodyRig(
   ctx.closePath();
   ctx.fill();
 
-  // Layered film wardrobe details (crisp inner collared shirt V under coat blazer, draped saree folds)
+  // Layered chiaroscuro film wardrobe (lacy scalloped satin drape OR crisp white mandarin collar coat!)
   if (isIll) {
     ctx.save();
     if (isFeminineOutfit) {
       const hemY = sf > 0.1 ? hipY + 46 : kf > 0.1 ? -8 : -16;
+      // Satin soft highlights along chest & draped skirt folds
+      const silkSheen = ctx.createRadialGradient(chestOff + 2, shoulderY + 18, 2, chestOff + 2, hipY, 44);
+      silkSheen.addColorStop(0, 'rgba(255, 248, 235, 0.22)');
+      silkSheen.addColorStop(1, 'rgba(255, 248, 235, 0)');
+      ctx.fillStyle = silkSheen;
+      ctx.beginPath();
+      ctx.ellipse(chestOff, shoulderY + 26, 14, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Delicate scalloped lace / silk trim border near neckline
+      ctx.strokeStyle = outfitAccent;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(chestOff - 6, shoulderY + 4);
+      ctx.quadraticCurveTo(chestOff + 3, shoulderY + 12, chestOff + 11, shoulderY + 5);
+      ctx.stroke();
+
       ctx.strokeStyle = lerpColor(outfitFill, '#090d16', 0.48);
       ctx.globalAlpha = 0.34;
       ctx.lineWidth = 1.4;
@@ -1086,20 +1123,21 @@ function drawBodyRig(
       ctx.quadraticCurveTo(0, hipY - 5, 12.5, hipY - 9);
       ctx.stroke();
     } else if (style.dnaSpec?.outfitStyle === 'tailored_coat') {
-      // Crisp inner ivory dress shirt collar & lapel V!
-      ctx.fillStyle = '#f1f5f9';
+      // Crisp white mandarin/shirt collar peeking cleanly beneath deep velvet jacket lapels!
+      ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
-      ctx.moveTo(chestOff + 3, shoulderY - 1);
-      ctx.lineTo(chestOff + 11.5, shoulderY + 6);
-      ctx.lineTo(chestOff + 7.5, shoulderY + 21);
-      ctx.lineTo(chestOff + 2, shoulderY + 8);
+      ctx.moveTo(chestOff - 2, shoulderY - 3);
+      ctx.quadraticCurveTo(chestOff + 4, shoulderY + 2, chestOff + 9.5, shoulderY + 2);
+      ctx.lineTo(chestOff + 11.2, shoulderY + 8);
+      ctx.lineTo(chestOff + 7.2, shoulderY + 22);
+      ctx.lineTo(chestOff + 1.5, shoulderY + 9);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = outfitAccent;
-      ctx.globalAlpha = 0.78;
-      ctx.lineWidth = 1.4;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
-      ctx.moveTo(chestOff + 2.5, shoulderY + 1);
+      ctx.moveTo(chestOff + 2.5, shoulderY + 2);
       ctx.lineTo(chestOff + 11.5, shoulderY + 21);
       ctx.lineTo(chestOff + 6.5, shoulderY + 34);
       ctx.stroke();

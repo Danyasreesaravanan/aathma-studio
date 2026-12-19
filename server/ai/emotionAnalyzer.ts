@@ -930,11 +930,31 @@ function buildCharacterIdentityDNA(
       : 'masculine';
 
   const isFestive = primary === 'celebration' || primary === 'happiness';
-  const paletteChoices = isFestive
-    ? ['#d97706', '#e11d48', '#2563eb', '#7c3aed']
-    : primary === 'sadness' || primary === 'missing_someone'
-      ? ['#334155', '#475569', '#6366f1', '#1e3a8a']
-      : ['#9f1239', '#b45309', '#be185d', '#312e81'];
+  const masculineTones = ['#1e293b', '#1c1917', '#312e81', '#0f172a'];
+  const feminineTones = isFestive
+    ? ['#e7d2c0', '#be185d', '#b45309', '#9f1239']
+    : ['#d6c2b2', '#9f1239', '#7c2d12', '#3730a3'];
+
+  const senderHair: CharacterAppearanceSpec['hairStyle'] =
+    senderGenderPres === 'feminine' ? 'long_flowing' : 'messy_waves';
+  const recipientHair: CharacterAppearanceSpec['hairStyle'] = /braid/.test(appText)
+    ? 'braided_waves'
+    : /curl/.test(appText)
+      ? 'curly_bob'
+      : recipientGenderPres === 'feminine'
+        ? 'long_flowing'
+        : 'messy_waves';
+
+  const senderHairColor = senderGenderPres === 'feminine' ? '#3d251b' : '#141115';
+  const recipientHairColor = recipientGenderPres === 'feminine' ? '#3a2218' : '#161217';
+  const senderOutfitPrimary =
+    senderGenderPres === 'feminine'
+      ? feminineTones[seed % feminineTones.length]
+      : masculineTones[seed % masculineTones.length];
+  const recipientOutfitPrimary =
+    recipientGenderPres === 'feminine'
+      ? feminineTones[(seed + 1) % feminineTones.length]
+      : masculineTones[(seed + 1) % masculineTones.length];
 
   const recipientOutfit: CharacterAppearanceSpec['outfitStyle'] = /saree|kurti|traditional/.test(appText)
     ? 'traditional_saree'
@@ -948,17 +968,6 @@ function buildCharacterIdentityDNA(
             ? 'casual_knit'
             : 'tailored_coat';
 
-  const recipientHair: CharacterAppearanceSpec['hairStyle'] = /braid/.test(appText)
-    ? 'braided_waves'
-    : /curl/.test(appText)
-      ? 'curly_bob'
-      : recipientGenderPres === 'feminine'
-        ? 'long_flowing'
-        : 'side_parted';
-
-  const senderHair: CharacterAppearanceSpec['hairStyle'] =
-    senderGenderPres === 'feminine' ? 'long_flowing' : 'short_tapered';
-
   const childScale = /child|kid|baby|young|son|daughter|little/.test(`${ageText} ${input.relationship}`) ? 0.8 : 0.96;
 
   return {
@@ -969,10 +978,10 @@ function buildCharacterIdentityDNA(
       skinToneHex: '#e0ab89',
       skinShadowHex: '#b87d5b',
       hairStyle: senderHair,
-      hairColorHex: '#1f171b',
+      hairColorHex: senderHairColor,
       outfitStyle: senderGenderPres === 'feminine' ? 'flowing_dress' : 'tailored_coat',
-      outfitPrimaryHex: paletteChoices[seed % paletteChoices.length],
-      outfitAccentHex: '#fbbf24',
+      outfitPrimaryHex: senderOutfitPrimary,
+      outfitAccentHex: '#e5c17d',
       eyeColorHex: '#231618',
       hasGlasses: false,
       ageScale: senderGenderPres === 'feminine' && recipientGenderPres === 'masculine' ? 0.96 : 1.02,
@@ -983,10 +992,10 @@ function buildCharacterIdentityDNA(
       skinToneHex: '#e5b291',
       skinShadowHex: '#bc815e',
       hairStyle: recipientHair,
-      hairColorHex: '#1b1418',
+      hairColorHex: recipientHairColor,
       outfitStyle: recipientOutfit,
-      outfitPrimaryHex: paletteChoices[(seed + 1) % paletteChoices.length],
-      outfitAccentHex: '#fda4af',
+      outfitPrimaryHex: recipientOutfitPrimary,
+      outfitAccentHex: '#f5d0c5',
       eyeColorHex: '#231618',
       hasGlasses: /glass|spectacle|specs/.test(appText),
       ageScale: senderGenderPres === 'feminine' && recipientGenderPres === 'masculine' ? 1.03 : childScale,

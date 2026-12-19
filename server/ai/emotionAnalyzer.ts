@@ -1493,25 +1493,23 @@ export async function analyzeEmotionalContext(
     opts
   );
 
-  // Select Animation Category, Character Visual Style, Identity DNA & Multi-Scene Storyboard
+  // Select Animation Category, Character Visual Style (prioritizing rich hand-animated 2D anime/illustrated film art), Identity DNA & Storyboard
   const recommendedAnimationCategory: AnimationCategory =
     input.optional.preferredAnimationCategory && input.optional.preferredAnimationCategory !== 'auto'
       ? input.optional.preferredAnimationCategory
-      : dynamic === 'romantic_intimacy' || primaryEmotion === 'celebration' || storyStructure === 'cinematic_montage' || intensity >= 0.72
+      : primaryEmotion === 'celebration' || storyStructure === 'cinematic_montage' || storyStructure === 'fantasy_odyssey'
         ? 'cinematic_hybrid'
-        : primaryEmotion === 'missing_someone' || primaryEmotion === 'nostalgia' || primaryEmotion === 'peace' || storyStructure === 'visual_poetry'
-          ? '2d_cinematic'
-          : '3d_animation';
+        : '2d_cinematic';
 
   const recommendedCharacterStyle: CharacterVisualStyle =
     input.optional.preferredCharacterStyle && input.optional.preferredCharacterStyle !== 'auto'
       ? input.optional.preferredCharacterStyle
       : recommendedAnimationCategory === '3d_animation'
         ? 'stylized_3d'
-        : recommendedAnimationCategory === 'cinematic_hybrid'
-          ? 'realistic_cinematic'
-          : primaryEmotion === 'friendship' || primaryEmotion === 'celebration'
-            ? 'warm_storybook'
+        : primaryEmotion === 'friendship' || primaryEmotion === 'celebration'
+          ? 'warm_storybook'
+          : primaryEmotion === 'apology' || primaryEmotion === 'gratitude'
+            ? 'illustrated_2d'
             : 'painterly_anime';
 
   const recommendedTypography = chooseTypographyDirection(input, primaryEmotion, dynamic);
@@ -1589,8 +1587,8 @@ export function buildDefaultVisualSettings(
     musicVolume: typeof input.musicVolume === 'number' ? Math.max(0, Math.min(1, input.musicVolume)) : 0.72,
     includeSfx: input.includeSfx !== false,
     seed: seed ?? Math.floor(Math.random() * 999999) + 1,
-    animationCategory: analysis.recommendedAnimationCategory || 'cinematic_hybrid',
-    characterStyle: analysis.recommendedCharacterStyle || 'stylized_3d',
+    animationCategory: analysis.recommendedAnimationCategory || '2d_cinematic',
+    characterStyle: analysis.recommendedCharacterStyle || 'painterly_anime',
     storyStructure: analysis.recommendedStoryStructure || 'short_film_arc',
     typography: analysis.recommendedTypography,
     characterDNA: analysis.characterDNA,

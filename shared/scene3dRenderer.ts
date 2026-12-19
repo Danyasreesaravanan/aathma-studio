@@ -37,8 +37,8 @@ interface CharacterRig3D {
   leftKnee: THREE.Group;
   rightHip: THREE.Group;
   rightKnee: THREE.Group;
-  leftEye: THREE.Mesh;
-  rightEye: THREE.Mesh;
+  leftEye: THREE.Object3D;
+  rightEye: THREE.Object3D;
   leftBrow: THREE.Mesh;
   rightBrow: THREE.Mesh;
   mouthMesh: THREE.Mesh;
@@ -346,6 +346,18 @@ function buildRomanticBench(): THREE.Group {
   return bench;
 }
 
+let cachedToonGradient: THREE.DataTexture | null = null;
+function getToonGradientMap(): THREE.DataTexture {
+  if (cachedToonGradient) return cachedToonGradient;
+  const tones = new Uint8Array([92, 185, 255]);
+  const tex = new THREE.DataTexture(tones, 3, 1, THREE.RedFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  cachedToonGradient = tex;
+  return tex;
+}
+
 function buildCharacterRig3D(
   spec: CharacterAppearanceSpec,
   style: CharacterVisualStyle,
@@ -356,34 +368,31 @@ function buildCharacterRig3D(
   const outfitColor = isSilhouette ? palette.characterFill : spec.outfitPrimaryHex;
   const accentColor = isSilhouette ? palette.characterRim : spec.outfitAccentHex;
   const hairColor = isSilhouette ? '#090612' : spec.hairColorHex;
+  const gradMap = getToonGradientMap();
 
-  const skinMat = new THREE.MeshStandardMaterial({
+  const skinMat = new THREE.MeshToonMaterial({
     color: skinColor,
-    roughness: isSilhouette ? 0.9 : 0.48,
-    metalness: 0.05,
+    gradientMap: gradMap,
     emissive: isSilhouette ? palette.characterRim : skinColor,
-    emissiveIntensity: isSilhouette ? 0.06 : 0.08,
+    emissiveIntensity: isSilhouette ? 0.06 : 0.14,
   });
-  const outfitMat = new THREE.MeshStandardMaterial({
+  const outfitMat = new THREE.MeshToonMaterial({
     color: outfitColor,
-    roughness: style === 'stylized_3d' ? 0.44 : 0.62,
-    metalness: 0.08,
+    gradientMap: gradMap,
     emissive: isSilhouette ? palette.characterRim : accentColor,
-    emissiveIntensity: isSilhouette ? 0.08 : 0.04,
+    emissiveIntensity: isSilhouette ? 0.08 : 0.06,
   });
-  const accentMat = new THREE.MeshStandardMaterial({
+  const accentMat = new THREE.MeshToonMaterial({
     color: accentColor,
-    roughness: 0.35,
-    metalness: 0.25,
+    gradientMap: gradMap,
     emissive: accentColor,
-    emissiveIntensity: isSilhouette ? 0.22 : 0.14,
+    emissiveIntensity: isSilhouette ? 0.22 : 0.16,
   });
-  const hairMat = new THREE.MeshStandardMaterial({
+  const hairMat = new THREE.MeshToonMaterial({
     color: hairColor,
-    roughness: 0.52,
-    metalness: 0.12,
+    gradientMap: gradMap,
   });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 0.5 });
+  const shoeMat = new THREE.MeshToonMaterial({ color: '#1c1917', gradientMap: gradMap });
 
   const root = new THREE.Group();
   const baseScale = spec.ageScale || 1;
@@ -511,19 +520,35 @@ function buildCharacterRig3D(
   headGroup.position.set(0, 0.72, 0.01);
   torso.add(headGroup);
 
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.205, 22, 18), skinMat);
-  headMesh.scale.set(0.96, 1.08, 0.96);
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.195, 22, 18), skinMat);
+  headMesh.scale.set(0.86, 1.07, 0.89);
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  // Hair Crown & Back Style (swept gently above brow so eyebrows & forehead show clearly)
+  // Subtle sculpted chin taper & anime nose bridge so face isn't a round plastic sphere
+  const noseBridge = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.042, 8), skinMat);
+  noseBridge.position.set(0, -0.008, 0.184);
+  noseBridge.rotation.x = Math.PI * 0.45;
+  headGroup.add(noseBridge);
+
+  // Hair Crown & Layered Front/Side Bangs + Back Style
   const hairCrown = new THREE.Mesh(
-    new THREE.SphereGeometry(0.214, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.44),
+    new THREE.SphereGeometry(0.205, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.48),
     hairMat
   );
-  hairCrown.position.set(0, 0.048, -0.025);
-  hairCrown.rotation.x = -0.34;
+  hairCrown.scale.set(0.89, 1.04, 0.92);
+  hairCrown.position.set(0, 0.042, -0.018);
+  hairCrown.rotation.x = -0.3;
   headGroup.add(hairCrown);
+
+  // Swept front bangs + temple hair strands hugging the skull hairline smoothly (tapered down, no spikes)
+  for (const [bx, bz, tiltZ] of [[-0.072, 0.145, 0.24], [0.068, 0.148, -0.26], [-0.142, 0.055, 0.14], [0.142, 0.055, -0.14]] as Array<[number, number, number]>) {
+    const bang = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.075, 4, 8), hairMat);
+    bang.position.set(bx, 0.105, bz);
+    bang.rotation.z = tiltZ;
+    bang.rotation.x = 0.22;
+    headGroup.add(bang);
+  }
 
   const hairBackGroup = new THREE.Group();
   headGroup.add(hairBackGroup);
@@ -555,49 +580,57 @@ function buildCharacterRig3D(
     hairBackGroup.add(backCap);
   }
 
-  // Facial Features (Eyes + Catchlights, Brows, Mouth, Blush, Tears)
+  // Expressive Almond Anime Eyes (Sclera + Colored Iris + Lash Lid + Catchlights)
   const eyeColor = isSilhouette ? palette.characterRim : spec.eyeColorHex;
-  const eyeMat = new THREE.MeshStandardMaterial({
-    color: eyeColor,
-    roughness: 0.18,
-    metalness: 0.1,
-    emissive: isSilhouette ? palette.characterRim : '#0f172a',
-    emissiveIntensity: isSilhouette ? 0.25 : 0.05,
-  });
+  const scleraMat = new THREE.MeshBasicMaterial({ color: '#fefefe' });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: eyeColor });
   const catchlightMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const lashMat = new THREE.MeshBasicMaterial({ color: '#140b12' });
 
   const makeEye = (ex: number) => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 12), eyeMat);
-    eye.position.set(ex, 0.015, 0.185);
-    eye.scale.set(1, 1.12, 0.65);
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 8), catchlightMat);
-    glint.position.set(0.009, 0.011, 0.022);
-    eye.add(glint);
-    headGroup.add(eye);
-    return eye;
-  };
-  const leftEye = makeEye(-0.072);
-  const rightEye = makeEye(0.072);
+    const eyeGroup = new THREE.Group();
+    eyeGroup.position.set(ex, 0.012, 0.164);
 
-  const browMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.6 });
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), scleraMat);
+    sclera.scale.set(1.18, 0.92, 0.35);
+    eyeGroup.add(sclera);
+
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 12), eyeMat);
+    iris.position.set(0, -0.001, 0.009);
+    iris.scale.set(0.95, 1.08, 0.4);
+    eyeGroup.add(iris);
+
+    const lash = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0045, 6, 14, Math.PI * 0.85), lashMat);
+    lash.position.set(0, 0.006, 0.01);
+    lash.rotation.z = Math.PI * 0.08;
+    eyeGroup.add(lash);
+
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 8, 8), catchlightMat);
+    glint.position.set(0.008, 0.01, 0.017);
+    eyeGroup.add(glint);
+
+    headGroup.add(eyeGroup);
+    return eyeGroup;
+  };
+  const leftEye = makeEye(-0.064);
+  const rightEye = makeEye(0.064);
+
+  const browMat = new THREE.MeshToonMaterial({ color: hairColor, gradientMap: gradMap });
   const makeBrow = (bx: number) => {
-    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.01, 0.044, 4, 8), browMat);
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0045, 0.032, 4, 8), browMat);
     brow.rotation.z = Math.PI / 2;
-    brow.position.set(bx, 0.065, 0.184);
+    brow.position.set(bx, 0.066, 0.166);
     headGroup.add(brow);
     return brow;
   };
-  const leftBrow = makeBrow(-0.072);
-  const rightBrow = makeBrow(0.072);
+  const leftBrow = makeBrow(-0.064);
+  const rightBrow = makeBrow(0.064);
 
-  const mouthMat = new THREE.MeshStandardMaterial({
-    color: isSilhouette ? palette.characterRim : '#be123c',
-    roughness: 0.42,
-    emissive: isSilhouette ? palette.characterRim : '#be123c',
-    emissiveIntensity: isSilhouette ? 0.18 : 0.08,
+  const mouthMat = new THREE.MeshBasicMaterial({
+    color: isSilhouette ? palette.characterRim : '#9f1239',
   });
-  const mouthMesh = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.0055, 8, 16, Math.PI), mouthMat);
-  mouthMesh.position.set(0, -0.068, 0.191);
+  const mouthMesh = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.0032, 6, 16, Math.PI), mouthMat);
+  mouthMesh.position.set(0, -0.066, 0.169);
   mouthMesh.rotation.z = Math.PI;
   headGroup.add(mouthMesh);
 

@@ -1508,9 +1508,7 @@ export async function analyzeEmotionalContext(
         ? 'stylized_3d'
         : primaryEmotion === 'friendship' || primaryEmotion === 'celebration'
           ? 'warm_storybook'
-          : primaryEmotion === 'apology' || primaryEmotion === 'gratitude'
-            ? 'illustrated_2d'
-            : 'painterly_anime';
+          : 'realistic_cinematic';
 
   const recommendedTypography = chooseTypographyDirection(input, primaryEmotion, dynamic);
   const characterSeed = crypto.randomInt(1000, 999999);
@@ -1588,7 +1586,7 @@ export function buildDefaultVisualSettings(
     includeSfx: input.includeSfx !== false,
     seed: seed ?? Math.floor(Math.random() * 999999) + 1,
     animationCategory: analysis.recommendedAnimationCategory || '2d_cinematic',
-    characterStyle: analysis.recommendedCharacterStyle || 'painterly_anime',
+    characterStyle: analysis.recommendedCharacterStyle || 'realistic_cinematic',
     storyStructure: analysis.recommendedStoryStructure || 'short_film_arc',
     typography: analysis.recommendedTypography,
     characterDNA: analysis.characterDNA,

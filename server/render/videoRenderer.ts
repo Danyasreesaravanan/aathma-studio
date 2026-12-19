@@ -8,12 +8,8 @@ import { config } from '../config';
 import { sha256Text } from '../auth/security';
 import { segmentOriginalMessage, verifySegmentsLossless } from '../../shared/messageIntegrity';
 import { buildVideoQualityReport } from '../../shared/qualityValidator';
-import {
-  computeTimeline,
-  getDimensionsForFormatAndQuality,
-  type FrameDrawReport,
-  type SceneRenderContext,
-} from '../../shared/sceneRenderer';
+import { computeTimeline, getDimensionsForFormatAndQuality } from '../../shared/videoTiming';
+import type { FrameDrawReport, SceneRenderContext } from '../../shared/sceneRenderer';
 import { synthesizeSoundtrackWav } from '../audio/synthesizer';
 import { buildHeadlessRenderHtml } from './renderHtml';
 import type {

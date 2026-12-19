@@ -66,6 +66,8 @@ function toPgPlaceholders(sql: string): string {
 
 class AppDatabase {
   public readonly mode: 'sqlite_local' | 'postgres_remote';
+  public isReady = false;
+  public initError: string | null = null;
   private sqlite: DatabaseSync | null = null;
   private pgPool: pg.Pool | null = null;
   private readonly readyPromise: Promise<void>;
@@ -79,6 +81,8 @@ class AppDatabase {
           ? undefined
           : { rejectUnauthorized: false },
         max: 10,
+        connectionTimeoutMillis: 15000,
+        idleTimeoutMillis: 30000,
       });
       this.readyPromise = this.migratePostgres();
     } else {
@@ -97,6 +101,7 @@ class AppDatabase {
     this.sqlite.exec('PRAGMA journal_mode = WAL;');
     this.sqlite.exec('PRAGMA foreign_keys = ON;');
     this.migrateSqlite();
+    this.isReady = true;
   }
 
   private migrateSqlite(): void {
@@ -172,7 +177,7 @@ class AppDatabase {
   }
 
   private async migratePostgres(): Promise<void> {
-    await this.pgPool!.query(`
+    const ddl = `
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
         email TEXT NOT NULL UNIQUE,
@@ -238,7 +243,23 @@ class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_videos_host_library ON videos(host_user_id, in_host_library, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_videos_slug ON videos(share_slug);
       CREATE INDEX IF NOT EXISTS idx_versions_video ON video_versions(video_id, version_number DESC);
-    `);
+    `;
+    let lastErr: unknown;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await this.pgPool!.query(ddl);
+        this.isReady = true;
+        this.initError = null;
+        return;
+      } catch (err) {
+        lastErr = err;
+        this.initError = err instanceof Error ? err.message : String(err);
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+      }
+    }
+    throw lastErr;
   }
 
   private async queryOne<T>(sql: string, params: Array<string | number | null>): Promise<T | null> {

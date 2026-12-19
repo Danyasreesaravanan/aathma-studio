@@ -13,15 +13,15 @@ ENV HOME=/home/node
 
 WORKDIR /app
 
-# Install ALL dependencies (including vite & tsx) before setting NODE_ENV=production
+# Install ALL dependencies once before building client + lean ESM server bundle
 COPY --chown=node:node package*.json ./
 RUN npm ci --include=dev --ignore-scripts
 
 COPY --chown=node:node . .
-RUN npm run build && mkdir -p /app/data/objects && chown -R node:node /app
+RUN npm run build && mkdir -p /app/data/objects && chown -R node:node /app/data /app/dist /app/dist-server
 
 ENV NODE_ENV=production
 USER node
 
 EXPOSE 10000
-CMD ["node", "node_modules/tsx/dist/cli.mjs", "server/index.ts"]
+CMD ["node", "dist-server/index.mjs"]

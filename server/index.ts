@@ -29,7 +29,7 @@ import {
   renderFullAnimatedVideo,
 } from './render/videoRenderer';
 import { segmentOriginalMessage } from '../shared/messageIntegrity';
-import { getDimensionsForFormatAndQuality } from '../shared/sceneRenderer';
+import { getDimensionsForFormatAndQuality } from '../shared/videoTiming';
 import type {
   EmotionAnalysis,
   MusicTrackId,
@@ -159,9 +159,9 @@ async function streamStoredMp4(
 // ---------------- HEALTH & CAPABILITIES ----------------
 
 app.get('/api/health', async (_req, res) => {
-  await db.ready();
   res.json({
     ok: true,
+    dbReady: db.isReady,
     storageMode: storageProvider.mode,
     databaseMode: db.mode,
     ffmpegAvailable: Boolean(config.ffmpegPath),
@@ -1197,15 +1197,16 @@ if (fs.existsSync(distDir)) {
   });
 }
 
+app.listen(config.port, '0.0.0.0', () => {
+  console.log(
+    `[Aathma Studio] Server listening on http://0.0.0.0:${config.port} | db=${db.mode} | storage=${storageProvider.mode} | ffmpeg=${config.ffmpegPath ? 'OK' : 'MISSING'} | chromium=${config.chromiumPath ? 'OK' : 'MISSING'}`
+  );
+});
+
 db.ready()
   .then(() => {
-    app.listen(config.port, '0.0.0.0', () => {
-      console.log(
-        `[Aathma Studio] Server listening on http://localhost:${config.port} | db=${db.mode} | storage=${storageProvider.mode} | ffmpeg=${config.ffmpegPath ? 'OK' : 'MISSING'} | chromium=${config.chromiumPath ? 'OK' : 'MISSING'}`
-      );
-    });
+    console.log(`[Aathma Studio] Database ready (${db.mode})`);
   })
   .catch((err) => {
     console.error('Failed to initialize database:', err);
-    process.exit(1);
   });

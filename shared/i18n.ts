@@ -2,6 +2,7 @@ import type {
   AnimationCategory,
   AnimationStyle,
   CameraShotType,
+  CharacterActionType,
   CharacterVisualStyle,
   ColorPaletteId,
   EmotionCategory,
@@ -81,6 +82,10 @@ export interface I18nStrings {
     preferredStyleLabel: string;
     extraContextLabel: string;
     extraContextPlaceholder: string;
+    customActionLabel: string;
+    customActionPlaceholder: string;
+    customActionHint: string;
+    previewPlanBtn: string;
     settingsHeading: string;
     formatLabel: string;
     qualityLabel: string;
@@ -233,6 +238,7 @@ export interface I18nStrings {
   textColors: Record<TypographyColorTheme, string>;
   textAnimations: Record<TypographyAnimation, string>;
   cameraShots: Record<CameraShotType, string>;
+  characterActions: Record<CharacterActionType, string>;
   storyStructures: Record<NarrativeStoryStructure, string>;
   transitions: Record<SceneTransitionType, string>;
 }
@@ -302,6 +308,12 @@ const EN: I18nStrings = {
     preferredStyleLabel: 'Preferred Visual Style (Optional)',
     extraContextLabel: 'Other Personal Context (Optional)',
     extraContextPlaceholder: 'e.g., we spent college evenings walking by Marina beach',
+    customActionLabel: 'Describe What Should Happen in Your Video',
+    customActionPlaceholder:
+      'Optional scene-by-scene directions in English, தமிழ், or Tanglish...\ne.g., Scene 1: Two friends walk under warm dusk light. Scene 2: They spot each other with surprise. Scene 3: They smile and run towards each other, hug emotionally, and he gently pats her head while rain falls. Dialogue: "I never forgot you"',
+    customActionHint:
+      'Write incidents, facial reactions, camera moves, dialogue quotes, or environmental actions. AI converts them into editable animated scenes without altering your original message.',
+    previewPlanBtn: 'Preview AI Scene & Action Plan',
     settingsHeading: 'Cinema Format, Music & Recipient Lock',
     formatLabel: 'Aspect Ratio',
     qualityLabel: 'Video Quality',
@@ -675,6 +687,25 @@ const EN: I18nStrings = {
     low_angle_hero: 'Low-Angle Skyward Hero Shot',
     pan_horizon: 'Sweeping Horizon Pan',
   },
+  characterActions: {
+    walking_in: 'Walking Towards Each Other',
+    running_towards: 'Running Towards Each Other',
+    standing_gaze: 'Standing & Warm Gaze',
+    looking_at_partner: 'Looking with Surprise & Emotion',
+    looking_back: 'Walking & Looking Back Tenderly',
+    holding_hands: 'Holding Hands',
+    hugging: 'Emotional Warm Hug',
+    patting_head: 'Gently Patting Head (Care & Comfort)',
+    talking_dialogue: 'Speaking Dialogue & Expressive Gesture',
+    dancing_sway: 'Gentle Dance & Sway',
+    sitting_together: 'Sitting Side by Side',
+    turning_around: 'Turning Around in Notice / Surprise',
+    kneeling_proposal: 'Kneeling Proposal with Ring Box',
+    romantic_kiss: 'Tender Romantic Kiss',
+    waving_celebrating: 'Waving & Joyful Celebration',
+    comfort_shoulder: 'Hand on Shoulder Comfort',
+    crying_comfort: 'Wiping Tears & Comforting Embrace',
+  },
   storyStructures: {
     visual_poetry: 'Poetic Visual Storytelling',
     short_film_arc: 'Complete 4-Act Short Film Story',
@@ -758,6 +789,12 @@ const TA: I18nStrings = {
     preferredStyleLabel: 'விருப்பமான காட்சி பாணி',
     extraContextLabel: 'கூடுதல் தனிப்பட்ட பின்னணி (விருப்பம்)',
     extraContextPlaceholder: 'எ.கா., கடற்கரையில் மாலை நேரத்தில் பேசிய நினைவுகள்',
+    customActionLabel: 'உங்கள் வீடியோவில் என்ன நடக்க வேண்டும் என்பதை விவரிக்கவும்',
+    customActionPlaceholder:
+      'தமிழ், ஆங்கிலம் அல்லது Tanglish-ல் காட்சிகளை விவரிக்கவும்...\nஎ.கா., முதலில் இருவரும் மழையில் நடந்து வருகிறார்கள். பிறகு ஆச்சரியத்துடன் பார்த்து புன்னகையுடன் ஓடி வந்து கட்டிப்பிடிக்கிறார்கள்; ஒருவர் அன்பாக தலையைத் தட்டிக்கொடுக்கிறார். வசனம்: "என்றும் உன்னோடு இருப்பேன்"',
+    customActionHint:
+      'கதாபாத்திர செயல்கள், முகபாவனைகள், கேமரா நகர்வுகள் & வசனங்களை எழுதுங்கள். உங்கள் அசல் செய்தி ஒரு எழுத்து கூட மாறாமல் தனி காட்சிகளாக உருவாகும்.',
+    previewPlanBtn: 'AI காட்சித் திட்டத்தை முன்னோட்டமிடு',
     settingsHeading: 'வீடியோ அளவு, இசை & பாதுகாப்பு',
     formatLabel: 'திரை விகிதம்',
     qualityLabel: 'வீடியோ தரம்',
@@ -1130,6 +1167,25 @@ const TA: I18nStrings = {
     gentle_orbit: 'மென்மையான 3D சுழல் காட்சி',
     low_angle_hero: 'கீழிருந்து வான் நோக்கும் காட்சி',
     pan_horizon: 'அடிவானப் பார்வை நகர்வு',
+  },
+  characterActions: {
+    walking_in: 'நடந்து அருகில் வருதல்',
+    running_towards: 'மகிழ்ச்சியுடன் ஓடி நெருங்குதல்',
+    standing_gaze: 'நின்று அன்பாகப் பார்த்தல்',
+    looking_at_partner: 'ஆச்சரியத்துடன் பார்த்தல்',
+    looking_back: 'நடந்து திரும்பிப் பார்த்தல்',
+    holding_hands: 'கைகோர்த்தல்',
+    hugging: 'உணர்வுப்பூர்வ கட்டிப்பிடித்தல்',
+    patting_head: 'அன்பாகத் தலையைத் தட்டிக்கொடுத்தல்',
+    talking_dialogue: 'உணர்வுடன் வசனம் பேசுதல்',
+    dancing_sway: 'இணக்கமாக ஆடுதல்',
+    sitting_together: 'அருகருகே அமர்ந்திருத்தல்',
+    turning_around: 'திரும்பிப் பார்த்து ஆச்சரியப்படுதல்',
+    kneeling_proposal: 'மண்டியிட்டு மோதிரம் அளித்தல்',
+    romantic_kiss: 'அன்பான முத்தம்',
+    waving_celebrating: 'கை அசைத்து கொண்டாடுதல்',
+    comfort_shoulder: 'தோள் சாய்ந்து ஆறுதல் அளித்தல்',
+    crying_comfort: 'கண்ணீர் துடைத்து அணைத்தல்',
   },
   storyStructures: {
     visual_poetry: 'கவிதை காட்சி ஓவியம்',

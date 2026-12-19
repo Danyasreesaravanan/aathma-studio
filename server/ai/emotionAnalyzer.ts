@@ -14,9 +14,11 @@ import type {
   EmotionCategory,
   EmotionScore,
   FacialExpressionType,
+  InstructionFeasibilityReport,
   LightingMood,
   MusicTrackId,
   NarrativeStoryStructure,
+  SceneActorRole,
   SceneBeat,
   SceneTransitionType,
   SceneVisualSettings,
@@ -1003,6 +1005,309 @@ function buildCharacterIdentityDNA(
   };
 }
 
+function splitIncidentClauses(rawText: string): string[] {
+  const quotes: string[] = [];
+  const masked = rawText.replace(/(["'“‘])([\s\S]*?)\1/g, (match) => {
+    const idx = quotes.length;
+    quotes.push(match);
+    return `__QUOTE_${idx}__`;
+  });
+
+  const normalized = masked
+    .replace(/\bScene\s*\d+\s*[:.-]?\s*/gi, '\n')
+    .replace(/(?:^|\n)\s*\d+\s*[.)]\s+/g, '\n')
+    .replace(/\s*(?:->|;|,\s*then\s+|,\s*next\s+|then\s+|next\s+|after that\s+|later\s+|finally\s+|and then\s+|and finally\s+|apram\s+|apro\s+|பிறகு\s+|அடுத்து\s+|கடைசியாக\s+)/gi, '\n')
+    .replace(/\s+and\s+(?=(?:they|he|she|one)\s+(?:run|hug|walk|hold|kiss|dance|sit|pat))/gi, '\n')
+    .replace(/([.!?])\s+/g, '$1\n');
+
+  return normalized
+    .split(/\r?\n+/)
+    .map((line) => line.replace(/__QUOTE_(\d+)__/g, (_, idx) => quotes[Number(idx)] || '').trim())
+    .filter((line) => line.length >= 2);
+}
+
+function normalizeBeatTiming(beats: SceneBeat[]): SceneBeat[] {
+  const count = Math.max(1, beats.length);
+  return beats.map((b, idx) => ({
+    ...b,
+    sceneIndex: idx,
+    phase: idx === 0 ? 'beginning' : idx === count - 1 ? 'ending' : idx === count - 2 ? 'climax' : 'middle',
+    startFraction: Number((idx / count).toFixed(4)),
+    endFraction: Number(((idx + 1) / count).toFixed(4)),
+  }));
+}
+
+function parseCustomIncidentDescription(
+  input: VideoInputPayload,
+  defaultDirection: {
+    environment: VisualEnvironment;
+    lighting: LightingMood;
+  },
+  seed: number
+): { beats: SceneBeat[]; report: InstructionFeasibilityReport } {
+  const raw = (input.optional.customActionInstructions || '').trim();
+  const baseVoiceNote =
+    'Dialogue quotes appear as speaker captions with animated lip articulation; neural voice cloning/TTS audio synthesis is unavailable within ₹0.';
+
+  if (!raw) {
+    return {
+      beats: [],
+      report: {
+        hasCustomInstructions: false,
+        interpretedSummary: 'Automatic creative direction based on message, relationship, and occasion.',
+        isAmbiguous: false,
+        supportedCount: 0,
+        warnings: [],
+        voiceLipSyncNote: baseVoiceNote,
+      },
+    };
+  }
+
+  const clauses = splitIncidentClauses(raw).slice(0, 8);
+  const recipientLower = input.recipientName.trim().toLowerCase();
+  const warnings: string[] = [];
+  const warningSet = new Set<string>();
+  const addWarning = (msg: string) => {
+    if (!warningSet.has(msg)) {
+      warningSet.add(msg);
+      warnings.push(msg);
+    }
+  };
+
+  let runningEnv: VisualEnvironment = defaultDirection.environment;
+  let runningLighting: LightingMood = defaultDirection.lighting;
+  let runningWeather: WeatherEffectType =
+    defaultDirection.environment === 'rainy_window' ||
+    defaultDirection.environment === 'rainy_neon_street' ||
+    defaultDirection.environment === 'monsoon_rooftop'
+      ? 'rain_puddles'
+      : 'fireflies';
+
+  const beats: SceneBeat[] = clauses.map((clause, idx) => {
+    const low = clause.toLowerCase();
+
+    // Extract quoted or spoken dialogue cleanly without modifying user text
+    let dialogueText: string | undefined;
+    let dialogueSpeaker: 'sender' | 'recipient' | undefined;
+    const quotedMatch = clause.match(/["“‘']([^"”’']{2,140})["”’']/);
+    if (quotedMatch) {
+      dialogueText = quotedMatch[1].trim();
+    } else {
+      const sayMatch = clause.match(/(?:\bsays?\b|\bspeaks?\b|\btells?\b|\bwhispered\b|\bsolra\b|\bசொல்கி(?:றாள்|றான்|றார்)|கூறுகி(?:றாள்|றான்|றார்))\s*[:,-]?\s*(.+)$/i);
+      if (sayMatch && sayMatch[1]) {
+        dialogueText = sayMatch[1].trim().slice(0, 140);
+      }
+    }
+
+    const mentionsRecipientAsActor =
+      (recipientLower.length >= 2 && new RegExp(`^\\s*${recipientLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|${recipientLower}.*(?:pats|hugs|smiles|cries|runs|walks|says|asks|looks)`, 'i').test(low)) ||
+      /\b(recipient|she|her|he|him|partner)\b\s+(?:pats|strokes|hugs|wipes|speaks|says|said|cries|smiles|looks|kneels|waves)/i.test(low) ||
+      /அவள்|அவன்|பெறுநர்/.test(low);
+    const mentionsSenderAsActor =
+      /\b(i|me|my|sender|character 1)\b\s+(?:pat|pats|hug|wipe|speak|say|said|kneel|give|hold|smile|run|walk)/i.test(low) ||
+      /\bpat(?:s|ting)?\s+(?:the other|their|his|her)\s+head/i.test(low) ||
+      /நான்|ஒருவர்/.test(low);
+    const mentionsBoth = /\b(both|they|each other|together|two characters)\b|இருவரும்|ஒருவரை ஒருவர்/.test(low);
+
+    let actorRole: SceneActorRole = 'both';
+    if (!mentionsBoth) {
+      if (mentionsRecipientAsActor && !mentionsSenderAsActor) {
+        actorRole = 'recipient_to_sender';
+      } else if (mentionsSenderAsActor) {
+        actorRole = 'sender_to_recipient';
+      }
+    }
+
+    if (dialogueText) {
+      const explicitRecipientSpeech =
+        (recipientLower.length >= 2 && new RegExp(`${recipientLower}.*(?:says|said|speaks|asks|whispers)`, 'i').test(low)) ||
+        /\b(she|he|recipient|partner)\b\s+(?:says|said|speaks|asks|whispers)/i.test(low) ||
+        /அவள்|அவன்|பெறுநர்/.test(low);
+      dialogueSpeaker = explicitRecipientSpeech || actorRole === 'recipient_to_sender' ? 'recipient' : 'sender';
+    }
+
+    // Action understanding (EN + Tamil + Tanglish)
+    let action: CharacterActionType = 'standing_gaze';
+    if (/\b(pat|pats|patting|caress|stroke)\b.*(?:head|hair)|(?:head|hair).*pat|தலைய|thalai/.test(low)) {
+      action = 'patting_head';
+      if (actorRole === 'both') actorRole = 'sender_to_recipient';
+    } else if (/kneel|ring|propos|மண்டியி|மோதிரம்/.test(low)) {
+      action = 'kneeling_proposal';
+    } else if (/\bkiss|forehead kiss|முத்த|mutham/.test(low)) {
+      action = 'romantic_kiss';
+    } else if (/\b(run|running|rush|sprint)\b|ஓடி|odi/.test(low)) {
+      action = 'running_towards';
+    } else if (/\b(hug|hugging|embrace|cuddle|hold tight)\b|அணை|கட்டிப்பிடி|katti pidi/.test(low)) {
+      action = 'hugging';
+    } else if (/\b(cry|crying|tears|sob|wipe)\b|அழு|கண்ணீர்|azhu/.test(low)) {
+      action = 'crying_comfort';
+      if (actorRole === 'both') actorRole = 'sender_to_recipient';
+    } else if (/shoulder|comfort|console|தோள்|ஆறுதல்/.test(low)) {
+      action = 'comfort_shoulder';
+    } else if (/hold.*hand|holding hands|கை கோர்|கைபிடி/.test(low)) {
+      action = 'holding_hands';
+    } else if (/\b(sit|seated|bench|couch|sofa)\b|அமர்|உட்கார்/.test(low)) {
+      action = 'sitting_together';
+    } else if (/\b(danc|sway|waltz|twirl)\b|ஆடு|நடனம்/.test(low)) {
+      action = 'dancing_sway';
+    } else if (/look back|turn back|walk away|leave|திரும்பி|பிரி/.test(low)) {
+      action = 'looking_back';
+    } else if (/turn around/.test(low)) {
+      action = 'turning_around';
+    } else if (/\b(notice|spot|spot each|realize)\b|கவனி/.test(low)) {
+      action = 'looking_at_partner';
+    } else if (/\b(wave|cheer|celebrat|high five|clap)\b|கை அசை|கொண்டா/.test(low)) {
+      action = 'waving_celebrating';
+    } else if (dialogueText || /\b(talk|speak|chat|ask|reply|whisper)\b|பேசு|பேச|சொல்/.test(low)) {
+      action = 'talking_dialogue';
+    } else if (/\b(look|gaze|stare|eye contact)\b|பார்/.test(low)) {
+      action = 'looking_at_partner';
+    } else if (/\b(walk|approach|enter|stroll|step)\b|நடந்து|நட/.test(low)) {
+      action = 'walking_in';
+    }
+
+    // Expression understanding
+    let expression: FacialExpressionType = 'smiling';
+    if (/surpris|shock|amaz|wow|stun|ஆச்சரிய|திகை/.test(low)) {
+      expression = 'touched_amazed';
+    } else if (/laugh|giggle|chuckle|burst.*joy|சிரி|sirippu/.test(low)) {
+      expression = 'laughing';
+    } else if (/cry|tear|sad|sob|pain|hurt|அழு|கண்ணீர்|சோகம்/.test(low)) {
+      expression = 'teary_sad';
+    } else if (/close.*eye|bliss|relief|கண் மூடி/.test(low)) {
+      expression = 'blissful_closed';
+    } else if (/pat|calm|gentle|peace|அமைதி|சாந்த/.test(low)) {
+      expression = 'peaceful_calm';
+    } else if (/tender|warm|blush|affection|அன்பு/.test(low)) {
+      expression = 'tender_gaze';
+    }
+
+    // Environment & Weather inference per clause
+    const prevEnv = runningEnv;
+    if (/rain|rainy|storm|drizzle|monsoon|மழை|mazhai/.test(low)) {
+      runningEnv = /street|city|neon|road|வீதி|நகர/.test(low) ? 'rainy_neon_street' : 'rainy_window';
+      runningLighting = 'soft_rain_overcast';
+    } else if (/beach|waves|ocean|sea|shore|கடற்கரை|கடல்/.test(low)) {
+      runningEnv = /night|star|moon|இரவு|நிலா/.test(low) ? 'starry_shoreline' : 'sunlit_beach';
+      runningLighting = runningEnv === 'sunlit_beach' ? 'golden_hour' : 'moonlit_silver';
+    } else if (/waterfall|cascade|stream|அருவி/.test(low)) {
+      runningEnv = 'emerald_waterfall';
+      runningLighting = 'golden_hour';
+    } else if (/garden|flowers|petals|blossom|பூ|தோட்டம்/.test(low)) {
+      runningEnv = /candle|night|evening/.test(low) ? 'candlelight_garden' : 'cherry_blossom_breeze';
+      runningLighting = 'candlelight_warm';
+    } else if (/home|indoor|room|couch|window|வீடு|அறை/.test(low)) {
+      runningEnv = 'cozy_indoor_window';
+      runningLighting = 'candlelight_warm';
+    } else if (/castle|kingdom|fantasy|magic|dream/.test(low)) {
+      runningEnv = 'fantasy_kingdom';
+      runningLighting = 'prism_rainbow_mist';
+    } else if (/sunrise|dawn|morning|sunlight|meadow/.test(low)) {
+      runningEnv = 'golden_meadow';
+      runningLighting = 'golden_hour';
+    } else if (/star|night|moon|sky|galaxy|வானம்|நட்சத்திரம்/.test(low)) {
+      runningEnv = 'starry_shoreline';
+      runningLighting = 'moonlit_silver';
+    }
+
+    if (/rain|storm|drizzle|மழை|mazhai/.test(low)) runningWeather = 'rain_puddles';
+    else if (/snow|winter|பனி/.test(low)) runningWeather = 'snowflakes';
+    else if (/petal|blossom|flower|பூ/.test(low)) runningWeather = 'sakura_petals';
+    else if (/firework|sparkle|celebrat|பட்டாசு/.test(low)) runningWeather = 'fireworks';
+    else if (/lantern|விளக்கு/.test(low)) runningWeather = 'floating_lanterns';
+    else if (/star|night|moon/.test(low)) runningWeather = 'stars_glow';
+    else if (/sun|day|beach|cloud/.test(low)) runningWeather = 'clouds_godrays';
+    const weatherEffect: WeatherEffectType = runningWeather;
+
+    let cameraShot: CameraShotType =
+      action === 'patting_head' || action === 'crying_comfort' || action === 'talking_dialogue'
+        ? 'emotional_closeup'
+        : action === 'running_towards' || action === 'looking_back'
+          ? 'follow_character'
+          : action === 'walking_in'
+            ? 'wide_establishing'
+            : action === 'hugging' || action === 'romantic_kiss'
+              ? 'dolly_push_in'
+              : 'medium_two_shot';
+
+    if (/extreme close|tight close|eyes close/.test(low)) cameraShot = 'extreme_closeup';
+    else if (/close\s?-?\s?up|closeup/.test(low)) cameraShot = 'emotional_closeup';
+    else if (/wide shot|wide view|panorama/.test(low)) cameraShot = 'wide_establishing';
+    else if (/orbit|circle around/.test(low)) cameraShot = 'gentle_orbit';
+    else if (/follow|tracking/.test(low)) cameraShot = 'follow_character';
+    else if (/zoom in|push in/.test(low)) cameraShot = 'dolly_push_in';
+
+    let transitionIn: SceneTransitionType =
+      idx === 0 ? 'smooth_dissolve' : pickConnectedTransition(prevEnv, runningEnv, seed + idx);
+    if (/rain.*blossom|rain.*flower/.test(low)) transitionIn = 'rain_to_blossoms';
+    else if (/portal|step into/.test(low)) transitionIn = 'portal_walkthrough';
+
+    // Feasibility checks (never silently pretend impossible photoreal props render cleanly)
+    if (/\b(car|bike|motorcycle|train|airplane|helicopter|bus|drive|driving)\b|கார்|பைக்/.test(low)) {
+      addWarning('Vehicles (car/bike/train) cannot be rendered in custom 3D motion on ₹0 Canvas/WebGL; characters walk/run smoothly in the requested setting instead.');
+    }
+    if (/\b(crowd|100 people|audience|party of 10|multiple friends)\b|கூட்டம்/.test(low)) {
+      addWarning('Large crowds (more than 2 articulated characters) are not rigged in ₹0 Canvas/WebGL; focus centers on the two main characters.');
+    }
+    if (/\b(dog|cat|puppy|horse|bird|pet)\b|நாய்|பூனை/.test(low)) {
+      addWarning('Articulated animal characters cannot be animated at ₹0; emotional focus remains on the human pair.');
+    }
+    if (/\b(sword fight|explosion|burn|firestorm|underwater swim)\b/.test(low)) {
+      addWarning('Complex physics stunts (explosions/combats/underwater swimming) are simplified into stylized particle/lighting choreography.');
+    }
+
+    return {
+      sceneIndex: idx,
+      phase: idx === 0 ? 'beginning' : idx === clauses.length - 1 ? 'ending' : idx === clauses.length - 2 ? 'climax' : 'middle',
+      startFraction: Number((idx / clauses.length).toFixed(4)),
+      endFraction: Number(((idx + 1) / clauses.length).toFixed(4)),
+      environment: runningEnv,
+      lighting: runningLighting,
+      cameraShot,
+      characterAction: action,
+      expression,
+      weatherEffect,
+      transitionIn,
+      actorRole,
+      dialogueSpeaker,
+      dialogueText,
+      sourceClause: clause,
+      storyCaptionHint: clause.slice(0, 96),
+    };
+  });
+
+  const allUnmapped =
+    clauses.length === 1 &&
+    raw.split(/\s+/).length < 5 &&
+    beats[0].characterAction === 'standing_gaze' &&
+    !beats[0].dialogueText;
+
+  if (dialogueTextExists(beats)) {
+    addWarning(baseVoiceNote);
+  }
+
+  return {
+    beats,
+    report: {
+      hasCustomInstructions: true,
+      interpretedSummary: `Parsed ${beats.length} ordered incident scene${beats.length > 1 ? 's' : ''}: ${beats
+        .map((b, i) => `S${i + 1} (${b.characterAction.replace(/_/g, ' ')})`)
+        .join(' → ')}.`,
+      isAmbiguous: allUnmapped,
+      clarificationPrompt: allUnmapped
+        ? 'Your scene instruction is quite brief ("' + raw + '"). Try specifying step-by-step actions (first, then, finally), expressions, or quoted dialogue for richer choreography.'
+        : undefined,
+      supportedCount: beats.length,
+      warnings,
+      voiceLipSyncNote: baseVoiceNote,
+    },
+  };
+}
+
+function dialogueTextExists(beats: SceneBeat[]): boolean {
+  return beats.some((b) => Boolean(b.dialogueText));
+}
+
 function pickConnectedTransition(
   prevEnv: VisualEnvironment,
   nextEnv: VisualEnvironment,
@@ -1522,7 +1827,18 @@ export async function analyzeEmotionalContext(
   const recommendedTypography = chooseTypographyDirection(input, primaryEmotion, dynamic);
   const characterSeed = crypto.randomInt(1000, 999999);
   const characterDNA = buildCharacterIdentityDNA(input, primaryEmotion, dynamic, characterSeed);
-  const storyboard = buildMultiSceneStoryboard(input, primaryEmotion, dynamic, direction, storyStructure, creativeSeed);
+  const { beats: customBeats, report: instructionReport } = parseCustomIncidentDescription(input, direction, creativeSeed);
+  const storyboard =
+    input.optional.customStoryboardOverride && input.optional.customStoryboardOverride.length > 0
+      ? normalizeBeatTiming(input.optional.customStoryboardOverride)
+      : customBeats.length > 0
+        ? customBeats
+        : buildMultiSceneStoryboard(input, primaryEmotion, dynamic, direction, storyStructure, creativeSeed);
+
+  if (customBeats.length > 0 || (input.optional.customStoryboardOverride && input.optional.customStoryboardOverride.length > 0)) {
+    direction.environment = storyboard[0].environment;
+    direction.lighting = storyboard[0].lighting;
+  }
 
   const secondaryDescEn = secondaryEmotion ? ` blended with undertones of ${secondaryEmotion.replace(/_/g, ' ')}` : '';
   const contextSummaryEn = `Emotional reading detects ${primaryEmotion.replace(/_/g, ' ')}${secondaryDescEn} expressed through ${dynamic.replace(/_/g, ' ')} for ${input.recipientName} (${input.occasion}). Directed as a ${storyStructure.replace(/_/g, ' ')} in ${recommendedAnimationCategory.replace(/_/g, ' ')} across ${storyboard.length} unique scenes.`;
@@ -1556,6 +1872,7 @@ export async function analyzeEmotionalContext(
     recommendedTypography,
     characterDNA,
     storyboard,
+    instructionReport,
     recommendedFormat,
     recommendedQuality: '1080p',
     recommendedDurationSeconds,
@@ -1599,6 +1916,9 @@ export function buildDefaultVisualSettings(
     storyStructure: analysis.recommendedStoryStructure || 'short_film_arc',
     typography: analysis.recommendedTypography,
     characterDNA: analysis.characterDNA,
-    storyboard: analysis.storyboard,
+    storyboard:
+      input.optional.customStoryboardOverride && input.optional.customStoryboardOverride.length > 0
+        ? normalizeBeatTiming(input.optional.customStoryboardOverride)
+        : analysis.storyboard,
   };
 }

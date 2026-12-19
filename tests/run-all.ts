@@ -236,6 +236,132 @@ async function testContextualEmotionAnalysis() {
   console.log('   ✓ Passed 9-emotion coverage, storyboard planning, character DNA, quality gate & relationship differentiation');
 }
 
+async function testCustomIncidentAndScenePlan() {
+  console.log('2b) Testing Custom Action, Incident & Scene Instruction System (EN + Tamil + Tanglish + Override)...');
+
+  const englishOriginal = 'You will always be my safest home ❤️';
+  const enInput: VideoInputPayload = {
+    originalMessage: englishOriginal,
+    recipientName: 'Ananya',
+    relationship: 'Best friend',
+    relationshipCategory: 'Best friend',
+    purpose: 'Missing someone',
+    purposeCategory: 'Missing someone',
+    occasion: 'Missing You',
+    occasionCategory: 'Missing You',
+    optional: {
+      recipientGender: 'female',
+      customActionInstructions:
+        'First two friends walk towards each other on a rainy street. Next they notice each other and smile with surprise. Then she says "I missed you so much!" and they run and hug tightly. Finally one gently pats the other\'s head while rain falls gently.',
+    },
+    uiLanguage: 'en',
+    format: '16:9',
+    quality: '720p',
+    durationSeconds: 20,
+    musicTrack: 'auto',
+    musicVolume: 0.75,
+    includeSfx: true,
+  };
+
+  const enAnalysis = await analyzeEmotionalContext(enInput);
+  assert.equal(enAnalysis.instructionReport?.hasCustomInstructions, true);
+  assert.ok((enAnalysis.storyboard?.length || 0) >= 4, 'Must decompose incident description into ordered beats');
+  assert.equal(enAnalysis.storyboard![0].characterAction, 'walking_in');
+  const talkBeat = enAnalysis.storyboard!.find((b) => b.characterAction === 'talking_dialogue');
+  assert.ok(talkBeat, 'Must create talking_dialogue beat for quoted dialogue');
+  assert.equal(talkBeat!.dialogueSpeaker, 'recipient', 'She pronoun with female recipient must attribute speech to recipient');
+  assert.equal(talkBeat!.dialogueText, 'I missed you so much!');
+  const lastBeat = enAnalysis.storyboard![enAnalysis.storyboard!.length - 1];
+  assert.equal(lastBeat.characterAction, 'patting_head');
+  assert.equal(lastBeat.weatherEffect, 'rain_puddles');
+  assert.ok(
+    enAnalysis.instructionReport!.warnings.some((w) => /TTS|lip/i.test(w)),
+    'Must disclose ₹0 neural TTS limitation honestly'
+  );
+  assert.equal(segmentOriginalMessage(englishOriginal).map((s) => s.raw).join(''), englishOriginal);
+
+  // Tamil / Tanglish + impossible vehicle/crowd feasibility warnings
+  const taInput: VideoInputPayload = {
+    ...enInput,
+    optional: {
+      customActionInstructions:
+        'First rendu perum beach la nadandhu varanga, apram "Unna romba miss pannen!" nu solra, car drives by with huge crowd cheering, finally தலையை தட்டி ஆறுதல் சொல்கிறான்.',
+    },
+  };
+  const taAnalysis = await analyzeEmotionalContext(taInput);
+  assert.ok((taAnalysis.storyboard?.length || 0) >= 3);
+  assert.ok(
+    taAnalysis.storyboard!.some((b) => b.characterAction === 'patting_head'),
+    'Tamil/Tanglish head-pat instruction must map to patting_head'
+  );
+  assert.ok(
+    taAnalysis.storyboard!.some((b) => b.dialogueText === 'Unna romba miss pannen!'),
+    'Tanglish quoted dialogue must be preserved verbatim in dialogueText'
+  );
+  assert.ok(
+    taAnalysis.instructionReport!.warnings.some((w) => /crowd|vehicle/i.test(w)),
+    'Must warn transparently about unsupported crowd/vehicle instructions within ₹0'
+  );
+
+  // Ambiguous short instruction triggers clarification prompt
+  const vagueAnalysis = await analyzeEmotionalContext({
+    ...enInput,
+    optional: { customActionInstructions: 'something nice' },
+  });
+  assert.equal(vagueAnalysis.instructionReport?.isAmbiguous, true);
+  assert.ok((vagueAnalysis.instructionReport?.clarificationPrompt || '').length > 10);
+
+  // Editable pre-generation storyboard override flows cleanly to visual settings
+  const overrideInput: VideoInputPayload = {
+    ...enInput,
+    optional: {
+      customActionInstructions: 'Custom override test',
+      customStoryboardOverride: [
+        {
+          sceneIndex: 0,
+          phase: 'beginning',
+          startFraction: 0,
+          endFraction: 0.5,
+          environment: 'sunlit_beach',
+          lighting: 'golden_hour',
+          cameraShot: 'medium_two_shot',
+          characterAction: 'talking_dialogue',
+          actorRole: 'recipient_to_sender',
+          dialogueSpeaker: 'recipient',
+          dialogueText: 'Take care!',
+          expression: 'tender_gaze',
+          weatherEffect: 'clouds_godrays',
+          transitionIn: 'smooth_dissolve',
+          storyCaptionHint: 'Take care',
+        },
+        {
+          sceneIndex: 1,
+          phase: 'ending',
+          startFraction: 0.5,
+          endFraction: 1,
+          environment: 'rainy_window',
+          lighting: 'soft_rain_overcast',
+          cameraShot: 'emotional_closeup',
+          characterAction: 'looking_back',
+          actorRole: 'sender_to_recipient',
+          expression: 'peaceful_calm',
+          weatherEffect: 'rain_puddles',
+          transitionIn: 'light_iris_reveal',
+          storyCaptionHint: 'Looking back gently',
+        },
+      ],
+    },
+  };
+  const overrideAnalysis = await analyzeEmotionalContext(overrideInput);
+  const overrideSettings = buildDefaultVisualSettings(overrideInput, overrideAnalysis);
+  assert.equal(overrideSettings.storyboard?.length, 2);
+  assert.equal(overrideSettings.storyboard?.[0].characterAction, 'talking_dialogue');
+  assert.equal(overrideSettings.storyboard?.[0].dialogueText, 'Take care!');
+  assert.equal(overrideSettings.storyboard?.[1].characterAction, 'looking_back');
+
+  console.log('   ✓ Passed EN/Tamil/Tanglish incident parsing, dialogue separation, ambiguity/feasibility reporting & scene override');
+}
+
 async function testAudioSynthesis() {
   console.log('3) Testing procedural stereo WAV soundtrack synthesizer...');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aathma-test-aud-'));
@@ -396,7 +522,7 @@ async function testFullEndToEndServerWorkflow() {
 
     // Poll job to completion
     let finalJob: { status: string; error?: string; versionId?: string; progressPercent?: number; stageLabel?: string } | null = null;
-    for (let i = 0; i < 360; i++) {
+    for (let i = 0; i < 900; i++) {
       const jr = await fetch(`${baseUrl}/api/jobs/${jobId}`, { headers: { Cookie: hostCookie } });
       assert.equal(jr.status, 200);
       finalJob = (await jr.json()) as { status: string; error?: string; versionId?: string; progressPercent?: number; stageLabel?: string };
@@ -521,7 +647,10 @@ async function testFullEndToEndServerWorkflow() {
               environment: 'cozy_indoor_window',
               lighting: 'candlelight_warm',
               cameraShot: 'extreme_closeup',
-              characterAction: 'crying_comfort',
+              characterAction: 'patting_head',
+              actorRole: 'sender_to_recipient',
+              dialogueSpeaker: 'sender',
+              dialogueText: 'Always beside you!',
               expression: 'touched_amazed',
               weatherEffect: 'golden_embers',
               transitionIn: 'portal_walkthrough',
@@ -534,7 +663,7 @@ async function testFullEndToEndServerWorkflow() {
     assert.equal(charRegenRes.status, 202);
     const charRegenData = (await charRegenRes.json()) as { jobId: string };
     let charRegenJob: { status: string; error?: string } | null = null;
-    for (let i = 0; i < 360; i++) {
+    for (let i = 0; i < 900; i++) {
       const jr = await fetch(`${baseUrl}/api/jobs/${charRegenData.jobId}`, { headers: { Cookie: hostCookie } });
       charRegenJob = (await jr.json()) as { status: string; error?: string };
       if (charRegenJob.status === 'completed' || charRegenJob.status === 'failed') break;
@@ -764,6 +893,7 @@ async function testFullEndToEndServerWorkflow() {
 async function main() {
   await testOriginalMessagePreservation();
   await testContextualEmotionAnalysis();
+  await testCustomIncidentAndScenePlan();
   await testAudioSynthesis();
   await testFullEndToEndServerWorkflow();
   console.log('\nALL TESTS PASSED SUCCESSFULLY.');

@@ -13,19 +13,32 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
+  Plus,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  Film,
+  MessageSquareQuote,
+  AlertTriangle,
 } from 'lucide-react';
 import type {
   AnimationCategory,
   AnimationStyle,
+  CameraShotType,
+  CharacterActionType,
   CharacterVisualStyle,
   ColorPaletteId,
   EmotionAnalysis,
+  FacialExpressionType,
   LightingMood,
   MusicTrackId,
   NarrativeStoryStructure,
   OccasionType,
   PurposeType,
   RelationshipType,
+  SceneActorRole,
+  SceneBeat,
+  SceneTransitionType,
   SystemCapabilities,
   TypographyAnimation,
   TypographyColorTheme,
@@ -36,6 +49,7 @@ import type {
   VideoInputPayload,
   VideoQuality,
   VisualEnvironment,
+  WeatherEffectType,
 } from '../../shared/types';
 import { getI18n } from '../../shared/i18n';
 import { analyzeMessage, getAudioPreviewUrl } from '../api/client';
@@ -232,6 +246,82 @@ const TEXT_ANIMATION_OPTIONS: TypographyAnimation[] = [
   'soft_glow_bloom',
 ];
 
+const CHAR_ACTION_OPTIONS: CharacterActionType[] = [
+  'walking_in',
+  'running_towards',
+  'standing_gaze',
+  'looking_at_partner',
+  'looking_back',
+  'holding_hands',
+  'hugging',
+  'patting_head',
+  'talking_dialogue',
+  'dancing_sway',
+  'sitting_together',
+  'turning_around',
+  'kneeling_proposal',
+  'romantic_kiss',
+  'waving_celebrating',
+  'comfort_shoulder',
+  'crying_comfort',
+];
+
+const EXPRESSION_OPTIONS: FacialExpressionType[] = [
+  'smiling',
+  'tender_gaze',
+  'laughing',
+  'touched_amazed',
+  'teary_sad',
+  'blissful_closed',
+  'peaceful_calm',
+];
+
+const CAMERA_SHOT_OPTIONS: CameraShotType[] = [
+  'wide_establishing',
+  'medium_two_shot',
+  'tracking_side',
+  'dolly_push_in',
+  'emotional_closeup',
+  'extreme_closeup',
+  'follow_character',
+  'gentle_orbit',
+  'low_angle_hero',
+  'pan_horizon',
+];
+
+const WEATHER_EFFECT_OPTIONS: WeatherEffectType[] = [
+  'stars_glow',
+  'rain_puddles',
+  'snowflakes',
+  'sakura_petals',
+  'floating_lanterns',
+  'fireflies',
+  'golden_embers',
+  'clouds_godrays',
+  'fireworks',
+];
+
+const TRANSITION_OPTIONS: SceneTransitionType[] = [
+  'smooth_dissolve',
+  'stars_to_particles',
+  'rain_to_blossoms',
+  'light_iris_reveal',
+  'portal_walkthrough',
+  'petal_sweep',
+  'golden_dissolve',
+];
+
+function normalizeStoryboardFractions(beats: SceneBeat[]): SceneBeat[] {
+  if (beats.length === 0) return [];
+  return beats.map((beat, idx) => ({
+    ...beat,
+    sceneIndex: idx,
+    phase: idx === 0 ? 'beginning' : idx === beats.length - 1 ? 'ending' : 'middle',
+    startFraction: Number((idx / beats.length).toFixed(4)),
+    endFraction: Number(((idx + 1) / beats.length).toFixed(4)),
+  }));
+}
+
 interface CreateStudioProps {
   uiLanguage: UILanguage;
   capabilities: SystemCapabilities | null;
@@ -286,6 +376,8 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const [preferredTextColor, setPreferredTextColor] = useState<TypographyColorTheme>('auto_palette');
   const [preferredTextAnimation, setPreferredTextAnimation] = useState<TypographyAnimation>('cinematic_fade');
   const [extraPersonalContext, setExtraPersonalContext] = useState('');
+  const [customActionInstructions, setCustomActionInstructions] = useState('');
+  const [editableStoryboard, setEditableStoryboard] = useState<SceneBeat[] | null>(null);
 
   // Cinema & audio settings
   const [format, setFormat] = useState<VideoFormat | 'auto'>('auto');
@@ -334,6 +426,8 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setPreferredTextColor('auto_palette');
     setPreferredTextAnimation('cinematic_fade');
     setExtraPersonalContext('');
+    setCustomActionInstructions('');
+    setEditableStoryboard(null);
     setFormat('auto');
     setQuality('auto');
     setDurationMode('auto');
@@ -361,11 +455,15 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setPlayingAudio(false);
   };
 
-  const buildInputPayload = (): VideoInputPayload => {
+  const buildInputPayload = (includeStoryboardOverride = true): VideoInputPayload => {
     const resolvedRelationship =
       relationshipCategory === 'Custom' ? customRelationship.trim() : relationshipCategory;
     const resolvedPurpose = purposeCategory === 'Custom' ? customPurpose.trim() : purposeCategory;
     const resolvedOccasion = occasionCategory === 'Custom' ? customOccasion.trim() : occasionCategory;
+    const normalizedOverride =
+      includeStoryboardOverride && editableStoryboard && editableStoryboard.length > 0
+        ? normalizeStoryboardFractions(editableStoryboard)
+        : undefined;
 
     return {
       originalMessage, // Passed 100% verbatim—never trimmed or modified!
@@ -394,6 +492,8 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
           textAnimation: preferredTextAnimation,
         },
         extraPersonalContext: extraPersonalContext.trim() || undefined,
+        customActionInstructions: customActionInstructions.trim() || undefined,
+        customStoryboardOverride: normalizedOverride,
       },
       uiLanguage,
       format,
@@ -430,7 +530,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
       return;
     }
     setError(null);
-    const payload = buildInputPayload();
+    const payload = buildInputPayload(false);
     if (!payload.originalMessage.trim() || !payload.recipientName || !payload.relationship) {
       setError(t.create.requiredError);
       return;
@@ -439,11 +539,75 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     try {
       const res = await analyzeMessage(payload);
       setPreviewAnalysis(res.analysis);
+      setEditableStoryboard(
+        res.analysis.storyboard && res.analysis.storyboard.length > 0
+          ? res.analysis.storyboard.map((b) => ({ ...b }))
+          : null
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Analysis failed');
     } finally {
       setAnalyzingPreview(false);
     }
+  };
+
+  const updateEditableBeat = (index: number, patch: Partial<SceneBeat>) => {
+    setEditableStoryboard((prev) => {
+      if (!prev) return prev;
+      const next = prev.map((b, idx) => (idx === index ? { ...b, ...patch } : b));
+      return normalizeStoryboardFractions(next);
+    });
+  };
+
+  const moveEditableBeat = (index: number, delta: -1 | 1) => {
+    setEditableStoryboard((prev) => {
+      if (!prev) return prev;
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return normalizeStoryboardFractions(next);
+    });
+  };
+
+  const removeEditableBeat = (index: number) => {
+    setEditableStoryboard((prev) => {
+      if (!prev || prev.length <= 1) return prev;
+      const next = prev.filter((_, idx) => idx !== index);
+      return normalizeStoryboardFractions(next);
+    });
+  };
+
+  const addEditableBeat = () => {
+    setEditableStoryboard((prev) => {
+      const base = prev || previewAnalysis?.storyboard || [];
+      const template: SceneBeat = base[base.length - 1]
+        ? { ...base[base.length - 1] }
+        : {
+            sceneIndex: 0,
+            phase: 'middle',
+            startFraction: 0,
+            endFraction: 1,
+            environment: previewAnalysis?.recommendedEnvironment || 'starry_shoreline',
+            lighting: previewAnalysis?.recommendedLighting || 'candlelight_warm',
+            cameraShot: 'medium_two_shot',
+            characterAction: 'standing_gaze',
+            actorRole: 'both',
+            expression: 'smiling',
+            weatherEffect: 'stars_glow',
+            transitionIn: 'smooth_dissolve',
+            storyCaptionHint: '',
+          };
+      return normalizeStoryboardFractions([
+        ...base,
+        {
+          ...template,
+          dialogueText: undefined,
+          sourceClause: undefined,
+        },
+      ]);
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -640,7 +804,28 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
           </div>
 
-          {/* Preview AI Emotion Reading Button */}
+          {/* Custom Incident & Action Instruction Description */}
+          <div className="mt-5 rounded-2xl border border-amber-400/20 bg-black/30 p-4">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-sm font-medium text-amber-200">
+                <Film className="h-4 w-4 shrink-0" />
+                <span>{t.create.customActionLabel}</span>
+              </label>
+              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] text-stone-300">
+                EN · தமிழ் · Tanglish
+              </span>
+            </div>
+            <textarea
+              rows={4}
+              value={customActionInstructions}
+              onChange={(e) => setCustomActionInstructions(e.target.value)}
+              placeholder={t.create.customActionPlaceholder}
+              className="w-full rounded-xl border border-white/15 bg-black/45 p-3.5 text-sm leading-relaxed text-stone-100 outline-none transition placeholder:text-stone-500 focus:border-amber-400/70"
+            />
+            <p className="mt-1.5 text-[11px] leading-relaxed text-stone-400">{t.create.customActionHint}</p>
+          </div>
+
+          {/* Preview AI Emotion & Action Plan Button */}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
             <button
               type="button"
@@ -649,7 +834,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               className="inline-flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-400/10 px-4 py-2 text-xs font-medium text-amber-200 transition hover:bg-amber-400/20 disabled:opacity-50"
             >
               <Wand2 className="h-3.5 w-3.5" />
-              <span>{analyzingPreview ? t.create.analyzingLabel : 'Preview AI Emotional Direction'}</span>
+              <span>{analyzingPreview ? t.create.analyzingLabel : t.create.previewPlanBtn}</span>
             </button>
             {previewAnalysis && (
               <span className="text-xs text-stone-400">
@@ -706,22 +891,282 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 </div>
               )}
 
-              {previewAnalysis.storyboard && previewAnalysis.storyboard.length > 0 && (
-                <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
-                  {previewAnalysis.storyboard.map((beat) => (
-                    <div key={beat.sceneIndex} className="rounded-xl border border-white/10 bg-black/40 p-2 text-[10px]">
-                      <div className="flex items-center justify-between font-semibold text-amber-200">
-                        <span className="capitalize">
-                          Scene {beat.sceneIndex + 1} · {beat.phase}
-                        </span>
-                        <span className="text-stone-300">{beat.characterAction.replace(/_/g, ' ')}</span>
-                      </div>
-                      <div className="mt-0.5 truncate text-stone-400">
-                        {t.environments[beat.environment]} · {t.cameraShots[beat.cameraShot]}
-                        {beat.transitionIn ? ` · ${t.transitions[beat.transitionIn]}` : ''}
-                      </div>
+              {/* Interpreted Incident & ₹0 Feasibility Warnings */}
+              {previewAnalysis.instructionReport?.hasCustomInstructions && (
+                <div className="mt-3 space-y-2 rounded-xl border border-white/10 bg-black/35 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-emerald-300">
+                      Interpreted Scene Plan ({previewAnalysis.instructionReport.supportedCount} animated beats ·{' '}
+                      {(editableStoryboard || previewAnalysis.storyboard || []).length} scenes)
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-stone-300">
+                    {previewAnalysis.instructionReport.interpretedSummary}
+                  </p>
+                  <p className="text-[10px] text-stone-400">
+                    {previewAnalysis.instructionReport.voiceLipSyncNote}
+                  </p>
+                  {(editableStoryboard || previewAnalysis.storyboard || []).some((b) => Boolean(b.dialogueText)) && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {(editableStoryboard || previewAnalysis.storyboard || [])
+                        .filter((b) => Boolean(b.dialogueText))
+                        .map((b, idx) => (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] text-amber-100"
+                          >
+                            <MessageSquareQuote className="h-3 w-3 text-amber-300" />
+                            <span>
+                              Scene {b.sceneIndex + 1} ·{' '}
+                              {b.dialogueSpeaker === 'recipient' ? recipientName || 'Recipient' : 'You'}: “
+                              {b.dialogueText}”
+                            </span>
+                          </span>
+                        ))}
                     </div>
-                  ))}
+                  )}
+                  {previewAnalysis.instructionReport.isAmbiguous &&
+                    previewAnalysis.instructionReport.clarificationPrompt && (
+                      <div className="flex items-start gap-2 rounded-lg border border-sky-400/30 bg-sky-500/10 p-2 text-[11px] text-sky-200">
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>{previewAnalysis.instructionReport.clarificationPrompt}</span>
+                      </div>
+                    )}
+                  {previewAnalysis.instructionReport.warnings.length > 0 && (
+                    <div className="space-y-1 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-amber-200">
+                      {previewAnalysis.instructionReport.warnings.map((w, idx) => (
+                        <div key={idx} className="flex items-start gap-1.5">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                          <span>{w}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Pre-Generation Editable Scene-by-Scene Timeline */}
+              {editableStoryboard && editableStoryboard.length > 0 && (
+                <div className="mt-3 space-y-2.5 border-t border-white/10 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-amber-200">
+                      Editable Action-by-Action Scene Plan ({editableStoryboard.length} scenes)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleAnalyzePreview}
+                        disabled={analyzingPreview}
+                        className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10px] font-medium text-amber-200 hover:bg-amber-400/20 disabled:opacity-50"
+                      >
+                        Regenerate Plan from Text
+                      </button>
+                      <button
+                        type="button"
+                        onClick={addEditableBeat}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-medium text-emerald-200 hover:bg-emerald-400/20"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>Add Scene</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2.5">
+                    {editableStoryboard.map((beat, idx) => (
+                      <div key={idx} className="rounded-xl border border-white/10 bg-black/45 p-3 text-[11px]">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-amber-200">
+                            Scene {idx + 1} · {beat.phase}
+                            {beat.sourceClause ? (
+                              <span className="ml-2 font-normal text-stone-400">“{beat.sourceClause}”</span>
+                            ) : null}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => moveEditableBeat(idx, -1)}
+                              disabled={idx === 0}
+                              className="rounded border border-white/10 p-1 text-stone-300 hover:bg-white/10 disabled:opacity-30"
+                              title="Move up"
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveEditableBeat(idx, 1)}
+                              disabled={idx === editableStoryboard.length - 1}
+                              className="rounded border border-white/10 p-1 text-stone-300 hover:bg-white/10 disabled:opacity-30"
+                              title="Move down"
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeEditableBeat(idx)}
+                              disabled={editableStoryboard.length <= 1}
+                              className="rounded border border-rose-500/20 p-1 text-rose-300 hover:bg-rose-500/15 disabled:opacity-30"
+                              title="Remove scene"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid gap-2 sm:grid-cols-4">
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-stone-400">Action</label>
+                            <select
+                              value={beat.characterAction}
+                              onChange={(e) =>
+                                updateEditableBeat(idx, { characterAction: e.target.value as CharacterActionType })
+                              }
+                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                            >
+                              {CHAR_ACTION_OPTIONS.map((act) => (
+                                <option key={act} value={act}>
+                                  {t.characterActions[act]}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-stone-400">Who Performs Action</label>
+                            <select
+                              value={beat.actorRole || 'both'}
+                              onChange={(e) =>
+                                updateEditableBeat(idx, { actorRole: e.target.value as SceneActorRole })
+                              }
+                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                            >
+                              <option value="both">Both Characters</option>
+                              <option value="sender_to_recipient">You → {recipientName || 'Recipient'}</option>
+                              <option value="recipient_to_sender">{recipientName || 'Recipient'} → You</option>
+                              <option value="sender">You Only</option>
+                              <option value="recipient">{recipientName || 'Recipient'} Only</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-stone-400">Expression</label>
+                            <select
+                              value={beat.expression}
+                              onChange={(e) =>
+                                updateEditableBeat(idx, { expression: e.target.value as FacialExpressionType })
+                              }
+                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] capitalize text-white outline-none"
+                            >
+                              {EXPRESSION_OPTIONS.map((ex) => (
+                                <option key={ex} value={ex}>
+                                  {ex.replace(/_/g, ' ')}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-stone-400">Environment</label>
+                            <select
+                              value={beat.environment}
+                              onChange={(e) =>
+                                updateEditableBeat(idx, { environment: e.target.value as VisualEnvironment })
+                              }
+                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                            >
+                              {ENVIRONMENT_OPTIONS.filter((env) => env !== 'auto').map((env) => (
+                                <option key={env} value={env}>
+                                  {t.environments[env as VisualEnvironment]}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-stone-400">Camera Shot</label>
+                            <select
+                              value={beat.cameraShot}
+                              onChange={(e) =>
+                                updateEditableBeat(idx, { cameraShot: e.target.value as CameraShotType })
+                              }
+                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                            >
+                              {CAMERA_SHOT_OPTIONS.map((cam) => (
+                                <option key={cam} value={cam}>
+                                  {t.cameraShots[cam]}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-stone-400">Weather / VFX</label>
+                            <select
+                              value={beat.weatherEffect}
+                              onChange={(e) =>
+                                updateEditableBeat(idx, { weatherEffect: e.target.value as WeatherEffectType })
+                              }
+                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] capitalize text-white outline-none"
+                            >
+                              {WEATHER_EFFECT_OPTIONS.map((w) => (
+                                <option key={w} value={w}>
+                                  {w.replace(/_/g, ' ')}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-stone-400">Transition</label>
+                            <select
+                              value={beat.transitionIn || 'smooth_dissolve'}
+                              onChange={(e) =>
+                                updateEditableBeat(idx, { transitionIn: e.target.value as SceneTransitionType })
+                              }
+                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                            >
+                              {TRANSITION_OPTIONS.map((tr) => (
+                                <option key={tr} value={tr}>
+                                  {t.transitions[tr]}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-stone-400">Speaker (Dialogue)</label>
+                            <select
+                              value={beat.dialogueSpeaker || 'sender'}
+                              onChange={(e) =>
+                                updateEditableBeat(idx, {
+                                  dialogueSpeaker: e.target.value as 'sender' | 'recipient',
+                                })
+                              }
+                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                            >
+                              <option value="sender">You Speak</option>
+                              <option value="recipient">{recipientName || 'Recipient'} Speaks</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="mt-2">
+                          <label className="mb-0.5 block text-[10px] text-stone-400">
+                            Exact Spoken Dialogue Bubble (optional · kept separate from your Original Message)
+                          </label>
+                          <input
+                            type="text"
+                            value={beat.dialogueText || ''}
+                            onChange={(e) =>
+                              updateEditableBeat(idx, { dialogueText: e.target.value || undefined })
+                            }
+                            placeholder='e.g., "I am always here for you"'
+                            className="w-full rounded-lg border border-white/15 bg-black/50 px-2.5 py-1 text-[11px] text-stone-100 outline-none focus:border-amber-400/60"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

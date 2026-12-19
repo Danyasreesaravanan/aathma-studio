@@ -86,6 +86,9 @@ const CHAR_ACTIONS: CharacterActionType[] = [
   'romantic_kiss',
   'waving_celebrating',
   'comfort_shoulder',
+  'patting_head',
+  'talking_dialogue',
+  'looking_back',
   'crying_comfort',
 ];
 const STORY_STRUCTURES: NarrativeStoryStructure[] = [
@@ -658,7 +661,7 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
               >
                 {CHAR_ACTIONS.map((act) => (
                   <option key={act} value={act}>
-                    {act.replace(/_/g, ' ')}
+                    {t.characterActions[act]}
                   </option>
                 ))}
               </select>

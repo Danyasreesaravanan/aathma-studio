@@ -1125,7 +1125,13 @@ function resetRigPose(rig: CharacterRig3D) {
   rig.rightKnee.rotation.set(0, 0, 0);
 }
 
-function applyFacialExpression(rig: CharacterRig3D, expression: FacialExpressionType, tSec: number, seedOffset: number) {
+function applyFacialExpression(
+  rig: CharacterRig3D,
+  expression: FacialExpressionType,
+  tSec: number,
+  seedOffset: number,
+  isSpeaking = false
+) {
   // Natural eye blink every ~3.6 seconds
   const blinkCycle = (tSec + seedOffset * 0.7) % 3.6;
   const isBlinking = blinkCycle > 3.45;
@@ -1174,6 +1180,11 @@ function applyFacialExpression(rig: CharacterRig3D, expression: FacialExpression
       break;
   }
 
+  if (isSpeaking) {
+    const speakOpen = 0.8 + Math.max(0, Math.sin(tSec * 14.0)) * 1.45;
+    rig.mouthMesh.scale.set(1.12, speakOpen, 1);
+  }
+
   rig.leftEye.scale.y = eyeScaleY;
   rig.rightEye.scale.y = eyeScaleY;
 }
@@ -1183,7 +1194,8 @@ function choreographPair3D(
   action: CharacterActionType,
   expression: FacialExpressionType,
   tSec: number,
-  localProgress: number
+  localProgress: number,
+  beat?: SceneBeat
 ) {
   const s = state.senderRig!;
   const r = state.recipientRig!;
@@ -1456,6 +1468,55 @@ function choreographPair3D(
       break;
     }
 
+    case 'patting_head': {
+      const recipientPats = beat?.actorRole === 'recipient_to_sender';
+      const patOsc = Math.sin(tSec * 5.0) * 0.08;
+      s.root.position.set(-0.34, 0, 0);
+      r.root.position.set(0.34, 0, 0);
+      s.root.rotation.y = 1.28;
+      r.root.rotation.y = -1.28;
+      if (recipientPats) {
+        r.rightShoulder.rotation.x = -1.62 + patOsc;
+        r.rightShoulder.rotation.z = -0.32;
+        r.rightElbow.rotation.x = -0.58;
+        s.headGroup.rotation.z = -0.14;
+      } else {
+        s.leftShoulder.rotation.x = -1.62 + patOsc;
+        s.leftShoulder.rotation.z = -0.32;
+        s.leftElbow.rotation.x = -0.58;
+        r.headGroup.rotation.z = 0.14;
+      }
+      break;
+    }
+
+    case 'talking_dialogue': {
+      const speakerRight = beat?.dialogueSpeaker === 'recipient';
+      const talkOsc = Math.sin(tSec * 4.4) * 0.14;
+      s.root.position.set(-0.56, 0, 0);
+      r.root.position.set(0.56, 0, 0);
+      s.root.rotation.y = 0.96;
+      r.root.rotation.y = -0.96;
+      if (speakerRight) {
+        r.leftShoulder.rotation.x = -0.82 + talkOsc;
+        r.leftElbow.rotation.x = -0.68;
+        s.headGroup.rotation.x = Math.sin(tSec * 2.2) * 0.05;
+      } else {
+        s.rightShoulder.rotation.x = -0.82 + talkOsc;
+        s.rightElbow.rotation.x = -0.68;
+        r.headGroup.rotation.x = Math.sin(tSec * 2.2) * 0.05;
+      }
+      break;
+    }
+
+    case 'looking_back': {
+      s.root.position.set(-0.62, 0, 0);
+      r.root.position.set(0.68 + ease * 0.25, 0, 0);
+      s.root.rotation.y = 0.95;
+      r.root.rotation.y = 0.55;
+      r.headGroup.rotation.y = -1.18;
+      break;
+    }
+
     case 'turning_around': {
       s.root.position.set(-0.55, 0, 0);
       r.root.position.set(0.55, 0, 0);
@@ -1479,12 +1540,22 @@ function choreographPair3D(
     }
   }
 
-  applyFacialExpression(s, expression, tSec, 0.3);
+  const speakingSide: 'sender' | 'recipient' =
+    beat?.dialogueSpeaker || (beat?.actorRole === 'recipient_to_sender' || beat?.actorRole === 'recipient' ? 'recipient' : 'sender');
+  const hasSpoken = Boolean(beat?.dialogueText || action === 'talking_dialogue');
+  applyFacialExpression(
+    s,
+    expression,
+    tSec,
+    0.3,
+    hasSpoken && speakingSide === 'sender'
+  );
   applyFacialExpression(
     r,
     action === 'kneeling_proposal' ? 'touched_amazed' : action === 'crying_comfort' ? 'teary_sad' : expression,
     tSec,
-    1.9
+    1.9,
+    hasSpoken && speakingSide === 'recipient'
   );
 }
 
@@ -1673,7 +1744,7 @@ export function renderScene3DToCanvas(
     state.waterPlane.position.y = -0.02 + Math.sin(tSec * 1.8) * 0.012;
   }
 
-  choreographPair3D(state, beat.characterAction, beat.expression, tSec, localProgress);
+  choreographPair3D(state, beat.characterAction, beat.expression, tSec, localProgress, beat);
   positionCamera3D(state, beat.cameraShot, width / Math.max(1, height), localProgress, tSec, beat.characterAction);
 
   state.renderer.render(state.scene, state.camera);

@@ -531,10 +531,11 @@ function drawProfileHead(
     accent: string;
     isIllustrated?: boolean;
     expression?: FacialExpressionType;
+    isSpeaking?: boolean;
     dnaSpec?: CharacterAppearanceSpec;
   }
 ): void {
-  const { t, longHair, hasGlasses, eyesClosed, headTilt, fill, rim, accent, isIllustrated, expression, dnaSpec } = opts;
+  const { t, longHair, hasGlasses, eyesClosed, headTilt, fill, rim, accent, isIllustrated, expression, isSpeaking, dnaSpec } = opts;
 
   ctx.save();
   ctx.rotate(headTilt);
@@ -854,7 +855,12 @@ function drawProfileHead(
     ctx.strokeStyle = lerpColor(dnaSpec?.skinShadowHex || '#8b4a42', '#9d174d', 0.42);
     ctx.lineWidth = 1.05;
     ctx.beginPath();
-    if (expr === 'laughing' || expr === 'smiling') {
+    if (isSpeaking) {
+      const speechOpen = Math.max(0, Math.sin(t * 13.5)) * 1.2 + 0.45;
+      ctx.fillStyle = lerpColor(dnaSpec?.skinShadowHex || '#8b4a42', '#9d174d', 0.5);
+      ctx.ellipse(10.8, 7.2, 1.35, speechOpen, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (expr === 'laughing' || expr === 'smiling') {
       ctx.moveTo(8.9, 7.1);
       ctx.quadraticCurveTo(10.9, 8.3, 12.4, 6.8);
       ctx.stroke();
@@ -914,6 +920,7 @@ interface CharacterStyleProps {
   isIllustrated?: boolean;
   dnaSpec?: CharacterAppearanceSpec;
   expression?: FacialExpressionType;
+  isSpeaking?: boolean;
 }
 
 /**
@@ -1225,6 +1232,7 @@ function drawBodyRig(
     accent: outfitAccent,
     isIllustrated: isIll,
     expression: style.expression,
+    isSpeaking: style.isSpeaking,
     dnaSpec: style.dnaSpec,
   });
   ctx.restore();
@@ -1429,6 +1437,9 @@ function drawRelationshipCharacters(
     (motif === 'romantic' || motif === 'proposal' ? (leftIsFemale ? 1.03 : childScale) : childScale);
 
   const activeExpr: FacialExpressionType = beat?.expression || 'smiling';
+  const speakingSide: 'sender' | 'recipient' =
+    beat?.dialogueSpeaker || (beat?.actorRole === 'recipient_to_sender' || beat?.actorRole === 'recipient' ? 'recipient' : 'sender');
+  const hasSpokenMoment = Boolean(beat?.dialogueText || beat?.characterAction === 'talking_dialogue');
   const styleA: CharacterStyleProps = {
     longHair: dna ? dna.sender.hairStyle === 'long_flowing' || dna.sender.hairStyle === 'braided_waves' : senderLongHair,
     hasGlasses: dna ? dna.sender.hasGlasses : false,
@@ -1440,6 +1451,7 @@ function drawRelationshipCharacters(
     isIllustrated,
     dnaSpec: dna?.sender,
     expression: activeExpr,
+    isSpeaking: hasSpokenMoment && speakingSide === 'sender',
   };
   const styleB: CharacterStyleProps = {
     longHair: dna
@@ -1456,6 +1468,7 @@ function drawRelationshipCharacters(
     isIllustrated,
     dnaSpec: dna?.recipient,
     expression: beat?.characterAction === 'kneeling_proposal' ? 'touched_amazed' : activeExpr,
+    isSpeaking: hasSpokenMoment && speakingSide === 'recipient',
   };
 
   const centerX = width * 0.5;
@@ -1751,6 +1764,139 @@ function drawRelationshipCharacters(
         backArmX: 26,
         backArmY: -118,
         style: { ...styleB, expression: 'teary_sad' },
+      });
+      return;
+    }
+
+    if (act === 'patting_head') {
+      const blend = smoothstep(0.05, 0.38, bp);
+      const halfGap = lerp(34, 18.5, blend) * charScale;
+      const patWave = Math.sin(tSec * 5.2) * 3.8;
+      const recipientPats = beat.actorRole === 'recipient_to_sender';
+      drawSparkleFlare(
+        ctx,
+        centerX + (recipientPats ? -halfGap : halfGap) * 0.4,
+        charBaseY - 196 * charScale + patWave,
+        7.5,
+        palette.accentPrimary,
+        0.58
+      );
+      drawBodyRig(ctx, {
+        x: centerX - halfGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: 1,
+        t: tSec,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: recipientPats ? 0.06 : 0.11,
+        headTilt: recipientPats ? 0.15 : 0.07,
+        eyesClosed: recipientPats && blend > 0.45,
+        armReachX: recipientPats ? 26 : 33,
+        armReachY: recipientPats ? -112 : -170 + patWave,
+        backArmX: 24,
+        backArmY: -110,
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + halfGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: -1,
+        t: tSec + 0.35,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: recipientPats ? 0.11 : 0.06,
+        headTilt: recipientPats ? -0.07 : 0.16,
+        eyesClosed: !recipientPats && blend > 0.45,
+        armReachX: recipientPats ? 33 : 26,
+        armReachY: recipientPats ? -170 + patWave : -112,
+        backArmX: 24,
+        backArmY: -110,
+        style: styleB,
+      });
+      return;
+    }
+
+    if (act === 'talking_dialogue') {
+      const talkGap = 48 * charScale;
+      const speakerRight = speakingSide === 'recipient';
+      const gestureY = -124 + Math.sin(tSec * 4.4) * 8;
+      const listenerNod = Math.sin(tSec * 2.2) * 0.04;
+      drawBodyRig(ctx, {
+        x: centerX - talkGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: 1,
+        t: tSec,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: speakerRight ? 0.03 : 0.08,
+        headTilt: speakerRight ? 0.06 + listenerNod : -0.03,
+        eyesClosed: false,
+        armReachX: speakerRight ? 26 : 39,
+        armReachY: speakerRight ? -102 : gestureY,
+        backArmX: 16,
+        backArmY: -94,
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + talkGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: -1,
+        t: tSec + 0.35,
+        kneelFactor: 0,
+        walkSwing: 0,
+        torsoLean: speakerRight ? 0.08 : 0.03,
+        headTilt: speakerRight ? -0.03 : 0.06 + listenerNod,
+        eyesClosed: false,
+        armReachX: speakerRight ? 39 : 26,
+        armReachY: speakerRight ? gestureY : -102,
+        backArmX: 16,
+        backArmY: -94,
+        style: styleB,
+      });
+      return;
+    }
+
+    if (act === 'looking_back') {
+      const stepGap = lerp(46, 84, bp) * charScale;
+      const stepCycle = bp < 0.45 ? Math.sin(tSec * 4.4) * 0.8 : 0;
+      const senderLeaves = beat.actorRole === 'sender_to_recipient';
+      drawBodyRig(ctx, {
+        x: centerX - stepGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: senderLeaves && bp < 0.34 ? -1 : 1,
+        t: tSec,
+        kneelFactor: 0,
+        walkSwing: senderLeaves ? stepCycle : 0,
+        torsoLean: 0.04,
+        headTilt: -0.08,
+        eyesClosed: false,
+        armReachX: senderLeaves ? 28 : 34,
+        armReachY: -112,
+        backArmX: 14,
+        backArmY: -96,
+        style: styleA,
+      });
+      drawBodyRig(ctx, {
+        x: centerX + stepGap,
+        y: charBaseY,
+        scale: charScale,
+        facing: !senderLeaves && bp < 0.34 ? 1 : -1,
+        t: tSec + 0.35,
+        kneelFactor: 0,
+        walkSwing: !senderLeaves ? -stepCycle : 0,
+        torsoLean: 0.04,
+        headTilt: -0.1,
+        eyesClosed: false,
+        armReachX: !senderLeaves ? 28 : 34,
+        armReachY: -112,
+        backArmX: 14,
+        backArmY: -96,
+        style: styleB,
       });
       return;
     }
@@ -2157,6 +2303,124 @@ function drawCreativeTransitionEffect(
   ctx.restore();
 }
 
+function drawDialogueSpeechBubble(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  beat: SceneBeat,
+  scene: SceneRenderContext,
+  palette: PaletteColors,
+  scaleUnit: number
+): void {
+  const spoken = beat.dialogueText?.trim();
+  if (!spoken) return;
+
+  const speaker: 'sender' | 'recipient' =
+    beat.dialogueSpeaker || (beat.actorRole === 'recipient_to_sender' || beat.actorRole === 'recipient' ? 'recipient' : 'sender');
+  const speakerLabel =
+    speaker === 'recipient'
+      ? scene.input.recipientName || (scene.uiLanguage === 'ta' ? 'பெறுநர்' : 'Recipient')
+      : scene.uiLanguage === 'ta' ? 'நீங்கள்' : 'You';
+
+  const isPortrait = height > width;
+  const maxBoxW = isPortrait ? width * 0.72 : width * 0.31;
+  const padX = 20 * scaleUnit;
+  const padY = 14 * scaleUnit;
+  const labelSize = Math.round(16 * scaleUnit);
+  const textSize = Math.round((isPortrait ? 24 : 21) * scaleUnit);
+  const lineH = textSize * 1.35;
+
+  ctx.save();
+  ctx.font = `italic 500 ${textSize}px ${FONT_STACK_SANS}`;
+  const lines = wrapTextLossless(ctx, `“${spoken}”`, maxBoxW - padX * 2).slice(0, 4);
+
+  let measuredW = 0;
+  for (const ln of lines) {
+    measuredW = Math.max(measuredW, ctx.measureText(ln).width);
+  }
+  ctx.font = `700 ${labelSize}px ${FONT_STACK_SANS}`;
+  measuredW = Math.max(measuredW, ctx.measureText(speakerLabel).width + 16 * scaleUnit);
+
+  const boxW = Math.min(maxBoxW, measuredW + padX * 2);
+  const boxH = padY * 2 + labelSize * 1.45 + lines.length * lineH;
+
+  let centerX = width * 0.5;
+  let centerY = height * (isPortrait ? 0.555 : 0.53);
+  if (isPortrait) {
+    centerX = speaker === 'recipient' ? width * 0.57 : speaker === 'sender' ? width * 0.43 : width * 0.5;
+  } else {
+    centerX =
+      speaker === 'recipient'
+        ? Math.min(width - boxW * 0.54, width * 0.77)
+        : Math.max(boxW * 0.54, width * 0.23);
+    centerY = height * 0.53;
+  }
+
+  const left = Math.max(16 * scaleUnit, Math.min(width - boxW - 16 * scaleUnit, centerX - boxW / 2));
+  const top = Math.max(height * 0.36, centerY - boxH / 2);
+  const radius = 18 * scaleUnit;
+
+  // Translucent dark-glass cinema caption bubble
+  ctx.fillStyle = 'rgba(10, 7, 19, 0.80)';
+  ctx.strokeStyle = palette.accentPrimary;
+  ctx.lineWidth = 1.6 * scaleUnit;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowBlur = 18 * scaleUnit;
+
+  ctx.beginPath();
+  ctx.moveTo(left + radius, top);
+  ctx.lineTo(left + boxW - radius, top);
+  ctx.quadraticCurveTo(left + boxW, top, left + boxW, top + radius);
+  ctx.lineTo(left + boxW, top + boxH - radius);
+  ctx.quadraticCurveTo(left + boxW, top + boxH, left + boxW - radius, top + boxH);
+  ctx.lineTo(left + radius, top + boxH);
+  ctx.quadraticCurveTo(left, top + boxH, left, top + boxH - radius);
+  ctx.lineTo(left, top + radius);
+  ctx.quadraticCurveTo(left, top, left + radius, top);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.stroke();
+
+  // Pointer tail aimed gently toward speaking character
+  ctx.fillStyle = 'rgba(10, 7, 19, 0.82)';
+  ctx.beginPath();
+  if (isPortrait) {
+    const baseTipX = speaker === 'recipient' ? left + boxW * 0.68 : left + boxW * 0.32;
+    ctx.moveTo(baseTipX - 9 * scaleUnit, top + boxH - 1);
+    ctx.lineTo(baseTipX + (speaker === 'recipient' ? 12 : -12) * scaleUnit, top + boxH + 15 * scaleUnit);
+    ctx.lineTo(baseTipX + 9 * scaleUnit, top + boxH - 1);
+  } else if (speaker === 'sender') {
+    const baseTipY = top + boxH * 0.62;
+    ctx.moveTo(left + boxW - 1, baseTipY - 8 * scaleUnit);
+    ctx.lineTo(left + boxW + 16 * scaleUnit, baseTipY + 6 * scaleUnit);
+    ctx.lineTo(left + boxW - 1, baseTipY + 8 * scaleUnit);
+  } else {
+    const baseTipY = top + boxH * 0.62;
+    ctx.moveTo(left + 1, baseTipY - 8 * scaleUnit);
+    ctx.lineTo(left - 16 * scaleUnit, baseTipY + 6 * scaleUnit);
+    ctx.lineTo(left + 1, baseTipY + 8 * scaleUnit);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // Speaker badge
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.font = `700 ${labelSize}px ${FONT_STACK_SANS}`;
+  ctx.fillStyle = palette.accentPrimary;
+  ctx.fillText(speakerLabel, left + padX, top + padY * 0.82);
+
+  // Spoken quote lines (strictly dialogueText, NEVER merged into originalMessage)
+  ctx.font = `italic 500 ${textSize}px ${FONT_STACK_SANS}`;
+  ctx.fillStyle = '#faf8ff';
+  lines.forEach((ln, idx) => {
+    ctx.fillText(ln, left + padX, top + padY * 0.82 + labelSize * 1.45 + idx * lineH);
+  });
+
+  ctx.restore();
+}
+
 export function renderSceneFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -2221,6 +2485,10 @@ export function renderSceneFrame(
         basePalette,
         scaleUnit
       );
+
+      if (tSec < timeline.endingStartSec) {
+        drawDialogueSpeechBubble(ctx, width, height, beat, scene, basePalette, scaleUnit);
+      }
 
       const report = drawKineticMessageLayer(
         ctx,
@@ -2597,6 +2865,10 @@ export function renderSceneFrame(
   vig.addColorStop(1, 'rgba(4,2,10,0.62)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, width, height);
+
+  if (tSec < timeline.endingStartSec) {
+    drawDialogueSpeechBubble(ctx, width, height, beat, scene, basePalette, scaleUnit);
+  }
 
   // 6. Upper-sky Typography leaving foreground Character Story completely visible!
   const report = drawKineticMessageLayer(ctx, width, height, tSec, timeline, scene, basePalette, scaleUnit, beat);

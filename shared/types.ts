@@ -208,8 +208,11 @@ export type CharacterActionType =
   | 'running_towards'
   | 'standing_gaze'
   | 'looking_at_partner'
+  | 'looking_back'
   | 'holding_hands'
   | 'hugging'
+  | 'patting_head'
+  | 'talking_dialogue'
   | 'dancing_sway'
   | 'sitting_together'
   | 'turning_around'
@@ -218,6 +221,23 @@ export type CharacterActionType =
   | 'waving_celebrating'
   | 'comfort_shoulder'
   | 'crying_comfort';
+
+export type SceneActorRole =
+  | 'both'
+  | 'sender'
+  | 'recipient'
+  | 'sender_to_recipient'
+  | 'recipient_to_sender';
+
+export interface InstructionFeasibilityReport {
+  hasCustomInstructions: boolean;
+  interpretedSummary: string;
+  isAmbiguous: boolean;
+  clarificationPrompt?: string;
+  supportedCount: number;
+  warnings: string[];
+  voiceLipSyncNote: string;
+}
 
 export type FacialExpressionType =
   | 'smiling'
@@ -302,6 +322,10 @@ export interface SceneBeat {
   weatherEffect: WeatherEffectType;
   transitionIn?: SceneTransitionType;
   storyCaptionHint: string;
+  actorRole?: SceneActorRole;
+  dialogueSpeaker?: 'sender' | 'recipient';
+  dialogueText?: string;
+  sourceClause?: string;
 }
 
 export interface VideoQualityReport {
@@ -328,6 +352,8 @@ export interface OptionalPersonalization {
   preferredCharacterStyle?: CharacterVisualStyle | 'auto';
   preferredStoryStructure?: NarrativeStoryStructure | 'auto';
   preferredTypography?: Partial<TypographyConfig>;
+  customActionInstructions?: string;
+  customStoryboardOverride?: SceneBeat[];
   extraPersonalContext?: string;
 }
 
@@ -387,6 +413,7 @@ export interface EmotionAnalysis {
   recommendedTypography?: TypographyConfig;
   characterDNA?: CharacterIdentityDNA;
   storyboard?: SceneBeat[];
+  instructionReport?: InstructionFeasibilityReport;
   recommendedFormat: VideoFormat;
   recommendedQuality: VideoQuality;
   recommendedDurationSeconds: number;
@@ -416,6 +443,7 @@ export interface SceneVisualSettings {
   typography?: TypographyConfig;
   characterDNA?: CharacterIdentityDNA;
   storyboard?: SceneBeat[];
+  instructionReport?: InstructionFeasibilityReport;
 }
 
 export interface IntegrityVerification {

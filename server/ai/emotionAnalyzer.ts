@@ -302,7 +302,7 @@ function applyContextualClauseAnalysis(input: VideoInputPayload): Record<Emotion
   // Factor Purpose + Occasion + Relationship context heavily (real context, not raw keyword matching)
   const metaText = `${input.purposeCategory} ${input.purpose} ${input.occasionCategory} ${input.occasion} ${input.optional.extraPersonalContext || ''}`.toLowerCase();
 
-  if (/birthday|anniversary|graduation|festival|celebrat/.test(metaText)) {
+  if (/birthday|anniversary|graduation|milestone|festival|celebrat/.test(metaText)) {
     scores.celebration += 2.1;
     scores.happiness += 1.3;
   }
@@ -317,14 +317,14 @@ function applyContextualClauseAnalysis(input: VideoInputPayload): Record<Emotion
     scores.apology += 2.5;
     scores.hope += 0.9;
   }
-  if (/thank you|gratitude|appreciation/.test(metaText)) {
+  if (/thank you|gratitude|appreciation|mother|father/.test(metaText)) {
     scores.gratitude += 2.4;
   }
   if (/motivation/.test(metaText)) {
     scores.motivation += 2.4;
     scores.hope += 1.2;
   }
-  if (/farewell/.test(metaText)) {
+  if (/farewell|new chapter/.test(metaText)) {
     scores.nostalgia += 1.7;
     scores.missing_someone += 1.2;
     scores.hope += 1.0;

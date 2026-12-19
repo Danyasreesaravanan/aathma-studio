@@ -4,19 +4,31 @@ export type VideoFormat = '9:16' | '16:9' | '1:1';
 export type VideoQuality = '720p' | '1080p' | '4k';
 
 export type RelationshipType =
-  | 'Lover / Partner'
-  | 'Husband / Wife'
-  | 'Boyfriend / Girlfriend'
+  | 'Partner'
+  | 'Lover'
+  | 'Husband'
+  | 'Wife'
+  | 'Boyfriend'
+  | 'Girlfriend'
   | 'Best friend'
   | 'Friend'
-  | 'Mother / Father'
-  | 'Brother / Sister'
-  | 'Son / Daughter'
+  | 'Mother'
+  | 'Father'
+  | 'Brother'
+  | 'Sister'
+  | 'Son'
+  | 'Daughter'
   | 'Relative'
   | 'Colleague'
   | 'Teacher'
   | 'Someone special'
-  | 'Custom';
+  | 'Custom'
+  | 'Lover / Partner'
+  | 'Husband / Wife'
+  | 'Boyfriend / Girlfriend'
+  | 'Mother / Father'
+  | 'Brother / Sister'
+  | 'Son / Daughter';
 
 export type PurposeType =
   | 'Birthday wish'
@@ -34,6 +46,25 @@ export type PurposeType =
 export type OccasionType =
   | 'Birthday'
   | 'Anniversary'
+  | 'Proposal'
+  | 'Valentine’s Day'
+  | 'Romantic Moment'
+  | 'Just Because'
+  | 'Long Distance'
+  | 'Missing You'
+  | 'Apology'
+  | 'Reconciliation'
+  | 'Appreciation'
+  | 'Graduation'
+  | 'Milestone'
+  | 'Farewell'
+  | 'New Chapter'
+  | 'Friendship Day'
+  | 'Mother’s Day'
+  | 'Father’s Day'
+  | 'Festival'
+  | 'Special Celebration'
+  | 'Custom'
   | 'Valentine / Romantic Moment'
   | 'Just Because / Random Day'
   | 'Long Distance / Missing You'
@@ -41,10 +72,8 @@ export type OccasionType =
   | 'Gratitude / Appreciation'
   | 'Graduation / Milestone'
   | 'Farewell / New Chapter'
-  | 'Friendship Day'
   | 'Mother’s / Father’s Day'
-  | 'Festival / Celebration'
-  | 'Custom';
+  | 'Festival / Celebration';
 
 export type EmotionCategory =
   | 'love_romance'

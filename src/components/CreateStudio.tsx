@@ -41,14 +41,20 @@ import { getI18n } from '../../shared/i18n';
 import { analyzeMessage, getAudioPreviewUrl } from '../api/client';
 
 const RELATIONSHIPS: RelationshipType[] = [
-  'Lover / Partner',
-  'Husband / Wife',
-  'Boyfriend / Girlfriend',
+  'Partner',
+  'Lover',
+  'Husband',
+  'Wife',
+  'Boyfriend',
+  'Girlfriend',
   'Best friend',
   'Friend',
-  'Mother / Father',
-  'Brother / Sister',
-  'Son / Daughter',
+  'Mother',
+  'Father',
+  'Brother',
+  'Sister',
+  'Son',
+  'Daughter',
   'Relative',
   'Colleague',
   'Teacher',
@@ -73,16 +79,24 @@ const PURPOSES: PurposeType[] = [
 const OCCASIONS: OccasionType[] = [
   'Birthday',
   'Anniversary',
-  'Valentine / Romantic Moment',
-  'Just Because / Random Day',
-  'Long Distance / Missing You',
-  'Apology / Reconciliation',
-  'Gratitude / Appreciation',
-  'Graduation / Milestone',
-  'Farewell / New Chapter',
+  'Proposal',
+  'Valentine’s Day',
+  'Romantic Moment',
+  'Just Because',
+  'Long Distance',
+  'Missing You',
+  'Apology',
+  'Reconciliation',
+  'Appreciation',
+  'Graduation',
+  'Milestone',
+  'Farewell',
+  'New Chapter',
   'Friendship Day',
-  'Mother’s / Father’s Day',
-  'Festival / Celebration',
+  'Mother’s Day',
+  'Father’s Day',
+  'Festival',
+  'Special Celebration',
   'Custom',
 ];
 
@@ -248,11 +262,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   // Fresh state—never auto-reused across new creations!
   const [originalMessage, setOriginalMessage] = useState('');
   const [recipientName, setRecipientName] = useState('');
-  const [relationshipCategory, setRelationshipCategory] = useState<RelationshipType>('Lover / Partner');
+  const [relationshipCategory, setRelationshipCategory] = useState<RelationshipType>('Partner');
   const [customRelationship, setCustomRelationship] = useState('');
   const [purposeCategory, setPurposeCategory] = useState<PurposeType>('Expressing feelings');
   const [customPurpose, setCustomPurpose] = useState('');
-  const [occasionCategory, setOccasionCategory] = useState<OccasionType>('Just Because / Random Day');
+  const [occasionCategory, setOccasionCategory] = useState<OccasionType>('Just Because');
   const [customOccasion, setCustomOccasion] = useState('');
 
   // Optional personalization
@@ -299,11 +313,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const resetFreshForm = () => {
     setOriginalMessage('');
     setRecipientName('');
-    setRelationshipCategory('Lover / Partner');
+    setRelationshipCategory('Partner');
     setCustomRelationship('');
     setPurposeCategory('Expressing feelings');
     setCustomPurpose('');
-    setOccasionCategory('Just Because / Random Day');
+    setOccasionCategory('Just Because');
     setCustomOccasion('');
     setRecipientAge('');
     setRecipientGender('unspecified');

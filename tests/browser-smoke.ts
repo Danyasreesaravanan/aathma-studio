@@ -65,7 +65,18 @@ async function main() {
     assert.ok(bodyTextEn.includes('Aathma Studio'), 'Expected brand title');
     assert.ok(bodyTextEn.includes('Turn your exact words into living emotional cinema.'), 'Expected EN hero');
 
-    // Switch to Tamil UI and verify clean translation
+    // Verify Relationship, Purpose & Occasion dropdown options contain single choices (no "A / B" slashes) in EN
+    const coreOptionLabelsEn = await page.evaluate(() => {
+      const selects = Array.from(document.querySelectorAll('select')).slice(0, 3);
+      return selects.flatMap((s) => Array.from(s.options).map((o) => o.text.trim()));
+    });
+    assert.ok(coreOptionLabelsEn.includes('Husband') && coreOptionLabelsEn.includes('Wife'), 'Expected split Husband and Wife options');
+    assert.ok(coreOptionLabelsEn.includes('Mother’s Day') && coreOptionLabelsEn.includes('Father’s Day'), 'Expected split Mother’s Day and Father’s Day');
+    for (const lbl of coreOptionLabelsEn) {
+      assert.equal(lbl.includes('/'), false, `EN dropdown option must not contain either/or slash: "${lbl}"`);
+    }
+
+    // Switch to Tamil UI and verify clean translation + zero slash options
     await page.click('button:has-text("தமிழ்")').catch(async () => {
       await page.evaluate(() => {
         const btns = Array.from(document.querySelectorAll('button'));
@@ -76,6 +87,13 @@ async function main() {
 
     const bodyTextTa = await page.evaluate(() => document.body.innerText);
     assert.ok(bodyTextTa.includes('ஆத்மா ஸ்டுடியோ'), 'Expected Tamil brand title after toggle');
+    const coreOptionLabelsTa = await page.evaluate(() => {
+      const selects = Array.from(document.querySelectorAll('select')).slice(0, 3);
+      return selects.flatMap((s) => Array.from(s.options).map((o) => o.text.trim()));
+    });
+    for (const lbl of coreOptionLabelsTa) {
+      assert.equal(lbl.includes('/'), false, `Tamil dropdown option must not contain either/or slash: "${lbl}"`);
+    }
 
     // Verify Mobile Viewport layout has zero horizontal overflow
     await page.setViewport({ width: 390, height: 844 });

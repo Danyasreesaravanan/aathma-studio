@@ -205,7 +205,6 @@ const HostStudio: React.FC = () => {
         onLanguageChange={setUiLanguage}
         activeTab={view === 'library' ? 'library' : 'create'}
         onTabChange={handleTabChange}
-        onOpenTransparency={() => setTransparencyOpen(true)}
         hostUser={hostUser}
         onOpenAuth={() => setAuthModalOpen(true)}
         onLogout={handleLogout}

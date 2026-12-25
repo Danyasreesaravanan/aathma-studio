@@ -100,14 +100,17 @@ async function main() {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
     assert.equal(overflow, false, 'Mobile viewport should not overflow horizontally');
 
-    // Open ₹0 Architecture & Hosting Modal and verify content renders
-    await page.evaluate(() => {
-      const btns = Array.from(document.querySelectorAll('button'));
-      const infoBtn = btns.find((b) => b.textContent?.includes('Info') || b.textContent?.includes('கட்டமைப்பு'));
-      infoBtn?.click();
+    // Verify the ₹0 Architecture & Hosting navbar button has been removed cleanly
+    const hasArchitectureBtn = await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('header button'));
+      return btns.some(
+        (b) =>
+          b.textContent?.includes('Architecture & Hosting') ||
+          b.textContent?.includes('₹0 Info') ||
+          b.textContent?.includes('கட்டமைப்பு')
+      );
     });
-    const modalText = await page.evaluate(() => document.body.innerText);
-    assert.ok(modalText.includes('Railway') || modalText.includes('FFmpeg'), 'Expected transparency disclosure details');
+    assert.equal(hasArchitectureBtn, false, 'Removed Architecture & Hosting button should not appear in header');
 
     // Verify manifest.webmanifest is served cleanly
     const manifestRes = await fetch(`${baseUrl}/manifest.webmanifest`);

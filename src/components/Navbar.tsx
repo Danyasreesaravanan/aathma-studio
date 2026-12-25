@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, Film, ShieldAlert, Languages, LogOut, LogIn, Download } from 'lucide-react';
+import { Sparkles, Film, Languages, LogOut, LogIn, Download } from 'lucide-react';
 import type { UILanguage } from '../../shared/types';
 import { getI18n } from '../../shared/i18n';
 import type { HostUser } from '../api/client';
@@ -9,7 +9,6 @@ interface NavbarProps {
   onLanguageChange: (lang: UILanguage) => void;
   activeTab: 'create' | 'library';
   onTabChange: (tab: 'create' | 'library') => void;
-  onOpenTransparency: () => void;
   hostUser: HostUser | null;
   onOpenAuth: () => void;
   onLogout: () => void;
@@ -22,7 +21,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLanguageChange,
   activeTab,
   onTabChange,
-  onOpenTransparency,
   hostUser,
   onOpenAuth,
   onLogout,
@@ -75,16 +73,6 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <Film className="h-3.5 w-3.5" />
             <span>{t.nav.library}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenTransparency}
-            className="flex items-center gap-1.5 rounded-full border border-violet-300/70 bg-white/75 px-3 py-1.5 text-xs text-[#432c68] transition hover:border-violet-500 hover:bg-white"
-          >
-            <ShieldAlert className="h-3.5 w-3.5 text-violet-600" />
-            <span className="hidden sm:inline">{t.nav.transparency}</span>
-            <span className="sm:hidden">₹0 Info</span>
           </button>
 
           <div className="flex items-center rounded-full border border-violet-300/70 bg-white/75 p-0.5">

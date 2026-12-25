@@ -1349,7 +1349,7 @@ function writeVRM(params: {
   const nodes: Array<Record<string, unknown>> = [];
   const scenes = [{ nodes: [] as number[] }];
   const json: Record<string, unknown> = {
-    asset: { version: '2.0', generator: 'AathmaHumanEngine' },
+    asset: { version: '2.0', generator: 'VidanHumanEngine' },
     extensionsUsed: ['VRMC_vrm'],
     scene: 0,
     scenes,
@@ -1510,9 +1510,9 @@ function writeVRM(params: {
   const vrm: Record<string, unknown> = {
     specVersion: '1.0',
     meta: {
-      name: 'Aathma Human Character',
+      name: 'Vidan Human Character',
       version: '1',
-      authors: ['Aathma Studio'],
+      authors: ['Vidan Studio'],
       licenseUrl: 'https://vrm.dev/licenses/1.0/',
       avatarPermission: 'everyone',
       commercialUsage: 'corporation',

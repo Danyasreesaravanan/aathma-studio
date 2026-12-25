@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import type { Page } from 'puppeteer-core';
 
-const HUMAN_STAGE_ORIGIN = 'https://aathma.local';
+const HUMAN_STAGE_ORIGIN = 'https://vidan.local';
 export const HUMAN_STAGE_URL = `${HUMAN_STAGE_ORIGIN}/render-stage`;
 
 const MIME_MAP: Record<string, string> = {
@@ -30,7 +30,7 @@ export function resolveHumanAssetsRoot(): string {
 }
 
 /**
- * Loads the compiled HTML stage onto a synthetic HTTPS origin (`https://aathma.local/render-stage`)
+ * Loads the compiled HTML stage onto a synthetic HTTPS origin (`https://vidan.local/render-stage`)
  * so `/human-assets/*` fetches inside headless Chromium resolve synchronously from disk with zero
  * network overhead or CORS/about:blank origin restrictions.
  */

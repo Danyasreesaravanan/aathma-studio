@@ -2496,7 +2496,7 @@ export async function preloadHumanScene3D(params: {
     state.scene.add(recipientVRM.scene);
     return true;
   } catch (err) {
-    console.warn('[Aathma Human VRM] Falling back to procedural rig:', err);
+    console.warn('[Vidan Human VRM] Falling back to procedural rig:', err);
     state.senderVRM = null;
     state.recipientVRM = null;
     return false;

@@ -10,7 +10,7 @@ export function getCompiledSceneBundle(): string {
     entryPoints: [entry],
     bundle: true,
     format: 'iife',
-    globalName: 'AathmaSceneEngine',
+    globalName: 'VidanSceneEngine',
     platform: 'browser',
     target: 'es2020',
     write: false,
@@ -48,9 +48,9 @@ export function buildHeadlessRenderHtml(params: {
     const __CTX = __CANVAS.getContext('2d', { alpha: false });
 
     window.__prepareSceneAssets = async function() {
-      if (window.AathmaSceneEngine && typeof window.AathmaSceneEngine.preloadHumanScene3D === 'function') {
+      if (window.VidanSceneEngine && typeof window.VidanSceneEngine.preloadHumanScene3D === 'function') {
         try {
-          await window.AathmaSceneEngine.preloadHumanScene3D({
+          await window.VidanSceneEngine.preloadHumanScene3D({
             input: __SCENE.input,
             analysis: __SCENE.analysis,
             settings: __SCENE.settings,
@@ -105,7 +105,7 @@ export function buildHeadlessRenderHtml(params: {
     };
 
     window.__renderFrameAt = function(tSec) {
-      const report = window.AathmaSceneEngine.renderSceneFrame(
+      const report = window.VidanSceneEngine.renderSceneFrame(
         __CTX,
         ${params.width},
         ${params.height},
@@ -119,7 +119,7 @@ export function buildHeadlessRenderHtml(params: {
     };
 
     window.__renderThumbAt = function(tSec) {
-      window.AathmaSceneEngine.renderSceneFrame(
+      window.VidanSceneEngine.renderSceneFrame(
         __CTX,
         ${params.width},
         ${params.height},

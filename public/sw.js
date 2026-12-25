@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aathma-studio-shell-v1';
+const CACHE_NAME = 'vidan-studio-shell-v2';
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon-192.svg', '/icon-512.svg'];
 
 self.addEventListener('install', (event) => {

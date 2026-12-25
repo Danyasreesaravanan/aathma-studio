@@ -1037,7 +1037,7 @@ app.get('/api/videos/:videoId/versions/:versionId/download', requireHostAuth, as
     res.status(404).json({ error: 'Video version not found' });
     return;
   }
-  const fname = `aathma-for-${sanitizeDownloadFilename(video.recipient_name)}-v${version.version_number}.mp4`;
+  const fname = `vidan-for-${sanitizeDownloadFilename(video.recipient_name)}-v${version.version_number}.mp4`;
   await streamStoredMp4(req, res, version.video_storage_key, fname);
 });
 
@@ -1204,13 +1204,13 @@ if (fs.existsSync(distDir)) {
 
 app.listen(config.port, '0.0.0.0', () => {
   console.log(
-    `[Aathma Studio] Server listening on http://0.0.0.0:${config.port} | db=${db.mode} | storage=${storageProvider.mode} | ffmpeg=${config.ffmpegPath ? 'OK' : 'MISSING'} | chromium=${config.chromiumPath ? 'OK' : 'MISSING'}`
+    `[Vidan Studio] Server listening on http://0.0.0.0:${config.port} | db=${db.mode} | storage=${storageProvider.mode} | ffmpeg=${config.ffmpegPath ? 'OK' : 'MISSING'} | chromium=${config.chromiumPath ? 'OK' : 'MISSING'}`
   );
 });
 
 db.ready()
   .then(() => {
-    console.log(`[Aathma Studio] Database ready (${db.mode})`);
+    console.log(`[Vidan Studio] Database ready (${db.mode})`);
   })
   .catch((err) => {
     console.error('Failed to initialize database:', err);

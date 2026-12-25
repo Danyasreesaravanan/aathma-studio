@@ -62,7 +62,7 @@ async function main() {
     await page.goto(baseUrl, { waitUntil: 'networkidle0' });
 
     const bodyTextEn = await page.evaluate(() => document.body.innerText);
-    assert.ok(bodyTextEn.includes('Aathma Studio'), 'Expected brand title');
+    assert.ok(bodyTextEn.includes('Vidan Studio'), 'Expected brand title');
     assert.ok(bodyTextEn.includes('Turn your exact words into living emotional cinema.'), 'Expected EN hero');
 
     // Verify Relationship, Purpose & Occasion dropdown options contain single choices (no "A / B" slashes) in EN
@@ -86,7 +86,7 @@ async function main() {
     });
 
     const bodyTextTa = await page.evaluate(() => document.body.innerText);
-    assert.ok(bodyTextTa.includes('ஆத்மா ஸ்டுடியோ'), 'Expected Tamil brand title after toggle');
+    assert.ok(bodyTextTa.includes('விதன் ஸ்டுடியோ'), 'Expected Tamil brand title after toggle');
     const coreOptionLabelsTa = await page.evaluate(() => {
       const selects = Array.from(document.querySelectorAll('select')).slice(0, 3);
       return selects.flatMap((s) => Array.from(s.options).map((o) => o.text.trim()));
@@ -113,7 +113,7 @@ async function main() {
     const manifestRes = await fetch(`${baseUrl}/manifest.webmanifest`);
     assert.equal(manifestRes.status, 200);
     const manifestJson = (await manifestRes.json()) as { name?: string };
-    assert.ok(manifestJson.name?.includes('Aathma Studio'));
+    assert.ok(manifestJson.name?.includes('Vidan Studio'));
 
     assert.equal(errors.length, 0, `Browser console/page errors encountered: ${errors.join('; ')}`);
     console.log('✓ Browser UI smoke test passed (EN/TA switch, mobile responsiveness, transparency modal, PWA manifest, 0 console errors)');

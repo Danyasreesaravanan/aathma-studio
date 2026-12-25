@@ -1,4 +1,4 @@
-# Aathma Studio — AI Emotional Animated Video Creator (₹0 Architecture)
+# Vidan Studio — AI Emotional Animated Video Creator (₹0 Architecture)
 
 A full-stack, bilingual (English & தமிழ்) web application that transforms a user's exact, unaltered personal message into genuinely animated MP4 cinema with synthesized stereo music, versioned selective editing, My Videos Library management, and password-protected recipient experiences.
 

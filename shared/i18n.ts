@@ -254,7 +254,7 @@ export interface I18nStrings {
 }
 
 const EN: I18nStrings = {
-  appName: 'Aathma Studio',
+  appName: 'Vidan Studio',
   appTagline: 'Emotional Animated Message Cinema',
   nav: {
     create: 'Create Video',
@@ -746,7 +746,7 @@ const EN: I18nStrings = {
 };
 
 const TA: I18nStrings = {
-  appName: 'ஆத்மா ஸ்டுடியோ',
+  appName: 'விதன் ஸ்டுடியோ',
   appTagline: 'உணர்வுப்பூர்வ அனிமேஷன் செய்தித் திரையரங்கம்',
   nav: {
     create: 'வீடியோ உருவாக்கு',

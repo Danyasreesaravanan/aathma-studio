@@ -32,21 +32,21 @@ export const Navbar: React.FC<NavbarProps> = ({
   const t = getI18n(uiLanguage);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/10 bg-[#09080f]/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-violet-300/60 bg-[#f5efff]/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <button
           type="button"
           onClick={() => onTabChange('create')}
           className="flex items-center gap-3 text-left transition hover:opacity-90"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300 via-amber-500 to-rose-500 text-stone-950 shadow-lg shadow-amber-500/20">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#6d28d9] via-[#8b5cf6] to-[#c084fc] text-white shadow-lg shadow-violet-500/30">
             <Sparkles className="h-5 w-5" />
           </div>
           <div>
-            <div className="font-display text-xl font-bold tracking-wide text-stone-50">
+            <div className="font-display text-xl font-bold tracking-wide text-[#24133e]">
               {t.appName}
             </div>
-            <div className="text-[11px] tracking-wide text-stone-400">{t.appTagline}</div>
+            <div className="text-[11px] tracking-wide text-[#6b5392]">{t.appTagline}</div>
           </div>
         </button>
 
@@ -56,8 +56,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => onTabChange('create')}
             className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
               activeTab === 'create'
-                ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/40'
-                : 'text-stone-300 hover:bg-white/5 hover:text-white'
+                ? 'bg-violet-600 text-white shadow-sm shadow-violet-500/25'
+                : 'text-[#4c3770] hover:bg-violet-200/60 hover:text-[#24133e]'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -69,8 +69,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => onTabChange('library')}
             className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
               activeTab === 'library'
-                ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/40'
-                : 'text-stone-300 hover:bg-white/5 hover:text-white'
+                ? 'bg-violet-600 text-white shadow-sm shadow-violet-500/25'
+                : 'text-[#4c3770] hover:bg-violet-200/60 hover:text-[#24133e]'
             }`}
           >
             <Film className="h-3.5 w-3.5" />
@@ -80,20 +80,20 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenTransparency}
-            className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-stone-300 transition hover:border-amber-400/30 hover:text-amber-100"
+            className="flex items-center gap-1.5 rounded-full border border-violet-300/70 bg-white/75 px-3 py-1.5 text-xs text-[#432c68] transition hover:border-violet-500 hover:bg-white"
           >
-            <ShieldAlert className="h-3.5 w-3.5 text-amber-300" />
+            <ShieldAlert className="h-3.5 w-3.5 text-violet-600" />
             <span className="hidden sm:inline">{t.nav.transparency}</span>
             <span className="sm:hidden">₹0 Info</span>
           </button>
 
-          <div className="flex items-center rounded-full border border-white/10 bg-white/5 p-0.5">
-            <Languages className="ml-2 mr-1 h-3.5 w-3.5 text-stone-400" />
+          <div className="flex items-center rounded-full border border-violet-300/70 bg-white/75 p-0.5">
+            <Languages className="ml-2 mr-1 h-3.5 w-3.5 text-violet-600" />
             <button
               type="button"
               onClick={() => onLanguageChange('en')}
               className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                uiLanguage === 'en' ? 'bg-amber-400 text-stone-950' : 'text-stone-300 hover:text-white'
+                uiLanguage === 'en' ? 'bg-violet-600 text-white' : 'text-[#543d78] hover:text-[#24133e]'
               }`}
             >
               EN
@@ -102,7 +102,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={() => onLanguageChange('ta')}
               className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                uiLanguage === 'ta' ? 'bg-amber-400 text-stone-950' : 'text-stone-300 hover:text-white'
+                uiLanguage === 'ta' ? 'bg-violet-600 text-white' : 'text-[#543d78] hover:text-[#24133e]'
               }`}
             >
               தமிழ்
@@ -113,7 +113,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onInstallPwa}
-              className="flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 ring-1 ring-emerald-400/30 transition hover:bg-emerald-500/25"
+              className="flex items-center gap-1.5 rounded-full bg-emerald-100/90 px-3 py-1.5 text-xs font-medium text-emerald-900 ring-1 ring-emerald-400/50 transition hover:bg-emerald-200/80"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{t.nav.installApp}</span>
@@ -121,13 +121,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
 
           {hostUser ? (
-            <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1 pl-3 pr-1.5">
-              <span className="max-w-[110px] truncate text-xs text-stone-200">{hostUser.name}</span>
+            <div className="flex items-center gap-2 rounded-full border border-violet-300/70 bg-white/75 py-1 pl-3 pr-1.5">
+              <span className="max-w-[110px] truncate text-xs font-medium text-[#2c194a]">{hostUser.name}</span>
               <button
                 type="button"
                 onClick={onLogout}
                 title={t.nav.signOut}
-                className="rounded-full p-1 text-stone-400 transition hover:bg-white/10 hover:text-rose-300"
+                className="rounded-full p-1 text-[#6b5392] transition hover:bg-rose-100 hover:text-rose-700"
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
@@ -136,9 +136,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/20"
+              className="flex items-center gap-1.5 rounded-full border border-violet-300/80 bg-white/85 px-3.5 py-1.5 text-xs font-medium text-[#2c194a] shadow-sm transition hover:bg-white"
             >
-              <LogIn className="h-3.5 w-3.5" />
+              <LogIn className="h-3.5 w-3.5 text-violet-700" />
               <span>{t.nav.signIn}</span>
             </button>
           )}

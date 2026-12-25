@@ -173,34 +173,34 @@ export const GenerationView: React.FC<GenerationViewProps> = ({
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
-      <div className="rounded-3xl border border-white/15 bg-[#120f1c] p-6 shadow-2xl sm:p-8">
+      <div className="rounded-3xl border border-violet-300/70 bg-white/85 p-6 shadow-2xl shadow-violet-900/10 backdrop-blur-xl sm:p-8">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-300 ring-1 ring-emerald-500/30">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 ring-1 ring-emerald-300">
             <ShieldCheck className="h-3.5 w-3.5" />
             {t.progress.originalLockedBadge}
           </span>
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1 text-xs text-stone-400 transition hover:text-white"
+            className="inline-flex items-center gap-1 text-xs text-[#6b5392] transition hover:text-[#261642]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             {t.progress.cancelOrBack}
           </button>
         </div>
 
-        <h2 className="font-display text-2xl font-bold text-white sm:text-3xl">
+        <h2 className="font-display text-2xl font-bold text-[#261642] sm:text-3xl">
           {job?.status === 'failed' ? t.progress.failedTitle : t.progress.title}
         </h2>
-        <p className="mt-1 text-sm text-stone-400">{t.progress.subtitle}</p>
+        <p className="mt-1 text-sm text-[#6b5392]">{t.progress.subtitle}</p>
 
         {job?.status === 'failed' ? (
-          <div className="mt-6 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-5">
+          <div className="mt-6 rounded-2xl border border-rose-300 bg-rose-50 p-5">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-300" />
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
               <div>
-                <div className="text-sm font-semibold text-rose-200">{t.progress.failedTitle}</div>
-                <p className="mt-1 text-xs leading-relaxed text-rose-200/90">
+                <div className="text-sm font-semibold text-rose-900">{t.progress.failedTitle}</div>
+                <p className="mt-1 text-xs leading-relaxed text-rose-800">
                   {job.error || 'An error occurred during rendering.'}
                 </p>
                 <div className="mt-4 flex flex-wrap gap-3">
@@ -208,7 +208,7 @@ export const GenerationView: React.FC<GenerationViewProps> = ({
                     <button
                       type="button"
                       onClick={onRetry}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-400"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       {t.progress.retryBtn}
@@ -217,7 +217,7 @@ export const GenerationView: React.FC<GenerationViewProps> = ({
                   <button
                     type="button"
                     onClick={onBack}
-                    className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs text-stone-200 hover:bg-white/10"
+                    className="rounded-xl border border-violet-300 bg-white px-4 py-2 text-xs text-[#432c68] hover:bg-violet-50"
                   >
                     {t.progress.cancelOrBack}
                   </button>
@@ -229,42 +229,42 @@ export const GenerationView: React.FC<GenerationViewProps> = ({
           <div className="mt-6 space-y-5">
             <div>
               <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="font-medium text-amber-200">
+                <span className="font-semibold text-violet-700">
                   {job?.stageLabel || t.progress.stages.analyzing}
                 </span>
-                <span className="font-mono text-stone-300">{job?.progressPercent ?? 5}%</span>
+                <span className="font-mono text-[#432c68]">{job?.progressPercent ?? 5}%</span>
               </div>
-              <div className="h-3 w-full overflow-hidden rounded-full bg-white/10">
+              <div className="h-3 w-full overflow-hidden rounded-full bg-violet-100">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-500 to-rose-500 transition-all duration-500"
+                  className="h-full rounded-full bg-gradient-to-r from-[#6d28d9] via-[#8b5cf6] to-[#d946ef] transition-all duration-500"
                   style={{ width: `${Math.max(4, job?.progressPercent ?? 5)}%` }}
                 />
               </div>
               {job?.totalFrames && (
-                <div className="mt-1.5 text-right font-mono text-[11px] text-stone-400">
+                <div className="mt-1.5 text-right font-mono text-[11px] text-[#6b5392]">
                   Frame {job.currentFrame ?? 0} / {job.totalFrames}
                 </div>
               )}
             </div>
 
             {pollError && (
-              <div className="text-xs text-amber-300">Connection hiccup while polling: {pollError}</div>
+              <div className="text-xs text-violet-700">Connection hiccup while polling: {pollError}</div>
             )}
 
-            <div className="space-y-2 rounded-2xl border border-white/10 bg-black/25 p-4">
+            <div className="space-y-2 rounded-2xl border border-violet-200 bg-[#f6f0fe]/90 p-4">
               {ORDERED_STAGES.map((stageKey, idx) => {
                 const isDone = currentStageIdx > idx || job?.status === 'completed';
                 const isCurrent = currentStageIdx === idx && job?.status !== 'completed';
                 return (
                   <div key={stageKey} className="flex items-center gap-3 text-xs">
                     {isDone ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                     ) : isCurrent ? (
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-300" />
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-violet-600" />
                     ) : (
-                      <div className="h-4 w-4 shrink-0 rounded-full border border-white/20" />
+                      <div className="h-4 w-4 shrink-0 rounded-full border border-violet-300" />
                     )}
-                    <span className={isDone ? 'text-stone-200' : isCurrent ? 'font-semibold text-amber-200' : 'text-stone-500'}>
+                    <span className={isDone ? 'text-[#2e1c4d]' : isCurrent ? 'font-semibold text-violet-700' : 'text-[#8c78b0]'}>
                       {t.progress.stages[stageKey]}
                     </span>
                   </div>

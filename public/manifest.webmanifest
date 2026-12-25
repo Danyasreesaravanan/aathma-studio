@@ -4,8 +4,8 @@
   "description": "Transform your exact heartfelt words into emotional animated cinema with secure private sharing.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09080f",
-  "theme_color": "#0d0b14",
+  "background_color": "#efe7fb",
+  "theme_color": "#7c3aed",
   "orientation": "any",
   "icons": [
     {

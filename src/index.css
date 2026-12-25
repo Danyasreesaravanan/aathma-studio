@@ -21,8 +21,9 @@
   }
 
   body {
-    background-color: #09080f;
-    color: #f5f3ef;
+    background: linear-gradient(155deg, #f5efff 0%, #eadcfb 50%, #dfcff8 100%);
+    background-attachment: fixed;
+    color: #261642;
   }
 
   .font-display {

@@ -194,12 +194,12 @@ const LiveHumanPreviewCanvas: React.FC<{
         renderer.toneMappingExposure = 1.15;
 
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color('#130f1e');
-        scene.add(new THREE.HemisphereLight('#ffe9df', '#1e1b2e', 1.25));
-        const key = new THREE.DirectionalLight('#fff5eb', 2.2);
+        scene.background = new THREE.Color('#3b2260');
+        scene.add(new THREE.HemisphereLight('#fff0f7', '#2b1b47', 1.32));
+        const key = new THREE.DirectionalLight('#fff7f2', 2.25);
         key.position.set(1.8, 3.2, 3.0);
         scene.add(key);
-        const rim = new THREE.DirectionalLight('#fda4af', 1.1);
+        const rim = new THREE.DirectionalLight('#e879f9', 1.05);
         rim.position.set(-2.2, 2.4, -2.5);
         scene.add(rim);
 
@@ -272,26 +272,26 @@ const LiveHumanPreviewCanvas: React.FC<{
 
   return (
     <div className="flex flex-col items-center gap-1.5">
-      <div className="relative h-[216px] w-[168px] overflow-hidden rounded-xl border border-amber-400/25 bg-[#130f1e] shadow-inner">
+      <div className="relative h-[216px] w-[168px] overflow-hidden rounded-xl border border-violet-300 bg-[#3b2260] shadow-inner">
         <div ref={hostRef} className="h-full w-full" />
         {loading && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/50 text-[10px] text-amber-200">
-            <Sparkles className="mb-1 h-4 w-4 animate-spin text-amber-300" />
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#24133e]/65 text-[10px] text-violet-100">
+            <Sparkles className="mb-1 h-4 w-4 animate-spin text-violet-200" />
             <span>Rendering 3D…</span>
           </div>
         )}
         {previewErr && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/75 p-2 text-center text-[10px] text-rose-200">
+          <div className="absolute inset-0 flex items-center justify-center bg-[#24133e]/80 p-2 text-center text-[10px] text-rose-200">
             {previewErr}
           </div>
         )}
       </div>
-      <div className="flex rounded-lg border border-white/15 bg-black/40 p-0.5 text-[10px]">
+      <div className="flex rounded-lg border border-violet-300 bg-white/85 p-0.5 text-[10px]">
         <button
           type="button"
           onClick={() => setViewMode('face')}
-          className={`rounded-md px-2 py-0.5 transition ${
-            viewMode === 'face' ? 'bg-amber-400/20 text-amber-200' : 'text-stone-400 hover:text-white'
+          className={`rounded-md px-2 py-0.5 font-medium transition ${
+            viewMode === 'face' ? 'bg-violet-600 text-white' : 'text-[#5b4482] hover:text-[#261642]'
           }`}
         >
           Face
@@ -299,8 +299,8 @@ const LiveHumanPreviewCanvas: React.FC<{
         <button
           type="button"
           onClick={() => setViewMode('full')}
-          className={`rounded-md px-2 py-0.5 transition ${
-            viewMode === 'full' ? 'bg-amber-400/20 text-amber-200' : 'text-stone-400 hover:text-white'
+          className={`rounded-md px-2 py-0.5 font-medium transition ${
+            viewMode === 'full' ? 'bg-violet-600 text-white' : 'text-[#5b4482] hover:text-[#261642]'
           }`}
         >
           Full Look
@@ -401,13 +401,13 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
       : AGE_PRESETS[1];
 
   return (
-    <div className="rounded-2xl border border-white/15 bg-black/35 p-4 shadow-lg">
+    <div className="rounded-2xl border border-violet-300/80 bg-white/85 p-4 shadow-md shadow-violet-900/5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <User className="h-4 w-4 text-amber-300" />
-          <h3 className="text-sm font-semibold text-white">{title}</h3>
+          <User className="h-4 w-4 text-violet-700" />
+          <h3 className="text-sm font-semibold text-[#261642]">{title}</h3>
           {spec.lockedFromPhoto && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-200">
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
               <CheckCircle2 className="h-3 w-3" />
               Photo Matched
             </span>
@@ -417,7 +417,7 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
           <button
             type="button"
             onClick={onResetAuto}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[10px] text-stone-300 hover:bg-white/10"
+            className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2 py-1 text-[10px] text-[#4c3770] hover:bg-violet-100"
           >
             <RotateCcw className="h-3 w-3" />
             <span>Auto</span>
@@ -436,9 +436,9 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
 
         <div className="flex flex-1 flex-col justify-between gap-2.5">
           {/* Reference Photo Box */}
-          <div className="rounded-xl border border-dashed border-amber-400/30 bg-[#141020] p-3">
+          <div className="rounded-xl border border-dashed border-violet-400/70 bg-[#f4edfe] p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-amber-200">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-violet-800">
                 <Camera className="h-3.5 w-3.5" />
                 <span>Photo Face Match (Optional)</span>
               </div>
@@ -446,7 +446,7 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
                 <button
                   type="button"
                   onClick={clearPhotoMatch}
-                  className="inline-flex items-center gap-1 rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-0.5 text-[10px] text-rose-200 hover:bg-rose-500/20"
+                  className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] text-rose-700 hover:bg-rose-100"
                 >
                   <Trash2 className="h-3 w-3" />
                   <span>Clear</span>
@@ -467,13 +467,13 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
                 <img
                   src={photoPreviewUrl}
                   alt={title}
-                  className="h-12 w-12 shrink-0 rounded-lg border border-white/20 object-cover"
+                  className="h-12 w-12 shrink-0 rounded-lg border border-violet-300 object-cover"
                 />
               ) : spec.facePhotoPatchUrl ? (
                 <img
                   src={spec.facePhotoPatchUrl}
                   alt={title}
-                  className="h-12 w-12 shrink-0 rounded-lg border border-emerald-400/40 bg-stone-900 object-cover"
+                  className="h-12 w-12 shrink-0 rounded-lg border border-emerald-400 bg-violet-100 object-cover"
                 />
               ) : null}
 
@@ -481,7 +481,7 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
                 type="button"
                 disabled={fitting}
                 onClick={() => fileRef.current?.click()}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 text-xs font-medium text-amber-100 transition hover:bg-amber-400/25 disabled:opacity-50"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-violet-400/70 bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] px-3 py-2 text-xs font-medium text-white shadow-sm transition hover:brightness-105 disabled:opacity-50"
               >
                 <Upload className="h-3.5 w-3.5" />
                 <span>{fitting ? 'Matching Face...' : photoPreviewUrl ? 'Change Photo' : 'Upload Face Photo'}</span>
@@ -489,13 +489,13 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
             </div>
 
             {fitStatus && (
-              <p className="mt-1.5 text-[10px] leading-relaxed text-emerald-300">{fitStatus}</p>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-emerald-700">{fitStatus}</p>
             )}
             {fitError && (
-              <p className="mt-1.5 text-[10px] leading-relaxed text-rose-300">{fitError}</p>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-rose-700">{fitError}</p>
             )}
             {!fitStatus && !fitError && (
-              <p className="mt-1.5 text-[10px] leading-relaxed text-stone-400">
+              <p className="mt-1.5 text-[10px] leading-relaxed text-[#6b5392]">
                 Runs 100% locally in your browser (₹0). Matches face structure, skin tone, eyes, hair color & projects natural likeness onto the 3D human.
               </p>
             )}
@@ -504,7 +504,7 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
           {/* Core Identity Controls */}
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="mb-1 block text-[10px] text-stone-300">Character Gender</label>
+              <label className="mb-1 block text-[10px] font-medium text-[#543d78]">Character Gender</label>
               <select
                 value={spec.genderPresentation}
                 onChange={(e) => {
@@ -517,7 +517,7 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
                     stubbleAmount: gp === 'feminine' ? 0 : spec.stubbleAmount ?? 0.25,
                   });
                 }}
-                className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+                className="w-full rounded-lg border border-violet-300 bg-white px-2.5 py-1.5 text-xs text-[#261642] outline-none"
               >
                 <option value="feminine">Female</option>
                 <option value="masculine">Male</option>
@@ -526,14 +526,14 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
             </div>
 
             <div>
-              <label className="mb-1 block text-[10px] text-stone-300">Age Look</label>
+              <label className="mb-1 block text-[10px] font-medium text-[#543d78]">Age Look</label>
               <select
                 value={selectedAgePreset.years}
                 onChange={(e) => {
                   const picked = AGE_PRESETS.find((a) => a.years === Number(e.target.value)) || AGE_PRESETS[1];
                   patch({ ageYears: picked.years, ageScale: picked.ageScale });
                 }}
-                className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+                className="w-full rounded-lg border border-violet-300 bg-white px-2.5 py-1.5 text-xs text-[#261642] outline-none"
               >
                 {AGE_PRESETS.map((a) => (
                   <option key={a.years} value={a.years}>
@@ -547,16 +547,16 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
       </div>
 
       {/* Appearance, Hair & Dress Customization Grid */}
-      <div className="space-y-3 border-t border-white/10 pt-3">
+      <div className="space-y-3 border-t border-violet-200 pt-3">
         {/* Skin Tone Swatches */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[10px] text-stone-300">
+          <div className="mb-1 flex items-center justify-between text-[10px] font-medium text-[#543d78]">
             <span>Skin Tone</span>
             <input
               type="color"
               value={spec.skinToneHex}
               onChange={(e) => patch({ skinToneHex: e.target.value })}
-              className="h-4 w-7 cursor-pointer rounded border border-white/20 bg-transparent"
+              className="h-4 w-7 cursor-pointer rounded border border-violet-300 bg-transparent"
               title="Custom skin tone"
             />
           </div>
@@ -568,11 +568,11 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
                 onClick={() => patch({ skinToneHex: sw.tone, skinShadowHex: sw.shadow })}
                 className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition ${
                   spec.skinToneHex.toLowerCase() === sw.tone.toLowerCase()
-                    ? 'border-amber-400 bg-amber-400/20 text-amber-100'
-                    : 'border-white/15 bg-black/30 text-stone-300 hover:border-white/30'
+                    ? 'border-violet-600 bg-violet-100 font-medium text-violet-950'
+                    : 'border-violet-200 bg-white text-[#4c3770] hover:border-violet-400'
                 }`}
               >
-                <span className="h-2.5 w-2.5 rounded-full border border-white/25" style={{ background: sw.tone }} />
+                <span className="h-2.5 w-2.5 rounded-full border border-violet-300" style={{ background: sw.tone }} />
                 <span>{sw.label}</span>
               </button>
             ))}
@@ -582,11 +582,11 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
         {/* Hair Style & Color */}
         <div className="grid gap-2 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[10px] text-stone-300">Hair Style</label>
+            <label className="mb-1 block text-[10px] font-medium text-[#543d78]">Hair Style</label>
             <select
               value={spec.hairStyle}
               onChange={(e) => patch({ hairStyle: e.target.value as CharacterAppearanceSpec['hairStyle'] })}
-              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+              className="w-full rounded-lg border border-violet-300 bg-white px-2.5 py-1.5 text-xs text-[#261642] outline-none"
             >
               {HAIR_STYLE_OPTIONS.map((hs) => (
                 <option key={hs.value} value={hs.value}>
@@ -596,13 +596,13 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
             </select>
           </div>
           <div>
-            <div className="mb-1 flex items-center justify-between text-[10px] text-stone-300">
+            <div className="mb-1 flex items-center justify-between text-[10px] font-medium text-[#543d78]">
               <span>Hair Color</span>
               <input
                 type="color"
                 value={spec.hairColorHex}
                 onChange={(e) => patch({ hairColorHex: e.target.value })}
-                className="h-4 w-7 cursor-pointer rounded border border-white/20 bg-transparent"
+                className="h-4 w-7 cursor-pointer rounded border border-violet-300 bg-transparent"
               />
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -614,8 +614,8 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
                   onClick={() => patch({ hairColorHex: hc.hex })}
                   className={`h-5 w-5 rounded-full border-2 transition ${
                     spec.hairColorHex.toLowerCase() === hc.hex.toLowerCase()
-                      ? 'scale-110 border-amber-300'
-                      : 'border-white/25'
+                      ? 'scale-110 border-violet-700 ring-2 ring-violet-300'
+                      : 'border-violet-200'
                   }`}
                   style={{ backgroundColor: hc.hex }}
                 />
@@ -627,11 +627,11 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
         {/* Dress / Outfit & Colors */}
         <div className="grid gap-2 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[10px] text-stone-300">Dress / Outfit Style</label>
+            <label className="mb-1 block text-[10px] font-medium text-[#543d78]">Dress / Outfit Style</label>
             <select
               value={spec.outfitStyle}
               onChange={(e) => patch({ outfitStyle: e.target.value as CharacterAppearanceSpec['outfitStyle'] })}
-              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+              className="w-full rounded-lg border border-violet-300 bg-white px-2.5 py-1.5 text-xs text-[#261642] outline-none"
             >
               {OUTFIT_STYLE_OPTIONS.map((os) => (
                 <option key={os.value} value={os.value}>
@@ -641,21 +641,21 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
             </select>
           </div>
           <div>
-            <div className="mb-1 flex items-center justify-between text-[10px] text-stone-300">
+            <div className="mb-1 flex items-center justify-between text-[10px] font-medium text-[#543d78]">
               <span>Dress Colors (Primary / Secondary)</span>
               <div className="flex items-center gap-1">
                 <input
                   type="color"
                   value={spec.outfitPrimaryHex}
                   onChange={(e) => patch({ outfitPrimaryHex: e.target.value })}
-                  className="h-4 w-6 cursor-pointer rounded border border-white/20 bg-transparent"
+                  className="h-4 w-6 cursor-pointer rounded border border-violet-300 bg-transparent"
                   title="Primary dress/top color"
                 />
                 <input
                   type="color"
                   value={spec.outfitAccentHex}
                   onChange={(e) => patch({ outfitAccentHex: e.target.value })}
-                  className="h-4 w-6 cursor-pointer rounded border border-white/20 bg-transparent"
+                  className="h-4 w-6 cursor-pointer rounded border border-violet-300 bg-transparent"
                   title="Secondary pants/skirt accent color"
                 />
               </div>
@@ -668,8 +668,8 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
                   onClick={() => patch({ outfitPrimaryHex: col })}
                   className={`h-5 w-5 rounded-full border-2 transition ${
                     spec.outfitPrimaryHex.toLowerCase() === col.toLowerCase()
-                      ? 'scale-110 border-amber-300'
-                      : 'border-white/25'
+                      ? 'scale-110 border-violet-700 ring-2 ring-violet-300'
+                      : 'border-violet-200'
                   }`}
                   style={{ backgroundColor: col }}
                 />
@@ -681,8 +681,8 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
         {/* Eyes, Glasses & Stubble */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex items-center gap-1.5">
-            <Eye className="h-3.5 w-3.5 text-stone-400" />
-            <span className="text-[10px] text-stone-300">Eyes:</span>
+            <Eye className="h-3.5 w-3.5 text-violet-600" />
+            <span className="text-[10px] font-medium text-[#543d78]">Eyes:</span>
             {EYE_SWATCHES.map((ew) => (
               <button
                 key={ew.label}
@@ -691,20 +691,20 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
                 onClick={() => patch({ eyeColorHex: ew.hex })}
                 className={`h-4 w-4 rounded-full border transition ${
                   spec.eyeColorHex.toLowerCase() === ew.hex.toLowerCase()
-                    ? 'scale-110 border-amber-300'
-                    : 'border-white/25'
+                    ? 'scale-110 border-violet-700 ring-2 ring-violet-300'
+                    : 'border-violet-300'
                 }`}
                 style={{ backgroundColor: ew.hex }}
               />
             ))}
           </div>
 
-          <label className="flex items-center gap-1.5 text-[11px] text-stone-200">
+          <label className="flex items-center gap-1.5 text-[11px] font-medium text-[#3b265f]">
             <input
               type="checkbox"
               checked={spec.hasGlasses}
               onChange={(e) => patch({ hasGlasses: e.target.checked })}
-              className="h-3.5 w-3.5 accent-amber-400"
+              className="h-3.5 w-3.5 accent-violet-600"
             />
             <span>Glasses</span>
           </label>
@@ -712,7 +712,7 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
 
         {/* Stubble Slider + Expandable 3D Face Proportions */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <label className="flex flex-1 items-center gap-2 text-[10px] text-stone-300">
+          <label className="flex flex-1 items-center gap-2 text-[10px] font-medium text-[#543d78]">
             <span>Facial Stubble</span>
             <input
               type="range"
@@ -721,28 +721,28 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
               step={0.05}
               value={spec.stubbleAmount ?? (spec.genderPresentation === 'feminine' ? 0 : 0.25)}
               onChange={(e) => patch({ stubbleAmount: Number(e.target.value) })}
-              className="flex-1 accent-amber-400"
+              className="flex-1 accent-violet-600"
             />
           </label>
           <button
             type="button"
             onClick={() => setShowFaceSliders(!showFaceSliders)}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] text-stone-300 hover:bg-white/10"
+            className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2.5 py-1 text-[10px] text-[#432c68] hover:bg-violet-100"
           >
-            <Sliders className="h-3 w-3 text-amber-300" />
+            <Sliders className="h-3 w-3 text-violet-700" />
             <span>{showFaceSliders ? 'Hide Face Shape' : 'Fine Face Shape'}</span>
           </button>
         </div>
 
         {showFaceSliders && (
-          <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/40 p-2.5">
+          <div className="grid grid-cols-2 gap-2 rounded-xl border border-violet-200 bg-[#f6f0fe] p-2.5">
             {FACE_PROPORTION_CONTROLS.map((ctrl) => {
               const val = spec.faceModifiers?.[ctrl.id] ?? 0;
               return (
-                <label key={ctrl.id} className="text-[10px] text-stone-300">
+                <label key={ctrl.id} className="text-[10px] text-[#4a3470]">
                   <div className="flex justify-between">
                     <span>{ctrl.label}</span>
-                    <span className="font-mono text-amber-200">{val.toFixed(2)}</span>
+                    <span className="font-mono text-violet-700">{val.toFixed(2)}</span>
                   </div>
                   <input
                     type="range"
@@ -758,7 +758,7 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
                         },
                       })
                     }
-                    className="w-full accent-amber-400"
+                    className="w-full accent-violet-600"
                   />
                 </label>
               );
@@ -811,7 +811,7 @@ export const CharacterCustomizerSection: React.FC<CharacterCustomizerSectionProp
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
+        <div className="flex items-center gap-2 text-xs font-semibold text-violet-800">
           <Users className="h-4 w-4" />
           <span>Sender & Recipient Photos, Appearance, Hair & Dress Style</span>
         </div>
@@ -819,7 +819,7 @@ export const CharacterCustomizerSection: React.FC<CharacterCustomizerSectionProp
           <button
             type="button"
             onClick={onResetAll}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] text-stone-300 hover:bg-white/10"
+            className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-[11px] text-[#432c68] hover:bg-violet-50"
           >
             <RotateCcw className="h-3 w-3" />
             <span>Reset Both to Relationship Defaults</span>

@@ -47,32 +47,32 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-      <div className="relative w-full max-w-md rounded-3xl border border-white/15 bg-[#12101c] p-6 shadow-2xl sm:p-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#23143c]/45 p-4 backdrop-blur-md">
+      <div className="relative w-full max-w-md rounded-3xl border border-violet-300 bg-[#faf6ff] p-6 text-[#261642] shadow-2xl sm:p-8">
         {dismissible && onClose && (
           <button
             type="button"
             onClick={onClose}
-            className="absolute right-4 top-4 rounded-full p-2 text-stone-400 transition hover:bg-white/10 hover:text-white"
+            className="absolute right-4 top-4 rounded-full p-2 text-[#6b5392] transition hover:bg-violet-100 hover:text-[#261642]"
           >
             <X className="h-4 w-4" />
           </button>
         )}
 
         <div className="mb-5 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/30">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-100 text-violet-700 ring-1 ring-violet-300">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-display text-2xl font-semibold text-white">{t.auth.title}</h2>
-            <p className="text-xs text-stone-400">{t.auth.requiredNotice}</p>
+            <h2 className="font-display text-2xl font-semibold text-[#261642]">{t.auth.title}</h2>
+            <p className="text-xs text-[#6b5392]">{t.auth.requiredNotice}</p>
           </div>
         </div>
 
-        <p className="mb-5 text-sm leading-relaxed text-stone-300">{t.auth.subtitle}</p>
+        <p className="mb-5 text-sm leading-relaxed text-[#4f3875]">{t.auth.subtitle}</p>
 
         {error && (
-          <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+          <div className="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
             {error}
           </div>
         )}
@@ -80,15 +80,15 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-3.5">
           {mode === 'register' && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-stone-300">{t.auth.nameLabel}</label>
+              <label className="mb-1 block text-xs font-medium text-[#4a3470]">{t.auth.nameLabel}</label>
               <div className="relative">
-                <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-stone-500" />
+                <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-violet-500" />
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-black/30 py-2 pl-9 pr-3 text-sm text-white outline-none transition focus:border-amber-400/60"
+                  className="w-full rounded-xl border border-violet-300 bg-white py-2 pl-9 pr-3 text-sm text-[#261642] outline-none transition placeholder:text-violet-300 focus:border-violet-600"
                   placeholder="Danya"
                 />
               </div>
@@ -96,31 +96,31 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-stone-300">{t.auth.emailLabel}</label>
+            <label className="mb-1 block text-xs font-medium text-[#4a3470]">{t.auth.emailLabel}</label>
             <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-stone-500" />
+              <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-violet-500" />
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black/30 py-2 pl-9 pr-3 text-sm text-white outline-none transition focus:border-amber-400/60"
+                className="w-full rounded-xl border border-violet-300 bg-white py-2 pl-9 pr-3 text-sm text-[#261642] outline-none transition placeholder:text-violet-300 focus:border-violet-600"
                 placeholder="you@example.com"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-stone-300">{t.auth.passwordLabel}</label>
+            <label className="mb-1 block text-xs font-medium text-[#4a3470]">{t.auth.passwordLabel}</label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-stone-500" />
+              <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-violet-500" />
               <input
                 type="password"
                 required
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black/30 py-2 pl-9 pr-3 text-sm text-white outline-none transition focus:border-amber-400/60"
+                className="w-full rounded-xl border border-violet-300 bg-white py-2 pl-9 pr-3 text-sm text-[#261642] outline-none transition placeholder:text-violet-300 focus:border-violet-600"
                 placeholder="••••••••"
               />
             </div>
@@ -129,7 +129,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="mt-2 w-full rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-rose-500 py-2.5 text-sm font-semibold text-stone-950 shadow-lg shadow-amber-500/20 transition hover:brightness-105 disabled:opacity-60"
+            className="mt-2 w-full rounded-xl bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#a855f7] py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-500/25 transition hover:brightness-105 disabled:opacity-60"
           >
             {submitting ? '...' : mode === 'register' ? t.auth.registerBtn : t.auth.signInBtn}
           </button>
@@ -142,11 +142,11 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
               setMode(mode === 'register' ? 'login' : 'register');
               setError(null);
             }}
-            className="text-xs font-medium text-amber-300 transition hover:text-amber-200"
+            className="text-xs font-medium text-violet-700 transition hover:text-violet-900"
           >
             {mode === 'register' ? t.auth.switchToLogin : t.auth.switchToRegister}
           </button>
-          <p className="text-[11px] text-stone-500">{t.auth.guestQuickDemoNote}</p>
+          <p className="text-[11px] text-[#7b669e]">{t.auth.guestQuickDemoNote}</p>
         </div>
       </div>
     </div>

@@ -58,6 +58,7 @@ import {
   CharacterCustomizerSection,
   createDefaultCharacterSpec,
 } from './CharacterCustomizerCard';
+import { VioletBlossom, LavenderSprig } from './VioletFloralBackdrop';
 
 const RELATIONSHIPS: RelationshipType[] = [
   'Partner',
@@ -683,32 +684,39 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       {/* Hero Banner */}
-      <div className="mb-8 rounded-3xl border border-white/10 bg-gradient-to-br from-[#191227] via-[#110d1b] to-[#1a1019] p-6 shadow-2xl sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-medium text-amber-200">
-            <Sparkles className="h-3.5 w-3.5" />
+      <div className="relative mb-8 overflow-hidden rounded-3xl border border-violet-300/75 bg-gradient-to-br from-white/90 via-[#f4edfe]/90 to-[#e7d6fa]/90 p-6 shadow-xl shadow-violet-900/10 backdrop-blur-xl sm:p-8">
+        <div className="pointer-events-none absolute -right-5 -bottom-6 rotate-12 opacity-40 sm:right-2 sm:-bottom-4">
+          <VioletBlossom className="h-24 w-24 sm:h-28 sm:w-28" />
+        </div>
+        <div className="pointer-events-none absolute -bottom-6 right-16 -rotate-12 opacity-30 sm:right-24">
+          <LavenderSprig className="h-24 w-14" />
+        </div>
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-violet-100/90 px-3 py-1 text-xs font-medium text-violet-900">
+            <Sparkles className="h-3.5 w-3.5 text-violet-700" />
             {t.create.freshStartBadge}
           </span>
           <button
             type="button"
             onClick={resetFreshForm}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-stone-300 transition hover:bg-white/10 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-white/85 px-3 py-1 text-xs text-[#4a3470] transition hover:bg-white hover:text-[#261642]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             {t.create.newFreshBtn}
           </button>
         </div>
 
-        <h1 className="mt-4 font-display text-3xl font-bold leading-tight text-white sm:text-4xl">
+        <h1 className="relative z-10 mt-4 font-display text-3xl font-bold leading-tight text-[#261642] sm:text-4xl">
           {t.create.heroTitle}
         </h1>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-stone-300">
+        <p className="relative z-10 mt-2 max-w-3xl text-sm leading-relaxed text-[#523c78]">
           {t.create.heroSubtitle}
         </p>
       </div>
 
       {error && (
-        <div className="mb-6 flex items-center gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+        <div className="mb-6 flex items-center gap-2.5 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -716,13 +724,16 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* SECTION 1: REQUIRED MESSAGE & BOND */}
-        <section className="rounded-3xl border border-white/10 bg-[#120f1c]/90 p-5 shadow-xl sm:p-7">
-          <h2 className="font-display text-xl font-semibold text-amber-200">{t.create.stepRequired}</h2>
+        <section className="relative overflow-hidden rounded-3xl border border-violet-300/70 bg-white/80 p-5 shadow-xl shadow-violet-900/10 backdrop-blur-xl sm:p-7">
+          <div className="pointer-events-none absolute -right-6 -top-6 rotate-12 opacity-30">
+            <VioletBlossom className="h-20 w-20" />
+          </div>
+          <h2 className="relative z-10 font-display text-xl font-semibold text-violet-900">{t.create.stepRequired}</h2>
 
           <div className="mt-4">
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-              <label className="text-sm font-medium text-white">{t.create.originalMessageLabel}</label>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30">
+              <label className="text-sm font-medium text-[#261642]">{t.create.originalMessageLabel}</label>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 ring-1 ring-emerald-300">
                 <ShieldCheck className="h-3 w-3" />
                 {charCount} chars · {lineCount} lines
               </span>
@@ -734,9 +745,9 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               value={originalMessage}
               onChange={(e) => setOriginalMessage(e.target.value)}
               placeholder={t.create.originalMessagePlaceholder}
-              className="w-full rounded-2xl border border-white/15 bg-black/40 p-4 text-base leading-relaxed text-stone-50 outline-none transition placeholder:text-stone-500 focus:border-amber-400/70"
+              className="w-full rounded-2xl border border-violet-300 bg-white/95 p-4 text-base leading-relaxed text-[#261642] outline-none transition placeholder:text-violet-400 focus:border-violet-600"
             />
-            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-emerald-300/90">
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-emerald-800">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
               <span>{t.create.originalMessageRuleNote}</span>
             </p>
@@ -744,7 +755,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
 
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <div className="min-w-0">
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">
                 {t.create.recipientNameLabel} *
               </label>
               <input
@@ -753,18 +764,18 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
                 placeholder={t.create.recipientNamePlaceholder}
-                className="w-full min-w-0 rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                className="w-full min-w-0 rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none placeholder:text-violet-300 focus:border-violet-600"
               />
             </div>
 
             <div className="min-w-0">
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">
                 {t.create.relationshipLabel} *
               </label>
               <select
                 value={relationshipCategory}
                 onChange={(e) => setRelationshipCategory(e.target.value as RelationshipType)}
-                className="w-full min-w-0 rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                className="w-full min-w-0 rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none focus:border-violet-600"
               >
                 {RELATIONSHIPS.map((r) => (
                   <option key={r} value={r}>
@@ -779,19 +790,19 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   value={customRelationship}
                   onChange={(e) => setCustomRelationship(e.target.value)}
                   placeholder={t.create.customRelationshipPlaceholder}
-                  className="mt-2 w-full rounded-xl border border-amber-400/40 bg-black/40 px-3.5 py-2 text-sm text-white outline-none"
+                  className="mt-2 w-full rounded-xl border border-violet-400 bg-white px-3.5 py-2 text-sm text-[#261642] outline-none"
                 />
               )}
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">
                 {t.create.purposeLabel} *
               </label>
               <select
                 value={purposeCategory}
                 onChange={(e) => setPurposeCategory(e.target.value as PurposeType)}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none focus:border-violet-600"
               >
                 {PURPOSES.map((p) => (
                   <option key={p} value={p}>
@@ -806,19 +817,19 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   value={customPurpose}
                   onChange={(e) => setCustomPurpose(e.target.value)}
                   placeholder={t.create.customPurposePlaceholder}
-                  className="mt-2 w-full rounded-xl border border-amber-400/40 bg-black/40 px-3.5 py-2 text-sm text-white outline-none"
+                  className="mt-2 w-full rounded-xl border border-violet-400 bg-white px-3.5 py-2 text-sm text-[#261642] outline-none"
                 />
               )}
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">
                 {t.create.occasionLabel} *
               </label>
               <select
                 value={occasionCategory}
                 onChange={(e) => setOccasionCategory(e.target.value as OccasionType)}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none focus:border-violet-600"
               >
                 {OCCASIONS.map((o) => (
                   <option key={o} value={o}>
@@ -833,34 +844,34 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   value={customOccasion}
                   onChange={(e) => setCustomOccasion(e.target.value)}
                   placeholder={t.create.customOccasionPlaceholder}
-                  className="mt-2 w-full rounded-xl border border-amber-400/40 bg-black/40 px-3.5 py-2 text-sm text-white outline-none"
+                  className="mt-2 w-full rounded-xl border border-violet-400 bg-white px-3.5 py-2 text-sm text-[#261642] outline-none"
                 />
               )}
             </div>
           </div>
 
           {/* Interactive Photo Face Match & Custom Appearance / Dress / Hair Studio */}
-          <div className="mt-4 rounded-2xl border border-amber-400/20 bg-black/25 p-4">
+          <div className="mt-4 rounded-2xl border border-violet-300/80 bg-[#f6f0fe]/90 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-amber-200">
+                <h3 className="text-sm font-semibold text-violet-900">
                   Character Face Photos, Appearance, Hair & Dress Style
                 </h3>
-                <p className="text-[11px] text-stone-400">
+                <p className="text-[11px] text-[#6b5392]">
                   Upload photos of Sender / Recipient to match their face & look, or customize hair, skin, outfit & glasses freely.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCharacterStudio(!showCharacterStudio)}
-                className="rounded-xl border border-amber-400/40 bg-amber-400/15 px-3.5 py-1.5 text-xs font-medium text-amber-100 transition hover:bg-amber-400/25"
+                className="rounded-xl border border-violet-400 bg-violet-600 px-3.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-violet-700"
               >
                 {showCharacterStudio ? 'Hide Studio' : 'Upload Photos & Customize Look'}
               </button>
             </div>
 
             {showCharacterStudio && (
-              <div className="mt-4 border-t border-white/10 pt-4">
+              <div className="mt-4 border-t border-violet-200 pt-4">
                 <CharacterCustomizerSection
                   uiLanguage={uiLanguage}
                   recipientName={recipientName}
@@ -904,13 +915,13 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
           </div>
 
           {/* Custom Incident & Action Instruction Description */}
-          <div className="mt-5 rounded-2xl border border-amber-400/20 bg-black/30 p-4">
+          <div className="mt-5 rounded-2xl border border-violet-300/80 bg-[#f6f0fe]/90 p-4">
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-              <label className="flex items-center gap-1.5 text-sm font-medium text-amber-200">
-                <Film className="h-4 w-4 shrink-0" />
+              <label className="flex items-center gap-1.5 text-sm font-medium text-violet-900">
+                <Film className="h-4 w-4 shrink-0 text-violet-700" />
                 <span>{t.create.customActionLabel}</span>
               </label>
-              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] text-stone-300">
+              <span className="rounded-full border border-violet-300 bg-white px-2.5 py-0.5 text-[10px] text-[#543d78]">
                 EN · தமிழ் · Tanglish
               </span>
             </div>
@@ -919,71 +930,71 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               value={customActionInstructions}
               onChange={(e) => setCustomActionInstructions(e.target.value)}
               placeholder={t.create.customActionPlaceholder}
-              className="w-full rounded-xl border border-white/15 bg-black/45 p-3.5 text-sm leading-relaxed text-stone-100 outline-none transition placeholder:text-stone-500 focus:border-amber-400/70"
+              className="w-full rounded-xl border border-violet-300 bg-white p-3.5 text-sm leading-relaxed text-[#261642] outline-none transition placeholder:text-violet-300 focus:border-violet-600"
             />
-            <p className="mt-1.5 text-[11px] leading-relaxed text-stone-400">{t.create.customActionHint}</p>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-[#6b5392]">{t.create.customActionHint}</p>
           </div>
 
           {/* Preview AI Emotion & Action Plan Button */}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-violet-200 pt-4">
             <button
               type="button"
               onClick={handleAnalyzePreview}
               disabled={analyzingPreview}
-              className="inline-flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-400/10 px-4 py-2 text-xs font-medium text-amber-200 transition hover:bg-amber-400/20 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl border border-violet-400 bg-violet-100 px-4 py-2 text-xs font-medium text-violet-900 transition hover:bg-violet-200 disabled:opacity-50"
             >
               <Wand2 className="h-3.5 w-3.5" />
               <span>{analyzingPreview ? t.create.analyzingLabel : t.create.previewPlanBtn}</span>
             </button>
             {previewAnalysis && (
-              <span className="text-xs text-stone-400">
+              <span className="text-xs text-[#5d4684]">
                 {t.emotions[previewAnalysis.primaryEmotion]} · {t.environments[previewAnalysis.recommendedEnvironment]}
               </span>
             )}
           </div>
 
           {previewAnalysis && (
-            <div className="mt-4 rounded-2xl border border-amber-400/25 bg-black/35 p-4 text-xs leading-relaxed text-stone-200">
-              <div className="flex flex-wrap items-center gap-2 font-semibold text-amber-200">
+            <div className="mt-4 rounded-2xl border border-violet-300 bg-[#f6f0fe] p-4 text-xs leading-relaxed text-[#3a2561]">
+              <div className="flex flex-wrap items-center gap-2 font-semibold text-violet-900">
                 <span>{t.emotions[previewAnalysis.primaryEmotion]}</span>
                 {previewAnalysis.secondaryEmotion && (
-                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-stone-300">
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[11px] text-[#543d78]">
                     + {t.emotions[previewAnalysis.secondaryEmotion]}
                   </span>
                 )}
-                <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] text-amber-200">
+                <span className="rounded-full bg-violet-200/80 px-2 py-0.5 text-[11px] text-violet-950">
                   Intensity {Math.round(previewAnalysis.intensity * 100)}%
                 </span>
               </div>
-              <p className="mt-1.5 text-stone-300">
+              <p className="mt-1.5 text-[#4f3875]">
                 {uiLanguage === 'ta' ? previewAnalysis.contextSummaryTa : previewAnalysis.contextSummaryEn}
               </p>
-              <div className="mt-2 rounded-xl bg-white/5 p-2.5 text-[11px] text-stone-300">
-                <span className="font-semibold text-amber-200">Separate AI Closing Line Preview: </span>
+              <div className="mt-2 rounded-xl border border-violet-200 bg-white/85 p-2.5 text-[11px] text-[#4f3875]">
+                <span className="font-semibold text-violet-900">Separate AI Closing Line Preview: </span>
                 {uiLanguage === 'ta' ? previewAnalysis.closingLineTa : previewAnalysis.closingLineEn}
               </div>
 
               {previewAnalysis.recommendedAnimationCategory && previewAnalysis.recommendedCharacterStyle && (
                 <div className="mt-2.5 flex flex-wrap gap-2 text-[11px]">
-                  <span className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 text-amber-200">
+                  <span className="rounded-lg border border-violet-300 bg-violet-100 px-2.5 py-1 text-violet-900">
                     Style: {t.animationCategories[previewAnalysis.recommendedAnimationCategory]}
                   </span>
-                  <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-stone-200">
+                  <span className="rounded-lg border border-violet-200 bg-white px-2.5 py-1 text-[#3a2561]">
                     Characters: {t.characterStyles[previewAnalysis.recommendedCharacterStyle]}
                   </span>
                   {previewAnalysis.characterDNA && (
-                    <span className="rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-emerald-200">
+                    <span className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-emerald-800">
                       Cast: You ({previewAnalysis.characterDNA.sender.genderPresentation}) &{' '}
                       {recipientName || 'Recipient'} ({previewAnalysis.characterDNA.recipient.genderPresentation})
                     </span>
                   )}
                   {previewAnalysis.recommendedStoryStructure && (
-                    <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-stone-200">
+                    <span className="rounded-lg border border-violet-200 bg-white px-2.5 py-1 text-[#3a2561]">
                       Structure: {t.storyStructures[previewAnalysis.recommendedStoryStructure]}
                     </span>
                   )}
                   {previewAnalysis.recommendedTypography && (
-                    <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-stone-200">
+                    <span className="rounded-lg border border-violet-200 bg-white px-2.5 py-1 text-[#3a2561]">
                       Font: {t.fontStyles[previewAnalysis.recommendedTypography.fontStyle]}
                     </span>
                   )}
@@ -991,24 +1002,24 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               )}
 
               {previewAnalysis.creativeConceptNote && (
-                <div className="mt-2 rounded-xl border border-amber-400/15 bg-amber-400/5 px-3 py-1.5 text-[11px] text-amber-100/90">
+                <div className="mt-2 rounded-xl border border-violet-200 bg-white/80 px-3 py-1.5 text-[11px] text-[#4c3770]">
                   {previewAnalysis.creativeConceptNote}
                 </div>
               )}
 
               {/* Interpreted Incident & ₹0 Feasibility Warnings */}
               {previewAnalysis.instructionReport?.hasCustomInstructions && (
-                <div className="mt-3 space-y-2 rounded-xl border border-white/10 bg-black/35 p-3">
+                <div className="mt-3 space-y-2 rounded-xl border border-violet-200 bg-white/85 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-emerald-300">
+                    <span className="font-semibold text-emerald-800">
                       Interpreted Scene Plan ({previewAnalysis.instructionReport.supportedCount} animated beats ·{' '}
                       {(editableStoryboard || previewAnalysis.storyboard || []).length} scenes)
                     </span>
                   </div>
-                  <p className="text-[11px] text-stone-300">
+                  <p className="text-[11px] text-[#4f3875]">
                     {previewAnalysis.instructionReport.interpretedSummary}
                   </p>
-                  <p className="text-[10px] text-stone-400">
+                  <p className="text-[10px] text-[#755e9e]">
                     {previewAnalysis.instructionReport.voiceLipSyncNote}
                   </p>
                   {(editableStoryboard || previewAnalysis.storyboard || []).some((b) => Boolean(b.dialogueText)) && (
@@ -1018,9 +1029,9 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                         .map((b, idx) => (
                           <span
                             key={idx}
-                            className="inline-flex items-center gap-1 rounded-lg border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] text-amber-100"
+                            className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-100 px-2 py-0.5 text-[10px] text-violet-950"
                           >
-                            <MessageSquareQuote className="h-3 w-3 text-amber-300" />
+                            <MessageSquareQuote className="h-3 w-3 text-violet-700" />
                             <span>
                               Scene {b.sceneIndex + 1} ·{' '}
                               {b.dialogueSpeaker === 'recipient' ? recipientName || 'Recipient' : 'You'}: “
@@ -1032,16 +1043,16 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   )}
                   {previewAnalysis.instructionReport.isAmbiguous &&
                     previewAnalysis.instructionReport.clarificationPrompt && (
-                      <div className="flex items-start gap-2 rounded-lg border border-sky-400/30 bg-sky-500/10 p-2 text-[11px] text-sky-200">
+                      <div className="flex items-start gap-2 rounded-lg border border-sky-300 bg-sky-50 p-2 text-[11px] text-sky-900">
                         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>{previewAnalysis.instructionReport.clarificationPrompt}</span>
                       </div>
                     )}
                   {previewAnalysis.instructionReport.warnings.length > 0 && (
-                    <div className="space-y-1 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-amber-200">
+                    <div className="space-y-1 rounded-lg border border-violet-300 bg-violet-50 p-2 text-[11px] text-violet-900">
                       {previewAnalysis.instructionReport.warnings.map((w, idx) => (
                         <div key={idx} className="flex items-start gap-1.5">
-                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-700" />
                           <span>{w}</span>
                         </div>
                       ))}
@@ -1052,9 +1063,9 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
 
               {/* Pre-Generation Editable Scene-by-Scene Timeline */}
               {editableStoryboard && editableStoryboard.length > 0 && (
-                <div className="mt-3 space-y-2.5 border-t border-white/10 pt-3">
+                <div className="mt-3 space-y-2.5 border-t border-violet-200 pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-amber-200">
+                    <span className="text-[11px] font-semibold text-violet-900">
                       Editable Action-by-Action Scene Plan ({editableStoryboard.length} scenes)
                     </span>
                     <div className="flex items-center gap-2">
@@ -1062,14 +1073,14 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                         type="button"
                         onClick={handleAnalyzePreview}
                         disabled={analyzingPreview}
-                        className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10px] font-medium text-amber-200 hover:bg-amber-400/20 disabled:opacity-50"
+                        className="rounded-lg border border-violet-300 bg-violet-100 px-2.5 py-1 text-[10px] font-medium text-violet-900 hover:bg-violet-200 disabled:opacity-50"
                       >
                         Regenerate Plan from Text
                       </button>
                       <button
                         type="button"
                         onClick={addEditableBeat}
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-medium text-emerald-200 hover:bg-emerald-400/20"
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[10px] font-medium text-emerald-800 hover:bg-emerald-100"
                       >
                         <Plus className="h-3 w-3" />
                         <span>Add Scene</span>
@@ -1079,12 +1090,12 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
 
                   <div className="grid gap-2.5">
                     {editableStoryboard.map((beat, idx) => (
-                      <div key={idx} className="rounded-xl border border-white/10 bg-black/45 p-3 text-[11px]">
+                      <div key={idx} className="rounded-xl border border-violet-200 bg-white/95 p-3 text-[11px]">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-amber-200">
+                          <span className="font-semibold text-violet-900">
                             Scene {idx + 1} · {beat.phase}
                             {beat.sourceClause ? (
-                              <span className="ml-2 font-normal text-stone-400">“{beat.sourceClause}”</span>
+                              <span className="ml-2 font-normal text-[#6b5392]">“{beat.sourceClause}”</span>
                             ) : null}
                           </span>
                           <div className="flex items-center gap-1">
@@ -1092,7 +1103,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                               type="button"
                               onClick={() => moveEditableBeat(idx, -1)}
                               disabled={idx === 0}
-                              className="rounded border border-white/10 p-1 text-stone-300 hover:bg-white/10 disabled:opacity-30"
+                              className="rounded border border-violet-200 p-1 text-[#543d78] hover:bg-violet-100 disabled:opacity-30"
                               title="Move up"
                             >
                               <ArrowUp className="h-3 w-3" />
@@ -1101,7 +1112,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                               type="button"
                               onClick={() => moveEditableBeat(idx, 1)}
                               disabled={idx === editableStoryboard.length - 1}
-                              className="rounded border border-white/10 p-1 text-stone-300 hover:bg-white/10 disabled:opacity-30"
+                              className="rounded border border-violet-200 p-1 text-[#543d78] hover:bg-violet-100 disabled:opacity-30"
                               title="Move down"
                             >
                               <ArrowDown className="h-3 w-3" />
@@ -1110,7 +1121,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                               type="button"
                               onClick={() => removeEditableBeat(idx)}
                               disabled={editableStoryboard.length <= 1}
-                              className="rounded border border-rose-500/20 p-1 text-rose-300 hover:bg-rose-500/15 disabled:opacity-30"
+                              className="rounded border border-rose-300 p-1 text-rose-700 hover:bg-rose-50 disabled:opacity-30"
                               title="Remove scene"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -1120,13 +1131,13 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
 
                         <div className="grid gap-2 sm:grid-cols-4">
                           <div>
-                            <label className="mb-0.5 block text-[10px] text-stone-400">Action</label>
+                            <label className="mb-0.5 block text-[10px] text-[#6b5392]">Action</label>
                             <select
                               value={beat.characterAction}
                               onChange={(e) =>
                                 updateEditableBeat(idx, { characterAction: e.target.value as CharacterActionType })
                               }
-                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642] outline-none"
                             >
                               {CHAR_ACTION_OPTIONS.map((act) => (
                                 <option key={act} value={act}>
@@ -1137,13 +1148,13 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                           </div>
 
                           <div>
-                            <label className="mb-0.5 block text-[10px] text-stone-400">Who Performs Action</label>
+                            <label className="mb-0.5 block text-[10px] text-[#6b5392]">Who Performs Action</label>
                             <select
                               value={beat.actorRole || 'both'}
                               onChange={(e) =>
                                 updateEditableBeat(idx, { actorRole: e.target.value as SceneActorRole })
                               }
-                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642] outline-none"
                             >
                               <option value="both">Both Characters</option>
                               <option value="sender_to_recipient">You → {recipientName || 'Recipient'}</option>
@@ -1154,13 +1165,13 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                           </div>
 
                           <div>
-                            <label className="mb-0.5 block text-[10px] text-stone-400">Expression</label>
+                            <label className="mb-0.5 block text-[10px] text-[#6b5392]">Expression</label>
                             <select
                               value={beat.expression}
                               onChange={(e) =>
                                 updateEditableBeat(idx, { expression: e.target.value as FacialExpressionType })
                               }
-                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] capitalize text-white outline-none"
+                              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] capitalize text-[#261642] outline-none"
                             >
                               {EXPRESSION_OPTIONS.map((ex) => (
                                 <option key={ex} value={ex}>
@@ -1171,13 +1182,13 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                           </div>
 
                           <div>
-                            <label className="mb-0.5 block text-[10px] text-stone-400">Environment</label>
+                            <label className="mb-0.5 block text-[10px] text-[#6b5392]">Environment</label>
                             <select
                               value={beat.environment}
                               onChange={(e) =>
                                 updateEditableBeat(idx, { environment: e.target.value as VisualEnvironment })
                               }
-                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642] outline-none"
                             >
                               {ENVIRONMENT_OPTIONS.filter((env) => env !== 'auto').map((env) => (
                                 <option key={env} value={env}>
@@ -1188,13 +1199,13 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                           </div>
 
                           <div>
-                            <label className="mb-0.5 block text-[10px] text-stone-400">Camera Shot</label>
+                            <label className="mb-0.5 block text-[10px] text-[#6b5392]">Camera Shot</label>
                             <select
                               value={beat.cameraShot}
                               onChange={(e) =>
                                 updateEditableBeat(idx, { cameraShot: e.target.value as CameraShotType })
                               }
-                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642] outline-none"
                             >
                               {CAMERA_SHOT_OPTIONS.map((cam) => (
                                 <option key={cam} value={cam}>
@@ -1205,13 +1216,13 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                           </div>
 
                           <div>
-                            <label className="mb-0.5 block text-[10px] text-stone-400">Weather / VFX</label>
+                            <label className="mb-0.5 block text-[10px] text-[#6b5392]">Weather / VFX</label>
                             <select
                               value={beat.weatherEffect}
                               onChange={(e) =>
                                 updateEditableBeat(idx, { weatherEffect: e.target.value as WeatherEffectType })
                               }
-                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] capitalize text-white outline-none"
+                              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] capitalize text-[#261642] outline-none"
                             >
                               {WEATHER_EFFECT_OPTIONS.map((w) => (
                                 <option key={w} value={w}>
@@ -1222,13 +1233,13 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                           </div>
 
                           <div>
-                            <label className="mb-0.5 block text-[10px] text-stone-400">Transition</label>
+                            <label className="mb-0.5 block text-[10px] text-[#6b5392]">Transition</label>
                             <select
                               value={beat.transitionIn || 'smooth_dissolve'}
                               onChange={(e) =>
                                 updateEditableBeat(idx, { transitionIn: e.target.value as SceneTransitionType })
                               }
-                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642] outline-none"
                             >
                               {TRANSITION_OPTIONS.map((tr) => (
                                 <option key={tr} value={tr}>
@@ -1239,7 +1250,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                           </div>
 
                           <div>
-                            <label className="mb-0.5 block text-[10px] text-stone-400">Speaker (Dialogue)</label>
+                            <label className="mb-0.5 block text-[10px] text-[#6b5392]">Speaker (Dialogue)</label>
                             <select
                               value={beat.dialogueSpeaker || 'sender'}
                               onChange={(e) =>
@@ -1247,7 +1258,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                                   dialogueSpeaker: e.target.value as 'sender' | 'recipient',
                                 })
                               }
-                              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] text-white outline-none"
+                              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642] outline-none"
                             >
                               <option value="sender">You Speak</option>
                               <option value="recipient">{recipientName || 'Recipient'} Speaks</option>
@@ -1256,7 +1267,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                         </div>
 
                         <div className="mt-2">
-                          <label className="mb-0.5 block text-[10px] text-stone-400">
+                          <label className="mb-0.5 block text-[10px] text-[#6b5392]">
                             Exact Spoken Dialogue Bubble (optional · kept separate from your Original Message)
                           </label>
                           <input
@@ -1266,7 +1277,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                               updateEditableBeat(idx, { dialogueText: e.target.value || undefined })
                             }
                             placeholder='e.g., "I am always here for you"'
-                            className="w-full rounded-lg border border-white/15 bg-black/50 px-2.5 py-1 text-[11px] text-stone-100 outline-none focus:border-amber-400/60"
+                            className="w-full rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-[11px] text-[#261642] outline-none focus:border-violet-600"
                           />
                         </div>
                       </div>
@@ -1279,40 +1290,40 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
         </section>
 
         {/* SECTION 2: OPTIONAL PERSONALIZATION */}
-        <section className="rounded-3xl border border-white/10 bg-[#120f1c]/90 p-5 shadow-xl sm:p-7">
+        <section className="rounded-3xl border border-violet-300/70 bg-white/80 p-5 shadow-xl shadow-violet-900/10 backdrop-blur-xl sm:p-7">
           <button
             type="button"
             onClick={() => setShowOptional(!showOptional)}
             className="flex w-full items-center justify-between text-left"
           >
             <div>
-              <h2 className="font-display text-xl font-semibold text-amber-200">{t.create.stepOptional}</h2>
-              <p className="mt-0.5 text-xs text-stone-400">{t.create.optionalSubheading}</p>
+              <h2 className="font-display text-xl font-semibold text-violet-900">{t.create.stepOptional}</h2>
+              <p className="mt-0.5 text-xs text-[#6b5392]">{t.create.optionalSubheading}</p>
             </div>
-            <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-stone-300">
+            <span className="rounded-full border border-violet-300 bg-violet-100 px-3 py-1 text-xs text-violet-900">
               {showOptional ? 'Hide' : 'Expand'}
             </span>
           </button>
 
           {showOptional && (
-            <div className="mt-5 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
+            <div className="mt-5 grid gap-4 border-t border-violet-200 pt-5 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.ageLabel}</label>
+                <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.create.ageLabel}</label>
                 <input
                   type="text"
                   value={recipientAge}
                   onChange={(e) => setRecipientAge(e.target.value)}
                   placeholder={t.create.agePlaceholder}
-                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                  className="w-full rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none focus:border-violet-600"
                 />
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.preferredStyleLabel}</label>
+                <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.create.preferredStyleLabel}</label>
                 <select
                   value={preferredVisualStyle}
                   onChange={(e) => setPreferredVisualStyle(e.target.value as AnimationStyle | 'auto')}
-                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                  className="w-full rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none focus:border-violet-600"
                 >
                   <option value="auto">{t.create.autoRecommended}</option>
                   {STYLE_OPTIONS.filter((s) => s !== 'auto').map((s) => (
@@ -1324,24 +1335,24 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.appearanceLabel}</label>
+                <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.create.appearanceLabel}</label>
                 <input
                   type="text"
                   value={appearanceOrCharacter}
                   onChange={(e) => setAppearanceOrCharacter(e.target.value)}
                   placeholder={t.create.appearancePlaceholder}
-                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                  className="w-full rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none focus:border-violet-600"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.extraContextLabel}</label>
+                <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.create.extraContextLabel}</label>
                 <input
                   type="text"
                   value={extraPersonalContext}
                   onChange={(e) => setExtraPersonalContext(e.target.value)}
                   placeholder={t.create.extraContextPlaceholder}
-                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                  className="w-full rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none focus:border-violet-600"
                 />
               </div>
             </div>
@@ -1349,20 +1360,26 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
         </section>
 
         {/* SECTION 3: CINEMA SETTINGS, MUSIC & SHARE PASSWORD */}
-        <section className="rounded-3xl border border-white/10 bg-[#120f1c]/90 p-5 shadow-xl sm:p-7">
-          <div className="mb-5 flex items-center gap-2">
-            <Sliders className="h-5 w-5 text-amber-300" />
-            <h2 className="font-display text-xl font-semibold text-amber-200">{t.create.stepSettings}</h2>
+        <section className="relative overflow-hidden rounded-3xl border border-violet-300/70 bg-white/80 p-5 shadow-xl shadow-violet-900/10 backdrop-blur-xl sm:p-7">
+          <div className="pointer-events-none absolute -right-6 -top-6 rotate-15 opacity-30">
+            <VioletBlossom className="h-20 w-20" />
+          </div>
+          <div className="pointer-events-none absolute -bottom-6 -left-4 -rotate-12 opacity-25">
+            <LavenderSprig className="h-24 w-14" />
+          </div>
+          <div className="relative z-10 mb-5 flex items-center gap-2">
+            <Sliders className="h-5 w-5 text-violet-700" />
+            <h2 className="font-display text-xl font-semibold text-violet-900">{t.create.stepSettings}</h2>
           </div>
 
           <div className="grid gap-5 sm:grid-cols-3">
             {/* Aspect Ratio */}
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.formatLabel}</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.create.formatLabel}</label>
               <select
                 value={format}
                 onChange={(e) => setFormat(e.target.value as VideoFormat | 'auto')}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none focus:border-violet-600"
               >
                 <option value="auto">{t.create.autoRecommended}</option>
                 <option value="9:16">Vertical 9:16 (Mobile / Reels)</option>
@@ -1373,11 +1390,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
 
             {/* Quality */}
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.qualityLabel}</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.create.qualityLabel}</label>
               <select
                 value={quality}
                 onChange={(e) => setQuality(e.target.value as VideoQuality | 'auto')}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none focus:border-violet-600"
               >
                 <option value="auto">{t.create.autoRecommended} (1080p)</option>
                 <option value="720p">720p HD (Faster render)</option>
@@ -1394,15 +1411,15 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
 
             {/* Duration */}
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.create.durationLabel}</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.create.durationLabel}</label>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setDurationMode('auto')}
                   className={`flex-1 rounded-xl border px-3 py-2 text-xs font-medium transition ${
                     durationMode === 'auto'
-                      ? 'border-amber-400/60 bg-amber-400/15 text-amber-200'
-                      : 'border-white/15 bg-black/30 text-stone-300'
+                      ? 'border-violet-600 bg-violet-600 text-white'
+                      : 'border-violet-300 bg-white text-[#4a3470]'
                   }`}
                 >
                   {t.create.autoRecommended}
@@ -1412,8 +1429,8 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   onClick={() => setDurationMode('manual')}
                   className={`flex-1 rounded-xl border px-3 py-2 text-xs font-medium transition ${
                     durationMode === 'manual'
-                      ? 'border-amber-400/60 bg-amber-400/15 text-amber-200'
-                      : 'border-white/15 bg-black/30 text-stone-300'
+                      ? 'border-violet-600 bg-violet-600 text-white'
+                      : 'border-violet-300 bg-white text-[#4a3470]'
                   }`}
                 >
                   Manual ({manualDuration}s)
@@ -1426,17 +1443,17 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   max={60}
                   value={manualDuration}
                   onChange={(e) => setManualDuration(Number(e.target.value))}
-                  className="mt-2 w-full accent-amber-400"
+                  className="mt-2 w-full accent-violet-600"
                 />
               )}
             </div>
           </div>
 
           {/* Animated Character Pairing Selection (Fixes 2 Girls / 2 Boys / Custom Pairings!) */}
-          <div className="mt-4 rounded-2xl border border-white/10 bg-black/25 p-3.5">
+          <div className="mt-4 rounded-2xl border border-violet-200 bg-[#f6f0fe]/90 p-3.5">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-amber-200">
+                <label className="mb-1.5 block text-xs font-medium text-violet-900">
                   {t.create.characterPairLabel}
                 </label>
                 <select
@@ -1478,7 +1495,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                       setRecipientGender('unspecified');
                     }
                   }}
-                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                  className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
                 >
                   <option value="auto">{t.create.characterPairOptions.auto}</option>
                   <option value="two_girls">{t.create.characterPairOptions.two_girls}</option>
@@ -1489,7 +1506,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-stone-300">
+                <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">
                   {t.create.senderGenderLabel}
                 </label>
                 <select
@@ -1506,7 +1523,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                       );
                     }
                   }}
-                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                  className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
                 >
                   <option value="unspecified">{t.create.genderOptions.unspecified}</option>
                   <option value="female">{t.create.genderOptions.female}</option>
@@ -1516,7 +1533,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-stone-300">
+                <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">
                   {t.create.genderLabel}
                 </label>
                 <select
@@ -1533,7 +1550,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                       );
                     }
                   }}
-                  className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                  className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
                 >
                   <option value="unspecified">{t.create.genderOptions.unspecified}</option>
                   <option value="female">{t.create.genderOptions.female}</option>
@@ -1542,31 +1559,31 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 </select>
               </div>
             </div>
-            <p className="mt-2 text-[11px] text-stone-400">{t.create.characterPairHint}</p>
+            <p className="mt-2 text-[11px] text-[#6b5392]">{t.create.characterPairHint}</p>
           </div>
 
           {/* Interactive Photo Face Match & Custom Appearance / Dress / Hair Studio */}
-          <div className="mt-4 rounded-2xl border border-amber-400/20 bg-black/25 p-4">
+          <div className="mt-4 rounded-2xl border border-violet-300/80 bg-[#f6f0fe]/90 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-amber-200">
+                <h3 className="text-sm font-semibold text-violet-900">
                   Character Face Photos, Appearance, Hair & Dress Style
                 </h3>
-                <p className="text-[11px] text-stone-400">
+                <p className="text-[11px] text-[#6b5392]">
                   Upload photos of Sender / Recipient to match their face & look, or customize hair, skin, outfit & glasses freely.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCharacterStudio(!showCharacterStudio)}
-                className="rounded-xl border border-amber-400/40 bg-amber-400/15 px-3.5 py-1.5 text-xs font-medium text-amber-100 transition hover:bg-amber-400/25"
+                className="rounded-xl border border-violet-400 bg-violet-600 px-3.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-violet-700"
               >
                 {showCharacterStudio ? 'Hide Studio' : 'Upload Photos & Customize Look'}
               </button>
             </div>
 
             {showCharacterStudio && (
-              <div className="mt-4 border-t border-white/10 pt-4">
+              <div className="mt-4 border-t border-violet-200 pt-4">
                 <CharacterCustomizerSection
                   uiLanguage={uiLanguage}
                   recipientName={recipientName}
@@ -1610,13 +1627,13 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
           </div>
 
           {/* Visual World, Effects, Palette & Lighting Selectors */}
-          <div className="mt-5 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-5 grid gap-4 border-t border-violet-200 pt-5 sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.workspace.environmentLabel}</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.workspace.environmentLabel}</label>
               <select
                 value={preferredEnvironment}
                 onChange={(e) => setPreferredEnvironment(e.target.value as VisualEnvironment | 'auto')}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 {ENVIRONMENT_OPTIONS.map((env) => (
                   <option key={env} value={env}>
@@ -1627,11 +1644,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.workspace.animationStyleLabel}</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.workspace.animationStyleLabel}</label>
               <select
                 value={preferredVisualStyle}
                 onChange={(e) => setPreferredVisualStyle(e.target.value as AnimationStyle | 'auto')}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 {STYLE_OPTIONS.map((st) => (
                   <option key={st} value={st}>
@@ -1642,11 +1659,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.workspace.paletteLabel}</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.workspace.paletteLabel}</label>
               <select
                 value={preferredPalette}
                 onChange={(e) => setPreferredPalette(e.target.value as ColorPaletteId | 'auto')}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 {PALETTE_OPTIONS.map((pal) => (
                   <option key={pal} value={pal}>
@@ -1657,11 +1674,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">{t.workspace.lightingLabel}</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">{t.workspace.lightingLabel}</label>
               <select
                 value={preferredLighting}
                 onChange={(e) => setPreferredLighting(e.target.value as LightingMood | 'auto')}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 {LIGHTING_OPTIONS.map((lit) => (
                   <option key={lit} value={lit}>
@@ -1673,15 +1690,15 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
           </div>
 
           {/* Animation Category, Character Style & Message Typography */}
-          <div className="mt-5 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-5 grid gap-4 border-t border-violet-200 pt-5 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-amber-200">
+              <label className="mb-1.5 block text-xs font-medium text-violet-900">
                 Animation Category (2D / 3D / Hybrid)
               </label>
               <select
                 value={preferredAnimationCategory}
                 onChange={(e) => setPreferredAnimationCategory(e.target.value as AnimationCategory | 'auto')}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 {ANIMATION_CATEGORY_OPTIONS.map((cat) => (
                   <option key={cat} value={cat}>
@@ -1692,11 +1709,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-amber-200">Character Visual Style</label>
+              <label className="mb-1.5 block text-xs font-medium text-violet-900">Character Visual Style</label>
               <select
                 value={preferredCharacterStyle}
                 onChange={(e) => setPreferredCharacterStyle(e.target.value as CharacterVisualStyle | 'auto')}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 {CHARACTER_STYLE_OPTIONS.map((cs) => (
                   <option key={cs} value={cs}>
@@ -1707,11 +1724,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-amber-200">Story Structure</label>
+              <label className="mb-1.5 block text-xs font-medium text-violet-900">Story Structure</label>
               <select
                 value={preferredStoryStructure}
                 onChange={(e) => setPreferredStoryStructure(e.target.value as NarrativeStoryStructure | 'auto')}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 {STORY_STRUCTURE_OPTIONS.map((st) => (
                   <option key={st} value={st}>
@@ -1722,11 +1739,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">Message Font Style</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">Message Font Style</label>
               <select
                 value={preferredFontStyle}
                 onChange={(e) => setPreferredFontStyle(e.target.value as TypographyFontStyle | 'auto')}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 <option value="auto">{t.create.autoRecommended}</option>
                 {FONT_STYLE_OPTIONS.map((f) => (
@@ -1738,11 +1755,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">Message Font Size</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">Message Font Size</label>
               <select
                 value={preferredFontSizeScale}
                 onChange={(e) => setPreferredFontSizeScale(e.target.value as TypographySizeScale)}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 {FONT_SIZE_OPTIONS.map((s) => (
                   <option key={s} value={s}>
@@ -1753,11 +1770,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">Typography Color</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">Typography Color</label>
               <select
                 value={preferredTextColor}
                 onChange={(e) => setPreferredTextColor(e.target.value as TypographyColorTheme)}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 {TEXT_COLOR_OPTIONS.map((c) => (
                   <option key={c} value={c}>
@@ -1768,11 +1785,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-stone-300">Text Animation Effect</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#4a3470]">Text Animation Effect</label>
               <select
                 value={preferredTextAnimation}
                 onChange={(e) => setPreferredTextAnimation(e.target.value as TypographyAnimation)}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
               >
                 {TEXT_ANIMATION_OPTIONS.map((a) => (
                   <option key={a} value={a}>
@@ -1784,10 +1801,10 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
           </div>
 
           {/* Music & Volume */}
-          <div className="mt-5 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
+          <div className="mt-5 grid gap-4 border-t border-violet-200 pt-5 sm:grid-cols-2">
             <div className="min-w-0">
-              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-stone-300">
-                <Music className="h-3.5 w-3.5 text-amber-300" />
+              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[#4a3470]">
+                <Music className="h-3.5 w-3.5 text-violet-700" />
                 <span>{t.create.musicLabel}</span>
               </label>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -1797,7 +1814,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                     stopAudioPreview();
                     setMusicTrack(e.target.value as MusicTrackId | 'auto');
                   }}
-                  className="w-full min-w-0 flex-1 rounded-xl border border-white/15 bg-[#0c0a14] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400/70"
+                  className="w-full min-w-0 flex-1 rounded-xl border border-violet-300 bg-white px-3.5 py-2.5 text-sm text-[#261642] outline-none focus:border-violet-600"
                 >
                   {MUSIC_OPTIONS.map((m) => (
                     <option key={m} value={m}>
@@ -1809,9 +1826,9 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   type="button"
                   disabled={musicTrack === 'none'}
                   onClick={handleToggleAudioPreview}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-stone-200 transition hover:bg-white/10 disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-violet-300 bg-white px-3.5 py-2 text-xs font-medium text-[#432c68] transition hover:bg-violet-50 disabled:opacity-40"
                 >
-                  {playingAudio ? <Square className="h-3.5 w-3.5 text-rose-300" /> : <Play className="h-3.5 w-3.5 text-amber-300" />}
+                  {playingAudio ? <Square className="h-3.5 w-3.5 text-rose-600" /> : <Play className="h-3.5 w-3.5 text-violet-700" />}
                   <span>{playingAudio ? t.workspace.stopAudioBtn : t.workspace.testAudioBtn}</span>
                 </button>
               </div>
@@ -1819,9 +1836,9 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
 
             <div className="flex flex-col justify-between gap-2">
               <div>
-                <div className="mb-1 flex items-center justify-between text-xs text-stone-300">
+                <div className="mb-1 flex items-center justify-between text-xs text-[#4a3470]">
                   <span className="flex items-center gap-1.5">
-                    <Volume2 className="h-3.5 w-3.5 text-amber-300" />
+                    <Volume2 className="h-3.5 w-3.5 text-violet-700" />
                     {t.create.volumeLabel}
                   </span>
                   <span>{Math.round(musicVolume * 100)}%</span>
@@ -1832,15 +1849,15 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   max={100}
                   value={Math.round(musicVolume * 100)}
                   onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
-                  className="w-full accent-amber-400"
+                  className="w-full accent-violet-600"
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs text-stone-300">
+              <label className="flex items-center gap-2 text-xs text-[#4a3470]">
                 <input
                   type="checkbox"
                   checked={includeSfx}
                   onChange={(e) => setIncludeSfx(e.target.checked)}
-                  className="h-4 w-4 rounded accent-amber-400"
+                  className="h-4 w-4 rounded accent-violet-600"
                 />
                 <span>{t.create.sfxLabel}</span>
               </label>
@@ -1848,10 +1865,10 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
           </div>
 
           {/* Share Password */}
-          <div className="mt-5 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
+          <div className="mt-5 rounded-2xl border border-violet-300 bg-[#f6f0fe]/90 p-4">
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
-                <Lock className="h-3.5 w-3.5" />
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-violet-900">
+                <Lock className="h-3.5 w-3.5 text-violet-700" />
                 <span>{t.create.sharePasswordLabel}</span>
               </label>
               <button
@@ -1860,7 +1877,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                   setSharePassword(generatePassphrase());
                   setShowSharePw(true);
                 }}
-                className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-[11px] font-medium text-amber-200 transition hover:bg-amber-400/25"
+                className="rounded-lg bg-violet-100 px-2.5 py-1 text-[11px] font-medium text-violet-900 ring-1 ring-violet-300 transition hover:bg-violet-200"
               >
                 {t.create.generateSharePassBtn}
               </button>
@@ -1873,24 +1890,24 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 value={sharePassword}
                 onChange={(e) => setSharePassword(e.target.value)}
                 placeholder="e.g., moon-bloom-42"
-                className="w-full rounded-xl border border-white/15 bg-black/40 py-2.5 pl-3.5 pr-10 font-mono text-sm text-white outline-none focus:border-amber-400/70"
+                className="w-full rounded-xl border border-violet-300 bg-white py-2.5 pl-3.5 pr-10 font-mono text-sm text-[#261642] outline-none placeholder:text-violet-300 focus:border-violet-600"
               />
               <button
                 type="button"
                 onClick={() => setShowSharePw(!showSharePw)}
-                className="absolute right-3 top-2.5 text-stone-400 hover:text-white"
+                className="absolute right-3 top-2.5 text-[#6b5392] hover:text-[#261642]"
               >
                 {showSharePw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <p className="mt-1.5 text-[11px] text-stone-400">{t.create.sharePasswordHint}</p>
+            <p className="mt-1.5 text-[11px] text-[#6b5392]">{t.create.sharePasswordHint}</p>
           </div>
 
           <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-500 to-rose-500 px-7 py-3.5 text-sm font-bold text-stone-950 shadow-xl shadow-amber-500/25 transition hover:brightness-105 disabled:opacity-50 sm:w-auto"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#a855f7] px-7 py-3.5 text-sm font-bold text-white shadow-xl shadow-violet-500/25 transition hover:brightness-105 disabled:opacity-50 sm:w-auto"
             >
               <Sparkles className="h-4 w-4" />
               <span>{submitting ? t.create.analyzingLabel : t.create.analyzeAndCreateBtn}</span>

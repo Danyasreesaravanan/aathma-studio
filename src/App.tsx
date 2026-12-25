@@ -27,6 +27,7 @@ import { MyVideosLibrary } from './components/MyVideosLibrary';
 import { ShareModal } from './components/ShareModal';
 import { TransparencyModal } from './components/TransparencyModal';
 import { RecipientExperience } from './components/RecipientExperience';
+import { VioletFloralBackdrop } from './components/VioletFloralBackdrop';
 
 function extractShareSlugFromPath(): string | null {
   const match = window.location.pathname.match(/^\/v\/([^/]+)\/?$/);
@@ -196,8 +197,10 @@ const HostStudio: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#09080f] text-stone-100">
-      <Navbar
+    <div className="relative min-h-screen overflow-x-hidden bg-gradient-to-br from-[#f4eefe] via-[#eadcfb] to-[#e0cef9] text-[#261642]">
+      <VioletFloralBackdrop />
+      <div className="relative z-10">
+        <Navbar
         uiLanguage={uiLanguage}
         onLanguageChange={setUiLanguage}
         activeTab={view === 'library' ? 'library' : 'create'}
@@ -212,7 +215,7 @@ const HostStudio: React.FC = () => {
 
       {authChecked && !hostUser && view === 'create' && (
         <div className="mx-auto mt-4 max-w-5xl px-4 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-xs text-amber-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-300/80 bg-white/75 px-4 py-3 text-xs text-[#37215d] shadow-sm backdrop-blur-md">
             <span>
               Sign in or create a free host account to render videos, manage your My Videos Library, and generate
               private password-protected share links.
@@ -220,7 +223,7 @@ const HostStudio: React.FC = () => {
             <button
               type="button"
               onClick={() => setAuthModalOpen(true)}
-              className="rounded-xl bg-amber-400 px-3.5 py-1.5 font-semibold text-stone-950 transition hover:bg-amber-300"
+              className="rounded-xl bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#a855f7] px-3.5 py-1.5 font-semibold text-white shadow-sm transition hover:brightness-105"
             >
               Sign In / Create Account
             </button>
@@ -313,6 +316,7 @@ const HostStudio: React.FC = () => {
         uiLanguage={uiLanguage}
         capabilities={capabilities}
       />
+      </div>
     </div>
   );
 };

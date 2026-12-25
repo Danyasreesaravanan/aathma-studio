@@ -387,20 +387,20 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
   const activeSceneBeat = storyboard[selectedSceneIdx];
 
   return (
-    <div className="rounded-3xl border border-white/10 bg-[#120f1c] p-5 shadow-xl sm:p-6">
+    <div className="rounded-3xl border border-violet-300/70 bg-white/80 p-5 shadow-xl shadow-violet-900/10 backdrop-blur-xl sm:p-6">
       <div className="mb-4 flex items-center gap-2">
-        <Sliders className="h-4 w-4 text-amber-300" />
-        <h3 className="font-display text-xl font-semibold text-white">{t.workspace.selectiveEditHeading}</h3>
+        <Sliders className="h-4 w-4 text-violet-700" />
+        <h3 className="font-display text-xl font-semibold text-[#261642]">{t.workspace.selectiveEditHeading}</h3>
       </div>
 
       {/* Animation Engine, Character Style & Story Structure */}
-      <div className="mb-4 grid gap-3 rounded-2xl border border-white/10 bg-black/25 p-3.5 sm:grid-cols-3">
+      <div className="mb-4 grid gap-3 rounded-2xl border border-violet-200 bg-[#f6f0fe]/90 p-3.5 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-amber-200">Animation Category</label>
+          <label className="mb-1 block text-[11px] font-medium text-violet-800">Animation Category</label>
           <select
             value={animationCategory}
             onChange={(e) => setAnimationCategory(e.target.value as AnimationCategory)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
           >
             {ANIM_CATEGORIES.map((cat) => (
               <option key={cat} value={cat}>
@@ -410,11 +410,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-amber-200">Character Appearance Style</label>
+          <label className="mb-1 block text-[11px] font-medium text-violet-800">Character Appearance Style</label>
           <select
             value={characterStyle}
             onChange={(e) => setCharacterStyle(e.target.value as CharacterVisualStyle)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
           >
             {CHAR_STYLES.map((cs) => (
               <option key={cs} value={cs}>
@@ -424,11 +424,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-amber-200">Story Structure</label>
+          <label className="mb-1 block text-[11px] font-medium text-violet-800">Story Structure</label>
           <select
             value={storyStructure}
             onChange={(e) => setStoryStructure(e.target.value as NarrativeStoryStructure)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
           >
             {STORY_STRUCTURES.map((st) => (
               <option key={st} value={st}>
@@ -440,9 +440,9 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
       </div>
 
       {/* Change Only Characters (Identity, Photo Face Match & Wardrobe DNA) */}
-      <div className="mb-4 rounded-2xl border border-white/10 bg-black/25 p-3.5">
+      <div className="mb-4 rounded-2xl border border-violet-200 bg-[#f6f0fe]/90 p-3.5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-violet-800">
             <Users className="h-3.5 w-3.5" />
             <span>Characters Identity DNA (Consistent Across Scenes)</span>
           </div>
@@ -450,7 +450,7 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
             type="button"
             disabled={busy}
             onClick={handleCharactersOnly}
-            className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/20 disabled:opacity-50"
+            className="rounded-xl border border-violet-400/70 bg-violet-100 px-3 py-1 text-[11px] font-semibold text-violet-900 transition hover:bg-violet-200 disabled:opacity-50"
           >
             Change Only Characters
           </button>
@@ -476,13 +476,13 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
       </div>
 
       {/* Typography Customization */}
-      <div className="mb-4 grid gap-3 rounded-2xl border border-white/10 bg-black/25 p-3.5 sm:grid-cols-2">
+      <div className="mb-4 grid gap-3 rounded-2xl border border-violet-200 bg-[#f6f0fe]/90 p-3.5 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-[11px] text-stone-300">Font Style</label>
+          <label className="mb-1 block text-[11px] font-medium text-[#543d78]">Font Style</label>
           <select
             value={fontStyle}
             onChange={(e) => setFontStyle(e.target.value as TypographyFontStyle)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none"
           >
             {FONT_STYLES.map((f) => (
               <option key={f} value={f}>
@@ -492,11 +492,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] text-stone-300">Font Size Scale</label>
+          <label className="mb-1 block text-[11px] font-medium text-[#543d78]">Font Size Scale</label>
           <select
             value={fontSizeScale}
             onChange={(e) => setFontSizeScale(e.target.value as TypographySizeScale)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none"
           >
             {FONT_SIZES.map((s) => (
               <option key={s} value={s}>
@@ -506,11 +506,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] text-stone-300">Text Color Theme</label>
+          <label className="mb-1 block text-[11px] font-medium text-[#543d78]">Text Color Theme</label>
           <select
             value={textColor}
             onChange={(e) => setTextColor(e.target.value as TypographyColorTheme)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none"
           >
             {TEXT_COLORS.map((c) => (
               <option key={c} value={c}>
@@ -520,11 +520,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] text-stone-300">Text Reveal Animation</label>
+          <label className="mb-1 block text-[11px] font-medium text-[#543d78]">Text Reveal Animation</label>
           <select
             value={textAnimation}
             onChange={(e) => setTextAnimation(e.target.value as TypographyAnimation)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none"
           >
             {TEXT_ANIMS.map((a) => (
               <option key={a} value={a}>
@@ -537,9 +537,9 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
 
       {/* Selected Scene Editing (Preserves Character Identity DNA) */}
       {storyboard.length > 0 && activeSceneBeat && (
-        <div className="mb-4 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-3.5">
+        <div className="mb-4 rounded-2xl border border-violet-300 bg-violet-50/90 p-3.5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-amber-200">
+            <span className="text-xs font-semibold text-violet-900">
               Selected Scene Editor (Preserves Character Consistency)
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -550,8 +550,8 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
                   onClick={() => setSelectedSceneIdx(idx)}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                     idx === selectedSceneIdx
-                      ? 'bg-amber-400 text-stone-950'
-                      : 'border border-white/15 bg-black/40 text-stone-300 hover:bg-white/10'
+                      ? 'bg-violet-600 text-white'
+                      : 'border border-violet-300 bg-white text-[#432c68] hover:bg-violet-100'
                   }`}
                 >
                   Scene {idx + 1} ({beat.phase})
@@ -562,11 +562,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
 
           <div className="grid gap-2.5 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] text-stone-300">Scene Camera Shot</label>
+              <label className="mb-1 block text-[11px] text-[#543d78]">Scene Camera Shot</label>
               <select
                 value={activeSceneBeat.cameraShot}
                 onChange={(e) => updateSelectedBeat({ cameraShot: e.target.value as CameraShotType })}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs text-[#261642] outline-none"
               >
                 {CAMERA_SHOTS.map((cam) => (
                   <option key={cam} value={cam}>
@@ -576,11 +576,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-stone-300">Character Action</label>
+              <label className="mb-1 block text-[11px] text-[#543d78]">Character Action</label>
               <select
                 value={activeSceneBeat.characterAction}
                 onChange={(e) => updateSelectedBeat({ characterAction: e.target.value as CharacterActionType })}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs capitalize text-white outline-none"
+                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs capitalize text-[#261642] outline-none"
               >
                 {CHAR_ACTIONS.map((act) => (
                   <option key={act} value={act}>
@@ -590,11 +590,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-stone-300">Facial Expression</label>
+              <label className="mb-1 block text-[11px] text-[#543d78]">Facial Expression</label>
               <select
                 value={activeSceneBeat.expression}
                 onChange={(e) => updateSelectedBeat({ expression: e.target.value as FacialExpressionType })}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs capitalize text-white outline-none"
+                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs capitalize text-[#261642] outline-none"
               >
                 {EXPRESSIONS.map((ex) => (
                   <option key={ex} value={ex}>
@@ -604,11 +604,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-stone-300">Scene Weather & VFX</label>
+              <label className="mb-1 block text-[11px] text-[#543d78]">Scene Weather & VFX</label>
               <select
                 value={activeSceneBeat.weatherEffect}
                 onChange={(e) => updateSelectedBeat({ weatherEffect: e.target.value as WeatherEffectType })}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs capitalize text-white outline-none"
+                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs capitalize text-[#261642] outline-none"
               >
                 {WEATHERS.map((w) => (
                   <option key={w} value={w}>
@@ -618,11 +618,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-stone-300">Scene Environment</label>
+              <label className="mb-1 block text-[11px] text-[#543d78]">Scene Environment</label>
               <select
                 value={activeSceneBeat.environment}
                 onChange={(e) => updateSelectedBeat({ environment: e.target.value as VisualEnvironment })}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs text-[#261642] outline-none"
               >
                 {ENVIRONMENTS.map((env) => (
                   <option key={env} value={env}>
@@ -632,11 +632,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-stone-300">Scene Transition</label>
+              <label className="mb-1 block text-[11px] text-[#543d78]">Scene Transition</label>
               <select
                 value={activeSceneBeat.transitionIn || 'smooth_dissolve'}
                 onChange={(e) => updateSelectedBeat({ transitionIn: e.target.value as SceneTransitionType })}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs text-[#261642] outline-none"
               >
                 {TRANSITIONS.map((tr) => (
                   <option key={tr} value={tr}>
@@ -651,11 +651,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-xs text-stone-300">{t.workspace.environmentLabel}</label>
+          <label className="mb-1 block text-xs font-medium text-[#543d78]">{t.workspace.environmentLabel}</label>
           <select
             value={environment}
             onChange={(e) => setEnvironment(e.target.value as VisualEnvironment)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
           >
             {ENVIRONMENTS.map((env) => (
               <option key={env} value={env}>
@@ -666,11 +666,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-stone-300">{t.workspace.animationStyleLabel}</label>
+          <label className="mb-1 block text-xs font-medium text-[#543d78]">{t.workspace.animationStyleLabel}</label>
           <select
             value={animationStyle}
             onChange={(e) => setAnimationStyle(e.target.value as AnimationStyle)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
           >
             {STYLES.map((st) => (
               <option key={st} value={st}>
@@ -681,11 +681,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-stone-300">{t.workspace.paletteLabel}</label>
+          <label className="mb-1 block text-xs font-medium text-[#543d78]">{t.workspace.paletteLabel}</label>
           <select
             value={palette}
             onChange={(e) => setPalette(e.target.value as ColorPaletteId)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
           >
             {PALETTES.map((pal) => (
               <option key={pal} value={pal}>
@@ -696,11 +696,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-stone-300">{t.workspace.lightingLabel}</label>
+          <label className="mb-1 block text-xs font-medium text-[#543d78]">{t.workspace.lightingLabel}</label>
           <select
             value={lighting}
             onChange={(e) => setLighting(e.target.value as LightingMood)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
           >
             {LIGHTINGS.map((lit) => (
               <option key={lit} value={lit}>
@@ -711,11 +711,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-stone-300">{t.create.formatLabel}</label>
+          <label className="mb-1 block text-xs font-medium text-[#543d78]">{t.create.formatLabel}</label>
           <select
             value={format}
             onChange={(e) => setFormat(e.target.value as VideoFormat)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
           >
             <option value="9:16">Vertical 9:16</option>
             <option value="16:9">Landscape 16:9</option>
@@ -724,11 +724,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-stone-300">{t.create.qualityLabel}</label>
+          <label className="mb-1 block text-xs font-medium text-[#543d78]">{t.create.qualityLabel}</label>
           <select
             value={quality}
             onChange={(e) => setQuality(e.target.value as VideoQuality)}
-            className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
+            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
           >
             <option value="720p">720p HD</option>
             <option value="1080p">1080p Full HD</option>
@@ -741,7 +741,7 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
 
       {/* Duration slider */}
       <div className="mt-4">
-        <div className="mb-1 flex items-center justify-between text-xs text-stone-300">
+        <div className="mb-1 flex items-center justify-between text-xs font-medium text-[#543d78]">
           <span>{t.create.durationLabel}</span>
           <span className="font-mono">{durationSeconds}s</span>
         </div>
@@ -751,13 +751,13 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
           max={60}
           value={durationSeconds}
           onChange={(e) => setDurationSeconds(Number(e.target.value))}
-          className="w-full accent-amber-400"
+          className="w-full accent-violet-600"
         />
       </div>
 
       {/* Music & Volume selective section */}
-      <div className="mt-4 rounded-2xl border border-white/10 bg-black/30 p-4">
-        <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-amber-200">
+      <div className="mt-4 rounded-2xl border border-violet-200 bg-[#f6f0fe]/90 p-4">
+        <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-violet-800">
           <Music className="h-3.5 w-3.5" />
           <span>{t.workspace.musicTrackLabel}</span>
         </div>
@@ -769,7 +769,7 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
               setPlayingPreview(false);
               setMusicTrack(e.target.value as MusicTrackId);
             }}
-            className="w-full min-w-0 flex-1 rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none"
+            className="w-full min-w-0 flex-1 rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none"
           >
             {MUSIC_TRACKS.map((m) => (
               <option key={m} value={m}>
@@ -781,32 +781,32 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
             type="button"
             disabled={musicTrack === 'none'}
             onClick={toggleAudioPreview}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs text-stone-200 hover:bg-white/10 disabled:opacity-40"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#432c68] hover:bg-violet-50 disabled:opacity-40"
           >
-            {playingPreview ? <Square className="h-3 w-3 text-rose-300" /> : <Play className="h-3 w-3 text-amber-300" />}
+            {playingPreview ? <Square className="h-3 w-3 text-rose-600" /> : <Play className="h-3 w-3 text-violet-700" />}
             <span>{playingPreview ? t.workspace.stopAudioBtn : t.workspace.testAudioBtn}</span>
           </button>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-1 items-center gap-2 text-xs text-stone-300">
-            <Volume2 className="h-3.5 w-3.5 text-amber-300" />
+          <div className="flex flex-1 items-center gap-2 text-xs text-[#4a3470]">
+            <Volume2 className="h-3.5 w-3.5 text-violet-700" />
             <input
               type="range"
               min={0}
               max={100}
               value={Math.round(musicVolume * 100)}
               onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
-              className="flex-1 accent-amber-400"
+              className="flex-1 accent-violet-600"
             />
             <span className="w-8 text-right font-mono">{Math.round(musicVolume * 100)}%</span>
           </div>
-          <label className="flex items-center gap-1.5 text-xs text-stone-300">
+          <label className="flex items-center gap-1.5 text-xs text-[#4a3470]">
             <input
               type="checkbox"
               checked={includeSfx}
               onChange={(e) => setIncludeSfx(e.target.checked)}
-              className="h-3.5 w-3.5 accent-amber-400"
+              className="h-3.5 w-3.5 accent-violet-600"
             />
             <span>SFX</span>
           </label>
@@ -816,7 +816,7 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
           type="button"
           disabled={busy}
           onClick={handleMusicOnly}
-          className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/10 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/20 disabled:opacity-50"
+          className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-violet-400/70 bg-violet-100 py-2 text-xs font-semibold text-violet-900 transition hover:bg-violet-200 disabled:opacity-50"
         >
           <Music className="h-3.5 w-3.5" />
           <span>{t.workspace.musicOnlyBtn}</span>
@@ -827,7 +827,7 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         type="button"
         disabled={busy}
         onClick={handleFullSelective}
-        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-500 to-rose-500 py-3 text-xs font-bold text-stone-950 shadow-lg transition hover:brightness-105 disabled:opacity-50"
+        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#a855f7] py-3 text-xs font-bold text-white shadow-lg shadow-violet-500/25 transition hover:brightness-105 disabled:opacity-50"
       >
         <Sparkles className="h-4 w-4" />
         <span>{t.workspace.applySelectiveBtn}</span>

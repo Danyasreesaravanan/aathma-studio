@@ -1,5 +1,5 @@
-const CACHE_NAME = 'vidan-studio-shell-v2';
-const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon-192.svg', '/icon-512.svg'];
+const CACHE_NAME = 'vidan-studio-shell-v3';
+const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

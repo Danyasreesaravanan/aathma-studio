@@ -37,8 +37,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => onTabChange('create')}
           className="flex items-center gap-3 text-left transition hover:opacity-90"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#6d28d9] via-[#8b5cf6] to-[#c084fc] text-white shadow-lg shadow-violet-500/30">
-            <Sparkles className="h-5 w-5" />
+          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-violet-300/70 bg-[#efe7fb] shadow-md shadow-violet-500/25">
+            <img
+              src="/icon-192.png"
+              alt={t.appName}
+              className="h-full w-full object-cover"
+            />
           </div>
           <div>
             <div className="font-display text-xl font-bold tracking-wide text-[#24133e]">

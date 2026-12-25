@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { VRM } from '@pixiv/three-vrm';
+import { loadBuiltHumanVRM } from './humanAvatarBuilder';
 import type { PaletteColors } from './palettes';
 import type {
   CameraShotType,
@@ -6,10 +8,12 @@ import type {
   CharacterAppearanceSpec,
   CharacterIdentityDNA,
   CharacterVisualStyle,
+  EmotionAnalysis,
   FacialExpressionType,
   LightingMood,
   SceneBeat,
   SceneVisualSettings,
+  VideoInputPayload,
   VisualEnvironment,
   WeatherEffectType,
 } from './types';
@@ -76,6 +80,12 @@ interface WebGLStudioState {
   waterPlane?: THREE.Mesh;
   senderRig?: CharacterRig3D;
   recipientRig?: CharacterRig3D;
+  senderVRM?: VRM | null;
+  recipientVRM?: VRM | null;
+  senderLookTarget?: THREE.Object3D;
+  recipientLookTarget?: THREE.Object3D;
+  vrmSignature?: string;
+  lastPoseTime?: number;
   particles: ParticleItem[];
   fireflyOrbs: THREE.Mesh[];
   lanterns: THREE.Group[];
@@ -182,10 +192,10 @@ function ensureStudio(width: number, height: number): WebGLStudioState | null {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / Math.max(1, height), 0.1, 140);
 
-    const fillLight = new THREE.HemisphereLight('#ffd1dc', '#18182e', 0.85);
+    const fillLight = new THREE.HemisphereLight('#ffe8dd', '#1e1b2e', 1.15);
     scene.add(fillLight);
 
-    const keyLight = new THREE.DirectionalLight('#fff1d6', 2.0);
+    const keyLight = new THREE.DirectionalLight('#fff5e8', 2.25);
     keyLight.position.set(4.5, 7.5, 5.5);
     keyLight.castShadow = !isSoftwareGL;
     keyLight.shadow.mapSize.width = 512;
@@ -195,12 +205,12 @@ function ensureStudio(width: number, height: number): WebGLStudioState | null {
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#fb7185', 1.35);
+    const rimLight = new THREE.DirectionalLight('#fb7185', 1.25);
     rimLight.position.set(-4.5, 5.2, -5.0);
     scene.add(rimLight);
 
-    const accentLight = new THREE.PointLight('#fbbf24', 2.2, 16, 1.5);
-    accentLight.position.set(0, 2.4, 2.5);
+    const accentLight = new THREE.PointLight('#fff6eb', 2.1, 16, 1.4);
+    accentLight.position.set(0, 1.85, 3.2);
     scene.add(accentLight);
 
     const ringGlowLight = new THREE.PointLight('#fde68a', 0, 5, 1.8);
@@ -824,7 +834,7 @@ function rebuildWorldStage(
 ) {
   const { scene, ringBoxGroup, benchGroup } = state;
 
-  // Keep permanent structural nodes (lights, ringBoxGroup, benchGroup), remove stage meshes
+  // Keep permanent structural nodes (lights, ringBoxGroup, benchGroup, active VRM humans), remove stage meshes
   const keepSet = new Set<THREE.Object3D>([
     state.keyLight,
     state.rimLight,
@@ -834,6 +844,10 @@ function rebuildWorldStage(
     ringBoxGroup,
     benchGroup,
   ]);
+  if (state.senderVRM?.scene) keepSet.add(state.senderVRM.scene);
+  if (state.recipientVRM?.scene) keepSet.add(state.recipientVRM.scene);
+  if (state.senderLookTarget) keepSet.add(state.senderLookTarget);
+  if (state.recipientLookTarget) keepSet.add(state.recipientLookTarget);
   for (let i = scene.children.length - 1; i >= 0; i--) {
     const child = scene.children[i];
     if (!keepSet.has(child)) {
@@ -893,14 +907,29 @@ function rebuildWorldStage(
     env === 'cherry_blossom_breeze' ||
     env === 'sunlit_beach' ||
     env === 'emerald_waterfall';
-  const sunMoonGeo = new THREE.SphereGeometry(isDawnOrGolden ? 3.1 : 2.5, 20, 16);
+  const sunMoonGeo = new THREE.SphereGeometry(isDawnOrGolden ? 1.85 : 1.55, 36, 24);
   const sunMoonMat = new THREE.MeshBasicMaterial({
     color: isDawnOrGolden ? palette.accentPrimary : '#fff7ed',
+    transparent: true,
+    opacity: 0.82,
   });
   const sunMoonMesh = new THREE.Mesh(sunMoonGeo, sunMoonMat);
-  sunMoonMesh.position.set(env === 'cozy_indoor_window' ? 2.4 : 0, 7.2, -26);
+  sunMoonMesh.position.set(env === 'cozy_indoor_window' ? 2.4 : -2.6, 6.4, -27);
   sunMoonMesh.visible = env !== 'futuristic_skyline';
   scene.add(sunMoonMesh);
+  if (sunMoonMesh.visible) {
+    const haloMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(isDawnOrGolden ? 3.2 : 2.8, 32, 20),
+      new THREE.MeshBasicMaterial({
+        color: isDawnOrGolden ? palette.accentPrimary : '#fef3c7',
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+      })
+    );
+    haloMesh.position.copy(sunMoonMesh.position);
+    scene.add(haloMesh);
+  }
   state.sunMoonMesh = sunMoonMesh;
 
   // 2. Ground / Water / Indoor Hardwood Stage
@@ -950,13 +979,13 @@ function rebuildWorldStage(
   if (env !== 'cozy_indoor_window' && env !== 'rainy_neon_street' && env !== 'futuristic_skyline') {
     const mtnMat = new THREE.MeshStandardMaterial({
       color: palette.silhouetteFar,
-      roughness: 0.92,
-      flatShading: true,
+      roughness: 0.94,
+      flatShading: false,
     });
     for (let i = 0; i < 9; i++) {
-      const h = 3.2 + rng() * 4.8;
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(3.8 + rng() * 2.4, h, 5), mtnMat);
-      peak.position.set(-16 + i * 4.0 + (rng() - 0.5) * 1.4, h * 0.45, -16 - rng() * 7);
+      const h = 2.8 + rng() * 4.2;
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(4.2 + rng() * 2.5, h, 16), mtnMat);
+      peak.position.set(-16 + i * 4.0 + (rng() - 0.5) * 1.4, h * 0.42, -17 - rng() * 7);
       scene.add(peak);
     }
   }
@@ -1173,10 +1202,10 @@ function rebuildWorldStage(
 
   const particleGeo =
     weather === 'rain_puddles'
-      ? new THREE.CylinderGeometry(0.012, 0.012, 0.42, 4)
+      ? new THREE.CylinderGeometry(0.01, 0.01, 0.38, 4)
       : weather === 'sakura_petals'
-        ? new THREE.PlaneGeometry(0.11, 0.08)
-        : new THREE.SphereGeometry(weather === 'snowflakes' ? 0.048 : 0.036, 5, 4);
+        ? new THREE.PlaneGeometry(0.09, 0.065)
+        : new THREE.SphereGeometry(weather === 'snowflakes' ? 0.036 : 0.026, 6, 5);
   const particleMat = new THREE.MeshBasicMaterial({
     color:
       weather === 'sakura_petals'
@@ -1187,7 +1216,7 @@ function rebuildWorldStage(
             ? '#f8fafc'
             : palette.particleColor,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.82,
     side: THREE.DoubleSide,
   });
 
@@ -1196,7 +1225,7 @@ function rebuildWorldStage(
     const m = new THREE.Mesh(particleGeo, particleMat);
     const baseX = (rng() - 0.5) * 11;
     const baseY = rng() * 6.5;
-    const baseZ = -3.5 + rng() * 6.2;
+    const baseZ = -4.2 + rng() * 5.0;
     m.position.set(baseX, baseY, baseZ);
     scene.add(m);
     state.particles.push({
@@ -1210,11 +1239,18 @@ function rebuildWorldStage(
     });
   }
 
-  // 6. Build Sender + Recipient Character Rigs
-  state.senderRig = buildCharacterRig3D(dna.sender, style, palette);
-  state.recipientRig = buildCharacterRig3D(dna.recipient, style, palette);
-  scene.add(state.senderRig.root);
-  scene.add(state.recipientRig.root);
+  // 6. Build Sender + Recipient Character Rigs (only as fallback when VRM humans are not preloaded)
+  if (!state.senderVRM || !state.recipientVRM) {
+    state.senderRig = buildCharacterRig3D(dna.sender, style, palette);
+    state.recipientRig = buildCharacterRig3D(dna.recipient, style, palette);
+    scene.add(state.senderRig.root);
+    scene.add(state.recipientRig.root);
+  } else {
+    state.senderRig = undefined;
+    state.recipientRig = undefined;
+    if (!state.senderVRM.scene.parent) scene.add(state.senderVRM.scene);
+    if (!state.recipientVRM.scene.parent) scene.add(state.recipientVRM.scene);
+  }
 }
 
 function resetRigPose(rig: CharacterRig3D) {
@@ -1680,27 +1716,27 @@ function positionCamera3D(
   const portraitBoost = aspect < 0.8 ? 1.48 : aspect < 1.15 ? 1.18 : 1.0;
   const ease = smoothstep(localProgress);
 
-  const focusY = action === 'sitting_together' ? 1.18 : action === 'kneeling_proposal' ? 1.25 : 1.48;
+  const focusY = action === 'sitting_together' ? 1.04 : action === 'kneeling_proposal' ? 1.12 : 1.32;
 
   switch (shot) {
     case 'wide_establishing': {
       camera.fov = 46;
-      camera.position.set(Math.sin(tSec * 0.25) * 0.6, 2.35, 6.4 * portraitBoost - ease * 0.5);
+      camera.position.set(Math.sin(tSec * 0.25) * 0.6, 2.25, 6.2 * portraitBoost - ease * 0.5);
       camera.lookAt(0, focusY, 0);
       break;
     }
     case 'emotional_closeup': {
-      camera.fov = 31;
-      const closeZ = (2.7 - ease * 0.25) * (aspect < 0.8 ? 1.35 : 1.0);
-      camera.position.set(Math.sin(tSec * 0.3) * 0.12, focusY + 0.24, closeZ);
-      camera.lookAt(0, focusY + 0.22, 0);
+      camera.fov = 30;
+      const closeZ = (2.42 - ease * 0.2) * (aspect < 0.8 ? 1.35 : 1.0);
+      camera.position.set(Math.sin(tSec * 0.3) * 0.1, focusY + 0.18, closeZ);
+      camera.lookAt(0, focusY + 0.15, 0);
       break;
     }
     case 'extreme_closeup': {
-      camera.fov = 23;
-      const extZ = (2.05 - ease * 0.2) * (aspect < 0.8 ? 1.35 : 1.0);
-      camera.position.set(Math.sin(tSec * 0.25) * 0.08, focusY + 0.28, extZ);
-      camera.lookAt(0, focusY + 0.26, 0);
+      camera.fov = 22;
+      const extZ = (1.92 - ease * 0.16) * (aspect < 0.8 ? 1.35 : 1.0);
+      camera.position.set(Math.sin(tSec * 0.25) * 0.06, focusY + 0.2, extZ);
+      camera.lookAt(0, focusY + 0.18, 0);
       break;
     }
     case 'follow_character': {
@@ -1753,37 +1789,753 @@ function positionCamera3D(
   camera.updateProjectionMatrix();
 }
 
+// ---------------------------------------------------------------------------
+// Real VRM Humanoid Posing, Expressions, Lip-Sync & Preloader
+// ---------------------------------------------------------------------------
+
+const _vrmU = new THREE.Vector3();
+const _vrmX = new THREE.Vector3();
+const _vrmY = new THREE.Vector3();
+const _vrmZ = new THREE.Vector3();
+const _vrmPole = new THREE.Vector3();
+const _vrmMat = new THREE.Matrix4();
+const _vrmInvQ = new THREE.Quaternion();
+const _vrmLocalDir = new THREE.Vector3();
+const _vrmLocalPole = new THREE.Vector3();
+
+function aimBoneAxis(
+  bone: THREE.Object3D | null,
+  axis: '+X' | '-X' | '-Y',
+  dirX: number,
+  dirY: number,
+  dirZ: number,
+  poleX: number,
+  poleY: number,
+  poleZ: number
+): void {
+  if (!bone) return;
+  _vrmU.set(dirX, dirY, dirZ);
+  if (_vrmU.lengthSq() < 1e-8) return;
+  _vrmU.normalize();
+  _vrmPole.set(poleX, poleY, poleZ).normalize();
+
+  if (axis === '+X') {
+    _vrmX.copy(_vrmU);
+    _vrmY.crossVectors(_vrmPole, _vrmX);
+    if (_vrmY.lengthSq() < 1e-6) _vrmY.set(0, 1, 0);
+    _vrmY.normalize();
+    _vrmZ.crossVectors(_vrmX, _vrmY).normalize();
+    _vrmMat.makeBasis(_vrmX, _vrmY, _vrmZ);
+  } else if (axis === '-X') {
+    _vrmX.copy(_vrmU).negate();
+    _vrmY.crossVectors(_vrmPole, _vrmX);
+    if (_vrmY.lengthSq() < 1e-6) _vrmY.set(0, 1, 0);
+    _vrmY.normalize();
+    _vrmZ.crossVectors(_vrmX, _vrmY).normalize();
+    _vrmMat.makeBasis(_vrmX, _vrmY, _vrmZ);
+  } else {
+    _vrmY.copy(_vrmU).negate();
+    _vrmX.crossVectors(_vrmY, _vrmPole);
+    if (_vrmX.lengthSq() < 1e-6) _vrmX.set(1, 0, 0);
+    _vrmX.normalize();
+    _vrmZ.crossVectors(_vrmX, _vrmY).normalize();
+    _vrmMat.makeBasis(_vrmX, _vrmY, _vrmZ);
+  }
+  bone.quaternion.setFromRotationMatrix(_vrmMat);
+}
+
+function aimArmChainVRM(
+  vrm: VRM,
+  side: 'left' | 'right',
+  upperDir: [number, number, number],
+  lowerDir: [number, number, number],
+  pole: [number, number, number] = [0, 0.25, 1]
+): void {
+  const upper = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftUpperArm' : 'rightUpperArm');
+  const lower = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftLowerArm' : 'rightLowerArm');
+  const hand = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftHand' : 'rightHand');
+  const axis: '+X' | '-X' = side === 'left' ? '+X' : '-X';
+  if (!upper) return;
+
+  aimBoneAxis(upper, axis, upperDir[0], upperDir[1], upperDir[2], pole[0], pole[1], pole[2]);
+
+  if (lower) {
+    _vrmInvQ.copy(upper.quaternion).invert();
+    _vrmLocalDir.set(lowerDir[0], lowerDir[1], lowerDir[2]).normalize().applyQuaternion(_vrmInvQ);
+    _vrmLocalPole.set(pole[0], pole[1], pole[2]).normalize().applyQuaternion(_vrmInvQ);
+    aimBoneAxis(
+      lower,
+      axis,
+      _vrmLocalDir.x,
+      _vrmLocalDir.y,
+      _vrmLocalDir.z,
+      _vrmLocalPole.x,
+      _vrmLocalPole.y,
+      _vrmLocalPole.z
+    );
+  }
+
+  if (hand) {
+    hand.rotation.set(0, 0, side === 'left' ? -0.08 : 0.08);
+  }
+
+  // Gentle natural relaxed finger curl
+  const curlSign = side === 'left' ? -1 : 1;
+  const fingerBases =
+    side === 'left'
+      ? (['leftIndexProximal', 'leftMiddleProximal', 'leftRingProximal', 'leftLittleProximal'] as const)
+      : (['rightIndexProximal', 'rightMiddleProximal', 'rightRingProximal', 'rightLittleProximal'] as const);
+  for (let i = 0; i < fingerBases.length; i++) {
+    const f = vrm.humanoid.getNormalizedBoneNode(fingerBases[i]);
+    if (f) f.rotation.set(0, -curlSign * (0.42 + i * 0.08), curlSign * 0.18);
+  }
+  const thumb = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftThumbProximal' : 'rightThumbProximal');
+  if (thumb) thumb.rotation.set(0, -curlSign * 0.25, curlSign * 0.12);
+}
+
+function aimLegChainVRM(
+  vrm: VRM,
+  side: 'left' | 'right',
+  upperDir: [number, number, number],
+  lowerDir: [number, number, number]
+): void {
+  const upper = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftUpperLeg' : 'rightUpperLeg');
+  const lower = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftLowerLeg' : 'rightLowerLeg');
+  if (!upper) return;
+
+  aimBoneAxis(upper, '-Y', upperDir[0], upperDir[1], upperDir[2], 0, 0, 1);
+  if (lower) {
+    _vrmInvQ.copy(upper.quaternion).invert();
+    _vrmLocalDir.set(lowerDir[0], lowerDir[1], lowerDir[2]).normalize().applyQuaternion(_vrmInvQ);
+    _vrmLocalPole.set(0, 0, 1).applyQuaternion(_vrmInvQ);
+    aimBoneAxis(
+      lower,
+      '-Y',
+      _vrmLocalDir.x,
+      _vrmLocalDir.y,
+      _vrmLocalDir.z,
+      _vrmLocalPole.x,
+      _vrmLocalPole.y,
+      _vrmLocalPole.z
+    );
+  }
+}
+
+function resetVRMHumanPose(vrm: VRM): void {
+  vrm.humanoid.resetNormalizedPose();
+  vrm.scene.position.set(0, 0, 0);
+  vrm.scene.rotation.set(0, 0, 0);
+  const hips = vrm.humanoid.getNormalizedBoneNode('hips');
+  if (hips) {
+    if (typeof vrm.scene.userData.baseHipsY !== 'number') {
+      vrm.scene.userData.baseHipsY = hips.position.y;
+    }
+    hips.position.y = vrm.scene.userData.baseHipsY as number;
+  }
+  aimArmChainVRM(vrm, 'left', [0.22, -0.96, 0.08], [0.14, -0.92, 0.28]);
+  aimArmChainVRM(vrm, 'right', [-0.22, -0.96, 0.08], [-0.14, -0.92, 0.28]);
+  aimLegChainVRM(vrm, 'left', [0.03, -1, 0], [0.02, -1, 0]);
+  aimLegChainVRM(vrm, 'right', [-0.03, -1, 0], [-0.02, -1, 0]);
+}
+
+function applyVRMExpression(
+  vrm: VRM,
+  expression: FacialExpressionType,
+  tSec: number,
+  seedOffset: number,
+  isSpeaking: boolean,
+  forceEyesClosed = false
+): void {
+  const em = vrm.expressionManager;
+  if (!em) return;
+  em.resetValues();
+
+  const blinkCycle = (tSec + seedOffset * 0.7) % 3.6;
+  const blinkWeight = forceEyesClosed ? 0.92 : blinkCycle > 3.45 ? Math.sin(((blinkCycle - 3.45) / 0.15) * Math.PI) : 0;
+  em.setValue('blink', clamp01(blinkWeight));
+
+  switch (expression) {
+    case 'smiling':
+      em.setValue('happy', 0.78);
+      break;
+    case 'tender_gaze':
+      em.setValue('happy', 0.48);
+      em.setValue('relaxed', 0.45);
+      break;
+    case 'laughing':
+      em.setValue('happy', 0.98);
+      break;
+    case 'touched_amazed':
+      em.setValue('surprised', 0.42);
+      em.setValue('happy', 0.52);
+      break;
+    case 'teary_sad':
+      em.setValue('sad', 0.85);
+      break;
+    case 'blissful_closed':
+      em.setValue('relaxed', 0.82);
+      em.setValue('happy', 0.55);
+      em.setValue('blink', 0.95);
+      break;
+    case 'peaceful_calm':
+    default:
+      em.setValue('relaxed', 0.48);
+      em.setValue('happy', 0.25);
+      break;
+  }
+
+  if (isSpeaking) {
+    const waveA = Math.max(0, Math.sin(tSec * 12.5)) * 0.62;
+    const waveO = Math.max(0, Math.sin(tSec * 7.8 + 1.1)) * 0.42;
+    const waveE = Math.max(0, Math.cos(tSec * 9.3 + 0.5)) * 0.34;
+    em.setValue('aa', waveA);
+    em.setValue('oh', waveO);
+    em.setValue('ee', waveE);
+  }
+}
+
+function choreographPairVRM(
+  state: WebGLStudioState,
+  action: CharacterActionType,
+  expression: FacialExpressionType,
+  tSec: number,
+  localProgress: number,
+  beat?: SceneBeat
+): void {
+  const s = state.senderVRM!;
+  const r = state.recipientVRM!;
+
+  resetVRMHumanPose(s);
+  resetVRMHumanPose(r);
+
+  const sBaseY = (s.scene.userData.baseHipsY as number) || 0.9;
+  const rBaseY = (r.scene.userData.baseHipsY as number) || 0.9;
+  const sHips = s.humanoid.getNormalizedBoneNode('hips');
+  const rHips = r.humanoid.getNormalizedBoneNode('hips');
+  const sSpine = s.humanoid.getNormalizedBoneNode('spine');
+  const rSpine = r.humanoid.getNormalizedBoneNode('spine');
+  const sChest = s.humanoid.getNormalizedBoneNode('chest');
+  const rChest = r.humanoid.getNormalizedBoneNode('chest');
+  const sHead = s.humanoid.getNormalizedBoneNode('head');
+  const rHead = r.humanoid.getNormalizedBoneNode('head');
+
+  const ease = smoothstep(localProgress);
+  const breathe = Math.sin(tSec * 2.1) * 0.018;
+  state.benchGroup.visible = false;
+  state.ringBoxGroup.visible = false;
+  state.ringGlowLight.intensity = 0;
+
+  s.scene.position.set(-0.56, 0, 0);
+  s.scene.rotation.y = 0.95;
+  r.scene.position.set(0.56, 0, 0);
+  r.scene.rotation.y = -0.95;
+
+  let eyesClosedOnClose = false;
+
+  switch (action) {
+    case 'walking_in': {
+      const dist = 2.0 - ease * 1.44;
+      const walkFade = 1 - smoothstep(clamp01((localProgress - 0.72) / 0.28));
+      const stride = Math.sin(tSec * 4.8) * walkFade;
+      s.scene.position.set(-dist, 0, 0);
+      r.scene.position.set(dist, 0, 0);
+      s.scene.rotation.y = 1.32 - ease * 0.37;
+      r.scene.rotation.y = -1.32 + ease * 0.37;
+
+      if (sHips) sHips.position.y = sBaseY + Math.abs(stride) * 0.03;
+      if (rHips) rHips.position.y = rBaseY + Math.abs(stride) * 0.03;
+
+      const legSwing = stride * 0.55;
+      aimLegChainVRM(s, 'left', [0.02, -Math.cos(legSwing), Math.sin(legSwing)], [0.02, -Math.cos(legSwing * 0.4), Math.min(0.05, Math.sin(legSwing * 0.4) - Math.max(0, -stride) * 0.45)]);
+      aimLegChainVRM(s, 'right', [-0.02, -Math.cos(-legSwing), Math.sin(-legSwing)], [-0.02, -Math.cos(-legSwing * 0.4), Math.min(0.05, Math.sin(-legSwing * 0.4) - Math.max(0, stride) * 0.45)]);
+      aimArmChainVRM(s, 'left', [0.18, -0.94, -stride * 0.42], [0.12, -0.88, -stride * 0.32 + 0.28]);
+      aimArmChainVRM(s, 'right', [-0.18, -0.94, stride * 0.42], [-0.12, -0.88, stride * 0.32 + 0.28]);
+
+      aimLegChainVRM(r, 'left', [0.02, -Math.cos(-legSwing), Math.sin(-legSwing)], [0.02, -Math.cos(-legSwing * 0.4), Math.min(0.05, Math.sin(-legSwing * 0.4) - Math.max(0, stride) * 0.45)]);
+      aimLegChainVRM(r, 'right', [-0.02, -Math.cos(legSwing), Math.sin(legSwing)], [-0.02, -Math.cos(legSwing * 0.4), Math.min(0.05, Math.sin(legSwing * 0.4) - Math.max(0, -stride) * 0.45)]);
+      aimArmChainVRM(r, 'left', [0.18, -0.94, stride * 0.42], [0.12, -0.88, stride * 0.32 + 0.28]);
+      aimArmChainVRM(r, 'right', [-0.18, -0.94, -stride * 0.42], [-0.12, -0.88, -stride * 0.32 + 0.28]);
+      break;
+    }
+
+    case 'running_towards': {
+      const dist = 2.6 - ease * 2.1;
+      const runFade = 1 - smoothstep(clamp01((localProgress - 0.8) / 0.2));
+      const stride = Math.sin(tSec * 9.0) * runFade;
+      s.scene.position.set(-dist, Math.abs(stride) * 0.06, 0);
+      r.scene.position.set(dist, Math.abs(stride) * 0.06, 0);
+      s.scene.rotation.y = 1.42 - ease * 0.42;
+      r.scene.rotation.y = -1.42 + ease * 0.42;
+      if (sSpine) sSpine.rotation.x = 0.2 * (1 - ease * 0.7);
+      if (rSpine) rSpine.rotation.x = 0.2 * (1 - ease * 0.7);
+
+      const legSwing = stride * 0.78;
+      aimLegChainVRM(s, 'left', [0.02, -Math.cos(legSwing), Math.sin(legSwing)], [0.02, -0.65, -Math.abs(stride) * 0.55 - 0.15]);
+      aimLegChainVRM(s, 'right', [-0.02, -Math.cos(-legSwing), Math.sin(-legSwing)], [-0.02, -0.65, -Math.abs(-stride) * 0.55 - 0.15]);
+      aimArmChainVRM(s, 'left', [0.18, -0.78, -stride * 0.65 + 0.25], [0.1, 0.15, 0.92]);
+      aimArmChainVRM(s, 'right', [-0.18, -0.78, stride * 0.65 + 0.25], [-0.1, 0.15, 0.92]);
+
+      aimLegChainVRM(r, 'left', [0.02, -Math.cos(-legSwing), Math.sin(-legSwing)], [0.02, -0.65, -Math.abs(stride) * 0.55 - 0.15]);
+      aimLegChainVRM(r, 'right', [-0.02, -Math.cos(legSwing), Math.sin(legSwing)], [-0.02, -0.65, -Math.abs(stride) * 0.55 - 0.15]);
+      aimArmChainVRM(r, 'left', [0.18, -0.78, stride * 0.65 + 0.25], [0.1, 0.15, 0.92]);
+      aimArmChainVRM(r, 'right', [-0.18, -0.78, -stride * 0.65 + 0.25], [-0.1, 0.15, 0.92]);
+      break;
+    }
+
+    case 'kneeling_proposal': {
+      const kneel = smoothstep(clamp01(localProgress * 1.35));
+      s.scene.position.set(-0.62, 0, 0.06);
+      s.scene.rotation.y = 1.25;
+      r.scene.position.set(0.45, 0, 0);
+      r.scene.rotation.y = -1.18;
+
+      if (sHips) sHips.position.y = sBaseY - kneel * 0.36;
+      if (kneel > 0.1) {
+        aimLegChainVRM(
+          s,
+          'left',
+          [0.08, -1 + kneel * 1.06, kneel * 0.96],
+          [0.04, -1 + kneel * 0.05, -kneel * 0.18]
+        );
+        aimLegChainVRM(
+          s,
+          'right',
+          [-0.08, -0.95, -kneel * 0.36],
+          [-0.04, -1 + kneel * 0.68, -kneel * 0.92]
+        );
+      }
+
+      if (sSpine) sSpine.rotation.x = kneel * 0.1;
+      if (sHead) sHead.rotation.x = -kneel * 0.24;
+      aimArmChainVRM(s, 'left', [0.14, -0.45 + kneel * 0.15, 0.88], [-0.22, 0.18 * kneel, 0.94]);
+      aimArmChainVRM(s, 'right', [-0.14, -0.45 + kneel * 0.15, 0.88], [0.22, 0.18 * kneel, 0.94]);
+
+      state.ringBoxGroup.visible = kneel > 0.22;
+      state.ringBoxGroup.position.set(-0.08, 0.9 - (1 - kneel) * 0.18, 0.14);
+      state.ringBoxGroup.rotation.y = Math.sin(tSec * 1.5) * 0.18 + 0.4;
+      state.ringBoxGroup.scale.setScalar(kneel * 1.25);
+      state.ringGlowLight.position.set(-0.08, 1.08, 0.22);
+      state.ringGlowLight.intensity = kneel * (2.5 + Math.sin(tSec * 4) * 0.5);
+
+      if (rHead) rHead.rotation.x = 0.14 * kneel;
+      aimArmChainVRM(r, 'right', [-0.15, -0.78, 0.58], [0.46, 0.78 * kneel - (1 - kneel) * 0.6, 0.38], [0.45, 0.25, 0.85]);
+      break;
+    }
+
+    case 'hugging': {
+      const arrive = smoothstep(clamp01(localProgress / 0.32));
+      const close = 0.44 - arrive * 0.21;
+      s.scene.position.set(-close, 0, 0);
+      r.scene.position.set(close, 0, 0);
+      s.scene.rotation.y = 1.5;
+      r.scene.rotation.y = -1.5;
+
+      const sway = Math.sin(tSec * 1.7) * 0.032;
+      if (sSpine) {
+        sSpine.rotation.x = 0.14;
+        sSpine.rotation.z = sway;
+      }
+      if (rSpine) {
+        rSpine.rotation.x = 0.14;
+        rSpine.rotation.z = -sway;
+      }
+
+      // Deep inward wrap behind partner shoulders/waist so hands cup snugly onto back
+      aimArmChainVRM(s, 'left', [0.42, 0.05, 0.9], [-0.78, -0.15, 0.38], [0.4, 0.5, 0.75]);
+      aimArmChainVRM(s, 'right', [-0.42, -0.52, 0.74], [0.82, -0.1, 0.42], [-0.4, 0.2, 0.9]);
+      aimArmChainVRM(r, 'right', [-0.42, 0.05, 0.9], [0.78, -0.15, 0.38], [-0.4, 0.5, 0.75]);
+      aimArmChainVRM(r, 'left', [0.42, -0.52, 0.74], [-0.82, -0.1, 0.42], [0.4, 0.2, 0.9]);
+
+      if (sHead) {
+        sHead.rotation.z = -0.16;
+        sHead.rotation.y = -0.18;
+      }
+      if (rHead) {
+        rHead.rotation.z = 0.16;
+        rHead.rotation.y = 0.18;
+      }
+      break;
+    }
+
+    case 'romantic_kiss': {
+      const arrive = smoothstep(clamp01(localProgress / 0.35));
+      const close = 0.34 - arrive * 0.15;
+      s.scene.position.set(-close, 0, 0);
+      r.scene.position.set(close, 0, 0);
+      s.scene.rotation.y = 1.54;
+      r.scene.rotation.y = -1.54;
+      eyesClosedOnClose = true;
+
+      if (sSpine) sSpine.rotation.x = 0.11;
+      if (rSpine) rSpine.rotation.x = 0.13;
+      if (sHead) {
+        sHead.rotation.x = -0.12;
+        sHead.rotation.z = 0.12;
+      }
+      if (rHead) {
+        rHead.rotation.x = 0.06;
+        rHead.rotation.z = -0.12;
+      }
+
+      // Sender: one hand rests softly over partner upper chest/lapel, other wraps tightly around waist
+      aimArmChainVRM(s, 'left', [0.2, -0.62, 0.75], [-0.52, 0.65, 0.42], [0.35, 0.25, 0.9]);
+      aimArmChainVRM(s, 'right', [-0.36, -0.64, 0.68], [0.76, 0.08, 0.48], [-0.35, 0.2, 0.9]);
+      // Recipient: right hand tenderly cradles cheek/jawline (bent tightly inward), left arm wraps behind shoulder
+      aimArmChainVRM(r, 'right', [-0.24, -0.58, 0.78], [0.58, 0.56, 0.42], [-0.35, 0.25, 0.9]);
+      aimArmChainVRM(r, 'left', [0.38, -0.45, 0.8], [-0.82, -0.05, 0.4], [0.35, 0.2, 0.9]);
+      break;
+    }
+
+    case 'sitting_together': {
+      state.benchGroup.visible = true;
+      state.benchGroup.position.set(0, 0, -0.14);
+
+      s.scene.position.set(-0.36, 0, 0.02);
+      r.scene.position.set(0.36, 0, 0.02);
+      s.scene.rotation.y = 0.25;
+      r.scene.rotation.y = -0.28;
+
+      if (sHips) sHips.position.y = Math.max(0.58, sBaseY - 0.28);
+      if (rHips) rHips.position.y = Math.max(0.58, rBaseY - 0.28);
+
+      aimLegChainVRM(s, 'left', [0.04, 0.05, 0.99], [0.02, -0.98, -0.12]);
+      aimLegChainVRM(s, 'right', [-0.04, 0.05, 0.99], [-0.02, -0.98, -0.12]);
+      aimLegChainVRM(r, 'left', [0.04, 0.05, 0.99], [0.02, -0.98, -0.12]);
+      aimLegChainVRM(r, 'right', [-0.04, 0.05, 0.99], [-0.02, -0.98, -0.12]);
+
+      if (rSpine) rSpine.rotation.z = 0.08;
+      if (rHead) rHead.rotation.z = 0.2;
+      if (sHead) sHead.rotation.y = 0.22;
+      aimArmChainVRM(s, 'right', [-0.18, -0.78, 0.58], [0.22, -0.18, 0.95]);
+      aimArmChainVRM(r, 'left', [0.18, -0.78, 0.58], [-0.22, -0.18, 0.95]);
+      break;
+    }
+
+    case 'holding_hands': {
+      s.scene.position.set(-0.38, 0, 0);
+      r.scene.position.set(0.38, 0, 0);
+      s.scene.rotation.y = 0.72;
+      r.scene.rotation.y = -0.72;
+      if (sSpine) sSpine.rotation.z = Math.sin(tSec * 1.4) * 0.025;
+      if (rSpine) rSpine.rotation.z = -Math.sin(tSec * 1.4) * 0.025;
+      aimArmChainVRM(s, 'right', [-0.36, -0.76, 0.54], [0.05, -0.62, 0.78]);
+      aimArmChainVRM(r, 'left', [0.36, -0.76, 0.54], [-0.05, -0.62, 0.78]);
+      break;
+    }
+
+    case 'patting_head': {
+      const recipientPats = beat?.actorRole === 'recipient_to_sender';
+      const patOsc = Math.sin(tSec * 5.0) * 0.14;
+      s.scene.position.set(-0.27, 0, 0);
+      r.scene.position.set(0.27, 0, 0);
+      s.scene.rotation.y = 1.42;
+      r.scene.rotation.y = -1.42;
+      if (recipientPats) {
+        const rSh = r.humanoid.getNormalizedBoneNode('rightShoulder');
+        if (rSh) rSh.rotation.z = -0.22;
+        aimArmChainVRM(r, 'right', [-0.14, 0.78 + patOsc * 0.2, 0.6], [0.22, -0.04 + patOsc * 0.35, 0.92], [0.25, -0.25, 1]);
+        if (sHead) sHead.rotation.z = -0.1;
+      } else {
+        const sSh = s.humanoid.getNormalizedBoneNode('leftShoulder');
+        if (sSh) sSh.rotation.z = 0.22;
+        aimArmChainVRM(s, 'left', [0.14, 0.88 + patOsc * 0.2, 0.45], [-0.22, 0.36 + patOsc * 0.35, 0.88], [-0.25, -0.25, 1]);
+        if (rHead) rHead.rotation.z = 0.1;
+      }
+      break;
+    }
+
+    case 'crying_comfort': {
+      s.scene.position.set(-0.36, 0, 0);
+      r.scene.position.set(0.34, 0, 0);
+      s.scene.rotation.y = 0.94;
+      r.scene.rotation.y = -0.78;
+      if (rSpine) rSpine.rotation.x = 0.12;
+      if (rHead) rHead.rotation.x = 0.18;
+      aimArmChainVRM(r, 'left', [0.16, -0.45, 0.88], [-0.36, 0.82, 0.2]);
+      if (sSpine) sSpine.rotation.x = 0.08;
+      aimArmChainVRM(s, 'right', [-0.26, -0.2, 0.94], [0.22, -0.08, 0.96]);
+      aimArmChainVRM(s, 'left', [0.2, -0.58, 0.78], [-0.12, 0.15, 0.95]);
+      break;
+    }
+
+    case 'comfort_shoulder': {
+      s.scene.position.set(-0.38, 0, 0);
+      r.scene.position.set(0.36, 0, 0);
+      s.scene.rotation.y = 0.7;
+      r.scene.rotation.y = -0.42;
+      aimArmChainVRM(s, 'right', [-0.28, -0.22, 0.92], [0.24, -0.08, 0.96]);
+      if (rHead) rHead.rotation.z = 0.14;
+      break;
+    }
+
+    case 'dancing_sway': {
+      const waltz = Math.sin(tSec * 2.4);
+      s.scene.position.set(-0.4 + Math.sin(tSec * 1.2) * 0.12, 0, 0);
+      r.scene.position.set(0.4 + Math.sin(tSec * 1.2) * 0.12, 0, 0);
+      s.scene.rotation.y = 1.35 + waltz * 0.22;
+      r.scene.rotation.y = -1.35 + waltz * 0.22;
+      if (sHips) sHips.position.y = sBaseY + Math.abs(waltz) * 0.035;
+      if (rHips) rHips.position.y = rBaseY + Math.abs(waltz) * 0.035;
+      aimArmChainVRM(s, 'left', [0.42, 0.12, 0.88], [-0.15, 0.45, 0.86]);
+      aimArmChainVRM(s, 'right', [-0.36, -0.35, 0.85], [0.22, 0.22, 0.94]);
+      aimArmChainVRM(r, 'right', [-0.42, 0.12, 0.88], [0.15, 0.45, 0.86]);
+      aimArmChainVRM(r, 'left', [0.36, -0.35, 0.85], [-0.22, 0.22, 0.94]);
+      break;
+    }
+
+    case 'waving_celebrating': {
+      const bounce = Math.abs(Math.sin(tSec * 4.2)) * 0.05;
+      const waveOsc = Math.sin(tSec * 6.0) * 0.25;
+      s.scene.position.set(-0.54, bounce, 0);
+      r.scene.position.set(0.54, bounce * 0.85, 0);
+      s.scene.rotation.y = 0.42;
+      r.scene.rotation.y = -0.42;
+      aimArmChainVRM(s, 'left', [0.58 + waveOsc * 0.2, 0.72, 0.32], [0.28 + waveOsc * 0.4, 0.9, 0.2]);
+      aimArmChainVRM(r, 'right', [-0.58 - waveOsc * 0.2, 0.72, 0.32], [-0.28 - waveOsc * 0.4, 0.9, 0.2]);
+      break;
+    }
+
+    case 'talking_dialogue': {
+      const speakerRight = beat?.dialogueSpeaker === 'recipient';
+      const talkOsc = Math.sin(tSec * 4.4) * 0.15;
+      s.scene.position.set(-0.52, 0, 0);
+      r.scene.position.set(0.52, 0, 0);
+      s.scene.rotation.y = 0.98;
+      r.scene.rotation.y = -0.98;
+      if (speakerRight) {
+        aimArmChainVRM(r, 'left', [0.2, -0.58, 0.78], [-0.22, 0.38 + talkOsc, 0.88]);
+        if (sHead) sHead.rotation.x = Math.sin(tSec * 2.2) * 0.04;
+      } else {
+        aimArmChainVRM(s, 'right', [-0.2, -0.58, 0.78], [0.22, 0.38 + talkOsc, 0.88]);
+        if (rHead) rHead.rotation.x = Math.sin(tSec * 2.2) * 0.04;
+      }
+      break;
+    }
+
+    case 'looking_back': {
+      s.scene.position.set(-0.58, 0, 0);
+      r.scene.position.set(0.62 + ease * 0.22, 0, 0);
+      s.scene.rotation.y = 0.95;
+      r.scene.rotation.y = 0.52;
+      if (rChest) rChest.rotation.y = -0.28;
+      if (rHead) rHead.rotation.y = -0.82;
+      break;
+    }
+
+    case 'turning_around': {
+      s.scene.position.set(-0.52, 0, 0);
+      r.scene.position.set(0.52, 0, 0);
+      s.scene.rotation.y = 0.9;
+      r.scene.rotation.y = Math.PI - ease * 2.1;
+      break;
+    }
+
+    case 'looking_at_partner':
+    case 'standing_gaze':
+    default: {
+      s.scene.position.set(-0.52, 0, 0);
+      r.scene.position.set(0.52, 0, 0);
+      s.scene.rotation.y = 0.95;
+      r.scene.rotation.y = -0.95;
+      if (sSpine) sSpine.rotation.x = breathe;
+      if (rSpine) rSpine.rotation.x = breathe;
+      if (sHead) sHead.rotation.y = Math.sin(tSec * 0.8) * 0.06 + 0.14;
+      if (rHead) rHead.rotation.y = -Math.sin(tSec * 0.8) * 0.06 - 0.14;
+      break;
+    }
+  }
+
+  const speakingSide: 'sender' | 'recipient' =
+    beat?.dialogueSpeaker ||
+    (beat?.actorRole === 'recipient_to_sender' || beat?.actorRole === 'recipient' ? 'recipient' : 'sender');
+  const hasSpoken = Boolean(beat?.dialogueText || action === 'talking_dialogue');
+
+  applyVRMExpression(
+    s,
+    expression,
+    tSec,
+    0.3,
+    hasSpoken && speakingSide === 'sender',
+    eyesClosedOnClose
+  );
+  applyVRMExpression(
+    r,
+    action === 'kneeling_proposal' ? 'touched_amazed' : action === 'crying_comfort' ? 'teary_sad' : expression,
+    tSec,
+    1.9,
+    hasSpoken && speakingSide === 'recipient',
+    eyesClosedOnClose
+  );
+
+  // Sync eye gaze targets to partner head centers when facing each other
+  s.scene.updateMatrixWorld(true);
+  r.scene.updateMatrixWorld(true);
+  if (state.senderLookTarget && rHead) {
+    rHead.getWorldPosition(state.senderLookTarget.position);
+    state.senderLookTarget.position.y += 0.06;
+  }
+  if (state.recipientLookTarget && sHead) {
+    sHead.getWorldPosition(state.recipientLookTarget.position);
+    state.recipientLookTarget.position.y += 0.06;
+  }
+
+  const rawDt = state.lastPoseTime !== undefined ? tSec - state.lastPoseTime : 1 / 30;
+  const prevSX = s.scene.userData.prevX as number | undefined;
+  const prevRX = r.scene.userData.prevX as number | undefined;
+  const jumped =
+    prevSX === undefined ||
+    prevRX === undefined ||
+    Math.abs(prevSX - s.scene.position.x) > 0.16 ||
+    Math.abs(prevRX - r.scene.position.x) > 0.16 ||
+    Math.abs(rawDt) > 0.14;
+
+  s.scene.userData.prevX = s.scene.position.x;
+  r.scene.userData.prevX = r.scene.position.x;
+  state.lastPoseTime = tSec;
+
+  if (jumped) {
+    // Update bone world matrices first so reset() anchors hair spring tails at the new world pose
+    s.update(0);
+    r.update(0);
+    s.springBoneManager?.reset();
+    r.springBoneManager?.reset();
+    s.update(0);
+    r.update(0);
+  } else {
+    const dt = Math.min(0.05, Math.max(0.008, rawDt));
+    s.update(dt);
+    r.update(dt);
+  }
+}
+
+export async function preloadHumanScene3D(params: {
+  input: VideoInputPayload;
+  analysis: EmotionAnalysis;
+  settings: SceneVisualSettings;
+  width?: number;
+  height?: number;
+  assetBaseUrl?: string;
+}): Promise<boolean> {
+  const effectiveCategory =
+    params.settings.animationCategory || params.analysis.recommendedAnimationCategory || '3d_animation';
+  if (effectiveCategory !== '3d_animation' && effectiveCategory !== 'cinematic_hybrid') {
+    return false;
+  }
+
+  const state = ensureStudio(params.width || 720, params.height || 1280);
+  if (!state) return false;
+
+  const dna = params.settings.characterDNA || params.analysis.characterDNA;
+  if (!dna) return false;
+
+  const assetBaseUrl = params.assetBaseUrl ?? '/human-assets/';
+  const isSameGenderPair =
+    dna.sender.genderPresentation === dna.recipient.genderPresentation &&
+    dna.sender.genderPresentation !== 'neutral';
+
+  const sig = JSON.stringify({
+    seed: dna.consistencySeed,
+    s: dna.sender,
+    r: dna.recipient,
+    rel: params.input.relationship,
+    occ: params.input.occasion,
+    emo: params.analysis.primaryEmotion,
+    base: assetBaseUrl,
+  });
+
+  if (state.vrmSignature === sig && state.senderVRM && state.recipientVRM) {
+    if (!state.senderVRM.scene.parent) state.scene.add(state.senderVRM.scene);
+    if (!state.recipientVRM.scene.parent) state.scene.add(state.recipientVRM.scene);
+    return true;
+  }
+
+  try {
+    const [{ vrm: senderVRM }, { vrm: recipientVRM }] = await Promise.all([
+      loadBuiltHumanVRM({
+        spec: dna.sender,
+        input: params.input,
+        isSameGenderPair,
+        primaryEmotion: params.analysis.primaryEmotion,
+        assetBaseUrl,
+      }),
+      loadBuiltHumanVRM({
+        spec: dna.recipient,
+        input: params.input,
+        isSameGenderPair,
+        primaryEmotion: params.analysis.primaryEmotion,
+        assetBaseUrl,
+      }),
+    ]);
+
+    if (state.senderVRM?.scene) state.scene.remove(state.senderVRM.scene);
+    if (state.recipientVRM?.scene) state.scene.remove(state.recipientVRM.scene);
+    if (state.senderRig?.root) {
+      state.scene.remove(state.senderRig.root);
+      state.senderRig = undefined;
+    }
+    if (state.recipientRig?.root) {
+      state.scene.remove(state.recipientRig.root);
+      state.recipientRig = undefined;
+    }
+
+    if (!state.senderLookTarget) {
+      state.senderLookTarget = new THREE.Object3D();
+      state.scene.add(state.senderLookTarget);
+    }
+    if (!state.recipientLookTarget) {
+      state.recipientLookTarget = new THREE.Object3D();
+      state.scene.add(state.recipientLookTarget);
+    }
+    if (senderVRM.lookAt) senderVRM.lookAt.target = state.senderLookTarget;
+    if (recipientVRM.lookAt) recipientVRM.lookAt.target = state.recipientLookTarget;
+
+    state.senderVRM = senderVRM;
+    state.recipientVRM = recipientVRM;
+    state.vrmSignature = sig;
+    state.scene.add(senderVRM.scene);
+    state.scene.add(recipientVRM.scene);
+    return true;
+  } catch (err) {
+    console.warn('[Aathma Human VRM] Falling back to procedural rig:', err);
+    state.senderVRM = null;
+    state.recipientVRM = null;
+    return false;
+  }
+}
+
 function updateLighting3D(state: WebGLStudioState, lighting: LightingMood, palette: PaletteColors, tSec: number) {
   state.rimLight.color.copy(parseColor(palette.characterRim));
-  state.accentLight.color.copy(parseColor(palette.accentPrimary));
+  state.accentLight.color.set('#fff5ea').lerp(parseColor(palette.accentPrimary), 0.24);
+  state.accentLight.intensity = 1.65;
 
   switch (lighting) {
     case 'candlelight_warm':
     case 'golden_hour':
-      state.keyLight.color.set('#fde68a');
-      state.keyLight.intensity = 2.15 + Math.sin(tSec * 5.2) * 0.1;
-      state.fillLight.color.set('#fda4af');
-      state.fillLight.groundColor.set('#2a121f');
-      state.fillLight.intensity = 0.92;
+      state.keyLight.color.set('#ffeacc').lerp(parseColor('#fde68a'), 0.35);
+      state.keyLight.intensity = 2.2 + Math.sin(tSec * 5.2) * 0.08;
+      state.fillLight.color.set('#ffd8df');
+      state.fillLight.groundColor.set('#2a1520');
+      state.fillLight.intensity = 1.15;
       break;
     case 'moonlit_silver':
     case 'soft_rain_overcast':
-      state.keyLight.color.set('#bae6fd');
-      state.keyLight.intensity = 1.65;
-      state.fillLight.color.set('#93c5fd');
-      state.fillLight.groundColor.set('#0f172a');
-      state.fillLight.intensity = 0.85;
+      state.keyLight.color.set('#e0f0ff');
+      state.keyLight.intensity = 1.85;
+      state.fillLight.color.set('#c4dcfb');
+      state.fillLight.groundColor.set('#141c2f');
+      state.fillLight.intensity = 1.05;
       break;
     case 'dramatic_spotlight':
-      state.keyLight.color.set('#fffbeb');
+      state.keyLight.color.set('#fff8eb');
       state.keyLight.intensity = 2.55;
-      state.fillLight.intensity = 0.48;
+      state.fillLight.color.set('#e2e8f0');
+      state.fillLight.intensity = 0.72;
       break;
     default:
-      state.keyLight.color.copy(parseColor(palette.accentPrimary));
-      state.keyLight.intensity = 2.0;
-      state.fillLight.color.copy(parseColor(palette.accentSecondary));
-      state.fillLight.intensity = 0.9;
+      state.keyLight.color.set('#fff6ec').lerp(parseColor(palette.accentPrimary), 0.18);
+      state.keyLight.intensity = 2.15;
+      state.fillLight.color.set('#f8e8e0').lerp(parseColor(palette.accentSecondary), 0.22);
+      state.fillLight.intensity = 1.12;
       break;
   }
 }
@@ -1798,7 +2550,7 @@ export function renderScene3DToCanvas(
   if (!state) return null;
 
   const { beat, localProgress, settings, dna, palette } = params;
-  const charStyle = settings.characterStyle || 'stylized_3d';
+  const charStyle = settings.characterStyle || 'realistic_cinematic';
   const sceneKey = [
     dna.consistencySeed,
     beat.environment,
@@ -1809,7 +2561,10 @@ export function renderScene3DToCanvas(
     palette.accentPrimary,
   ].join('|');
 
-  if (state.sceneKey !== sceneKey || !state.senderRig || !state.recipientRig) {
+  const hasCharacters = Boolean(
+    (state.senderVRM && state.recipientVRM) || (state.senderRig && state.recipientRig)
+  );
+  if (state.sceneKey !== sceneKey || !hasCharacters) {
     rebuildWorldStage(state, beat.environment, beat.weatherEffect, charStyle, dna, palette, settings.seed || 777);
     state.sceneKey = sceneKey;
   }
@@ -1853,7 +2608,11 @@ export function renderScene3DToCanvas(
     state.waterPlane.position.y = -0.02 + Math.sin(tSec * 1.8) * 0.012;
   }
 
-  choreographPair3D(state, beat.characterAction, beat.expression, tSec, localProgress, beat);
+  if (state.senderVRM && state.recipientVRM) {
+    choreographPairVRM(state, beat.characterAction, beat.expression, tSec, localProgress, beat);
+  } else {
+    choreographPair3D(state, beat.characterAction, beat.expression, tSec, localProgress, beat);
+  }
   positionCamera3D(state, beat.cameraShot, width / Math.max(1, height), localProgress, tSec, beat.characterAction);
 
   state.renderer.render(state.scene, state.camera);

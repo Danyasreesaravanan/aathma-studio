@@ -6,6 +6,7 @@ import {
 } from '../../shared/qualityValidator';
 import {
   getDimensionsForFormatAndQuality,
+  preloadHumanScene3D,
   renderSceneFrame,
   type SceneRenderContext,
 } from '../../shared/sceneRenderer';
@@ -74,38 +75,50 @@ export async function renderSceneInBrowser(params: {
     stageLabel: `Preparing ${width}×${height} hardware-accelerated animation canvas...`,
   });
 
-  // Ensure Display, Handwritten, Cinema, Tamil, and Noto Color Emoji unicode-range subsets finish loading before frame 0
-  try {
-    const textSample = `${input.originalMessage} ${input.recipientName} ${analysis.closingLineEn} ${analysis.closingLineTa} ✨💌🥹🫶❤️💍🌹🫂🎂🥳`;
-    const probe = document.createElement('div');
-    probe.style.cssText =
-      'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-size:48px;font-family:"Cormorant Garamond","Playfair Display","Cinzel","Caveat","Plus Jakarta Sans","Noto Sans Tamil","Noto Color Emoji",sans-serif;';
-    probe.textContent = textSample;
-    document.body.appendChild(probe);
+  // Ensure Display, Handwritten, Cinema, Tamil, Noto Color Emoji, and MakeHuman 3D human actors finish loading before frame 0
+  await Promise.allSettled([
+    preloadHumanScene3D({
+      input,
+      analysis,
+      settings,
+      width,
+      height,
+      assetBaseUrl: '/human-assets/',
+    }),
+    (async () => {
+      try {
+        const textSample = `${input.originalMessage} ${input.recipientName} ${analysis.closingLineEn} ${analysis.closingLineTa} ✨💌🥹🫶❤️💍🌹🫂🎂🥳`;
+        const probe = document.createElement('div');
+        probe.style.cssText =
+          'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-size:48px;font-family:"Cormorant Garamond","Playfair Display","Cinzel","Caveat","Plus Jakarta Sans","Noto Sans Tamil","Noto Color Emoji",sans-serif;';
+        probe.textContent = textSample;
+        document.body.appendChild(probe);
 
-    await Promise.race([
-      (async () => {
-        await Promise.allSettled([
-          document.fonts.ready,
-          document.fonts.load('600 48px "Cormorant Garamond"', textSample),
-          document.fonts.load('600 48px "Playfair Display"', textSample),
-          document.fonts.load('600 48px "Cinzel"', textSample),
-          document.fonts.load('600 48px "Caveat"', textSample),
-          document.fonts.load('500 32px "Plus Jakarta Sans"', textSample),
-          document.fonts.load('500 32px "Noto Sans Tamil"', textSample),
-          document.fonts.load('400 48px "Noto Color Emoji"', textSample),
+        await Promise.race([
+          (async () => {
+            await Promise.allSettled([
+              document.fonts.ready,
+              document.fonts.load('600 48px "Cormorant Garamond"', textSample),
+              document.fonts.load('600 48px "Playfair Display"', textSample),
+              document.fonts.load('600 48px "Cinzel"', textSample),
+              document.fonts.load('600 48px "Caveat"', textSample),
+              document.fonts.load('500 32px "Plus Jakarta Sans"', textSample),
+              document.fonts.load('500 32px "Noto Sans Tamil"', textSample),
+              document.fonts.load('400 48px "Noto Color Emoji"', textSample),
+            ]);
+            const pending = Array.from(document.fonts).filter((f) => f.status === 'loading');
+            if (pending.length > 0) {
+              await Promise.allSettled(pending.map((f) => f.loaded));
+            }
+          })(),
+          new Promise((r) => setTimeout(r, 8000)),
         ]);
-        const pending = Array.from(document.fonts).filter((f) => f.status === 'loading');
-        if (pending.length > 0) {
-          await Promise.allSettled(pending.map((f) => f.loaded));
-        }
-      })(),
-      new Promise((r) => setTimeout(r, 8000)),
-    ]);
-    probe.remove();
-  } catch {
-    // proceed with OS fonts
-  }
+        probe.remove();
+      } catch {
+        // proceed with OS fonts
+      }
+    })(),
+  ]);
 
   const codec = await pickSupportedH264Codec(width, height, bitrate, fps);
 

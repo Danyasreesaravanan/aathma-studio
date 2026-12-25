@@ -12,6 +12,7 @@ import { computeTimeline, getDimensionsForFormatAndQuality } from '../../shared/
 import type { FrameDrawReport, SceneRenderContext } from '../../shared/sceneRenderer';
 import { synthesizeSoundtrackWav } from '../audio/synthesizer';
 import { buildHeadlessRenderHtml } from './renderHtml';
+import { serveHumanStagePage } from './humanAssetsRoute';
 import type {
   EmotionAnalysis,
   IntegrityVerification,
@@ -135,7 +136,7 @@ export async function renderFullAnimatedVideo(params: {
         scenePayloadJson: JSON.stringify(sceneCtx),
       });
 
-      await page.setContent(html, { waitUntil: 'domcontentloaded' });
+      await serveHumanStagePage(page, html);
       await page.evaluate(() => (window as unknown as { __waitForFonts: () => Promise<boolean> }).__waitForFonts());
 
       // Spawn FFmpeg stdin image2pipe consumer encoding H.264 lossless-quality intermediate

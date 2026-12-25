@@ -2008,22 +2008,18 @@ export async function analyzeEmotionalContext(
     opts
   );
 
-  // Select Animation Category, Character Visual Style (prioritizing rich hand-animated 2D anime/illustrated film art), Identity DNA & Storyboard
+  // Select Animation Category, Character Visual Style (prioritizing photorealistic MakeHuman 3D VRM humans), Identity DNA & Storyboard
   const recommendedAnimationCategory: AnimationCategory =
     input.optional.preferredAnimationCategory && input.optional.preferredAnimationCategory !== 'auto'
       ? input.optional.preferredAnimationCategory
-      : primaryEmotion === 'celebration' || storyStructure === 'cinematic_montage' || storyStructure === 'fantasy_odyssey'
-        ? 'cinematic_hybrid'
-        : '2d_cinematic';
+      : '3d_animation';
 
   const recommendedCharacterStyle: CharacterVisualStyle =
     input.optional.preferredCharacterStyle && input.optional.preferredCharacterStyle !== 'auto'
       ? input.optional.preferredCharacterStyle
-      : recommendedAnimationCategory === '3d_animation'
-        ? 'stylized_3d'
-        : primaryEmotion === 'friendship' || primaryEmotion === 'celebration'
-          ? 'warm_storybook'
-          : 'realistic_cinematic';
+      : recommendedAnimationCategory === '2d_cinematic'
+        ? 'illustrated_2d'
+        : 'realistic_cinematic';
 
   const recommendedTypography = chooseTypographyDirection(input, primaryEmotion, dynamic);
   const characterSeed = crypto.randomInt(1000, 999999);
@@ -2117,7 +2113,7 @@ export function buildDefaultVisualSettings(
     musicVolume: typeof input.musicVolume === 'number' ? Math.max(0, Math.min(1, input.musicVolume)) : 0.72,
     includeSfx: input.includeSfx !== false,
     seed: seed ?? Math.floor(Math.random() * 999999) + 1,
-    animationCategory: analysis.recommendedAnimationCategory || '2d_cinematic',
+    animationCategory: analysis.recommendedAnimationCategory || '3d_animation',
     characterStyle: analysis.recommendedCharacterStyle || 'realistic_cinematic',
     storyStructure: analysis.recommendedStoryStructure || 'short_film_arc',
     typography: analysis.recommendedTypography,

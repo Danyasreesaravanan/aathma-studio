@@ -22,7 +22,7 @@ import type {
   WeatherEffectType,
 } from './types';
 import { PALETTES, type PaletteColors } from './palettes';
-import { renderScene3DToCanvas } from './scene3dRenderer';
+import { renderScene3DToCanvas, preloadHumanScene3D } from './scene3dRenderer';
 import {
   computeTimeline,
   getDimensionsForFormatAndQuality,
@@ -31,6 +31,7 @@ import {
 } from './videoTiming';
 
 export { PALETTES, type PaletteColors } from './palettes';
+export { preloadHumanScene3D } from './scene3dRenderer';
 export {
   computeTimeline,
   getDimensionsForFormatAndQuality,
@@ -2527,7 +2528,7 @@ export function renderSceneFrame(
   const activeEnv = beat.environment || settings.environment;
   const activeLighting = beat.lighting || settings.lighting;
 
-  const shouldUse3D = effectiveCategory === '3d_animation';
+  const shouldUse3D = effectiveCategory === '3d_animation' || effectiveCategory === 'cinematic_hybrid';
 
   if (shouldUse3D) {
     const canvas3d = renderScene3DToCanvas(width, height, tSec, {

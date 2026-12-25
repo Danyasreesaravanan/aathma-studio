@@ -47,6 +47,24 @@ export function buildHeadlessRenderHtml(params: {
     const __CANVAS = document.getElementById('stage');
     const __CTX = __CANVAS.getContext('2d', { alpha: false });
 
+    window.__prepareSceneAssets = async function() {
+      if (window.AathmaSceneEngine && typeof window.AathmaSceneEngine.preloadHumanScene3D === 'function') {
+        try {
+          await window.AathmaSceneEngine.preloadHumanScene3D({
+            input: __SCENE.input,
+            analysis: __SCENE.analysis,
+            settings: __SCENE.settings,
+            width: ${params.width},
+            height: ${params.height},
+            assetBaseUrl: '/human-assets/'
+          });
+        } catch (e) {
+          console.warn('preloadHumanScene3D warning:', e);
+        }
+      }
+      return true;
+    };
+
     window.__waitForFonts = async function() {
       try {
         var sample = String((__SCENE && __SCENE.input && __SCENE.input.originalMessage) || '') +
@@ -59,24 +77,27 @@ export function buildHeadlessRenderHtml(params: {
         probe.textContent = sample;
         document.body.appendChild(probe);
 
-        await Promise.race([
-          (async function() {
-            await Promise.allSettled([
-              document.fonts.ready,
-              document.fonts.load('600 48px "Cormorant Garamond"', sample),
-              document.fonts.load('600 48px "Playfair Display"', sample),
-              document.fonts.load('700 48px "Cinzel"', sample),
-              document.fonts.load('700 48px "Caveat"', sample),
-              document.fonts.load('500 32px "Plus Jakarta Sans"', sample),
-              document.fonts.load('600 36px "Noto Sans Tamil"', sample),
-              document.fonts.load('400 48px "Noto Color Emoji"', sample),
-            ]);
-            var pending = Array.from(document.fonts).filter(function(f) { return f.status === 'loading'; });
-            if (pending.length > 0) {
-              await Promise.allSettled(pending.map(function(f) { return f.loaded; }));
-            }
-          })(),
-          new Promise(function(resolve) { setTimeout(resolve, 8000); })
+        await Promise.allSettled([
+          window.__prepareSceneAssets(),
+          Promise.race([
+            (async function() {
+              await Promise.allSettled([
+                document.fonts.ready,
+                document.fonts.load('600 48px "Cormorant Garamond"', sample),
+                document.fonts.load('600 48px "Playfair Display"', sample),
+                document.fonts.load('700 48px "Cinzel"', sample),
+                document.fonts.load('700 48px "Caveat"', sample),
+                document.fonts.load('500 32px "Plus Jakarta Sans"', sample),
+                document.fonts.load('600 36px "Noto Sans Tamil"', sample),
+                document.fonts.load('400 48px "Noto Color Emoji"', sample),
+              ]);
+              var pending = Array.from(document.fonts).filter(function(f) { return f.status === 'loading'; });
+              if (pending.length > 0) {
+                await Promise.allSettled(pending.map(function(f) { return f.loaded; }));
+              }
+            })(),
+            new Promise(function(resolve) { setTimeout(resolve, 8000); })
+          ])
         ]);
         if (probe.parentNode) probe.parentNode.removeChild(probe);
       } catch (e) {}

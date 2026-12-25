@@ -1,0 +1,4 @@
+Human Avatar Assets — CC0 1.0 Universal (Public Domain) & MIT Builders
+
+- Character body base mesh, morph targets, rigged clothing, hairstyles, eyes, brows, lashes, and skin textures come from MakeHuman community assets compiled via `ffunch/vrm-avatar-maker` (`web/assets/`), licensed CC0 1.0 Universal (Public Domain Dedication).
+- Skeletal avatar builder, morpher, skin compositor, and VRM 1.0 assembler adapted from `ffunch/vrm-avatar-maker` (MIT License, Copyright 2026 Flemming Funch) and rendered via `@pixiv/three-vrm` (MIT License).

@@ -293,14 +293,39 @@ export interface CharacterAppearanceSpec {
   genderPresentation: 'feminine' | 'masculine' | 'neutral';
   skinToneHex: string;
   skinShadowHex: string;
-  hairStyle: 'long_flowing' | 'braided_waves' | 'curly_bob' | 'short_tapered' | 'side_parted' | 'messy_waves';
+  hairStyle:
+    | 'long_flowing'
+    | 'braided_waves'
+    | 'ponytail_chic'
+    | 'curly_bob'
+    | 'short_tapered'
+    | 'side_parted'
+    | 'messy_waves';
   hairColorHex: string;
-  outfitStyle: 'flowing_dress' | 'traditional_saree' | 'casual_knit' | 'tailored_coat' | 'festive_kurta' | 'hoodie_casual';
+  outfitStyle:
+    | 'flowing_dress'
+    | 'midi_halter_dress'
+    | 'traditional_saree'
+    | 'bodice_skirt'
+    | 'female_business_suit'
+    | 'casual_knit'
+    | 'tailored_coat'
+    | 'casual_suit'
+    | 'smart_polo_pants'
+    | 'festive_kurta'
+    | 'hoodie_casual'
+    | 'casual_tee_pants';
   outfitPrimaryHex: string;
   outfitAccentHex: string;
   eyeColorHex: string;
   hasGlasses: boolean;
   ageScale: number;
+  ageYears?: number;
+  stubbleAmount?: number;
+  eyebrowHeight?: number;
+  faceModifiers?: Record<string, number>;
+  facePhotoPatchUrl?: string;
+  lockedFromPhoto?: boolean;
 }
 
 export interface CharacterIdentityDNA {
@@ -355,6 +380,10 @@ export interface OptionalPersonalization {
   preferredTypography?: Partial<TypographyConfig>;
   customActionInstructions?: string;
   customStoryboardOverride?: SceneBeat[];
+  customCharacterDNA?: {
+    sender?: CharacterAppearanceSpec;
+    recipient?: CharacterAppearanceSpec;
+  };
   extraPersonalContext?: string;
 }
 

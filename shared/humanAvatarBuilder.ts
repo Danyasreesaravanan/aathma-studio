@@ -108,7 +108,7 @@ interface LoadedItem {
   faceShapes: Record<string, Float32Array>;
 }
 
-interface LoadedHumanBase {
+export interface LoadedHumanBase {
   assetBaseUrl: string;
   N: number;
   index: AssetIndexJson;
@@ -138,6 +138,7 @@ export interface HumanRecipe {
     race: { african: number; asian: number; caucasian: number };
   };
   skin: { tone: number; color: string | null };
+  face: Record<string, number>;
   eyes: string;
   hair: { style: string; color: string };
   eyebrows: string;
@@ -151,6 +152,7 @@ export interface HumanRecipe {
   lipTint: { amount: number; color: string };
   garmentTintHex: string | null;
   secondaryTintHex: string | null;
+  facePhotoPatchUrl?: string;
   heightScale: number;
 }
 
@@ -313,6 +315,11 @@ async function canvasToBytes(
 }
 
 function loadBitmap(url: string): Promise<ImageBitmap> {
+  if (url.startsWith('data:')) {
+    return fetch(url)
+      .then((r) => r.blob())
+      .then((b) => createImageBitmap(b));
+  }
   const existing = bitmapCache.get(url);
   if (existing) return existing;
   const job = fetchRetry(url)
@@ -454,7 +461,11 @@ function macroComponents(
   return out;
 }
 
-function morphBody(base: LoadedHumanBase, body: HumanRecipe['body']): Float32Array {
+export function morphBody(
+  base: LoadedHumanBase,
+  body: HumanRecipe['body'],
+  face: Record<string, number> = {}
+): Float32Array {
   const out = new Float32Array(base.N * 3);
   out.set(base.rest);
 
@@ -484,6 +495,15 @@ function morphBody(base: LoadedHumanBase, body: HumanRecipe['body']): Float32Arr
           stack.push([`universal-${g}-${a}-${mu}-${we}`, gw * aw * mw * ww]);
         }
       }
+    }
+  }
+  for (const mod of base.modifiers) {
+    const val = face[mod.id] ?? 0;
+    if (Math.abs(val) <= 0.001) continue;
+    const targets = val < 0 ? mod.decr : mod.incr;
+    const cl = Math.min(1, Math.abs(val));
+    for (const t of targets ?? []) {
+      stack.push([t, cl]);
     }
   }
 
@@ -556,7 +576,7 @@ function itemDeltas(baseDelta: Float32Array, refs: Uint32Array, refWeights: Floa
   return out;
 }
 
-function loadItem(base: LoadedHumanBase, id: string): Promise<LoadedItem> {
+export function loadItem(base: LoadedHumanBase, id: string): Promise<LoadedItem> {
   const cacheKey = `${base.assetBaseUrl}::${id}`;
   const existing = itemCache.get(cacheKey);
   if (existing) return existing;
@@ -594,7 +614,7 @@ function loadItem(base: LoadedHumanBase, id: string): Promise<LoadedItem> {
   return job;
 }
 
-function fitItem(item: LoadedItem, current: Float32Array): Float32Array {
+export function fitItem(item: LoadedItem, current: Float32Array): Float32Array {
   const out = new Float32Array(item.info.vertexCount * 3);
   const sc = item.info.scale;
   const axisScale = (axis: 'x' | 'y' | 'z', k: number): number => {
@@ -620,7 +640,7 @@ function fitItem(item: LoadedItem, current: Float32Array): Float32Array {
   return out;
 }
 
-function smoothNormals(positions: Float32Array, source: Uint32Array, indices: Uint32Array): Float32Array {
+export function smoothNormals(positions: Float32Array, source: Uint32Array, indices: Uint32Array): Float32Array {
   const acc = new Float32Array(positions.length);
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
@@ -652,7 +672,7 @@ function smoothNormals(positions: Float32Array, source: Uint32Array, indices: Ui
   return acc;
 }
 
-function visibleBodyIndices(base: LoadedHumanBase, items: LoadedItem[]): Uint32Array {
+export function visibleBodyIndices(base: LoadedHumanBase, items: LoadedItem[]): Uint32Array {
   const hidden = new Uint8Array(base.N);
   for (const it of items) {
     for (let i = 0; i < it.hides.length; i++) {
@@ -672,7 +692,7 @@ function visibleBodyIndices(base: LoadedHumanBase, items: LoadedItem[]): Uint32A
   return new Uint32Array(out);
 }
 
-function raiseAlongSkin(
+export function raiseAlongSkin(
   fitted: Float32Array,
   item: LoadedItem,
   bodyNormals: Float32Array,
@@ -1588,17 +1608,19 @@ function skinGender(gender: number): 'male' | 'female' {
   return gender >= 0.5 ? 'male' : 'female';
 }
 
-async function paintSkinTexture(base: LoadedHumanBase, recipe: HumanRecipe): Promise<{ bytes: Uint8Array; mimeType: string }> {
-  const S = 1024;
-  const canvas = createCanvas(S, S);
-  const layer = createCanvas(S, S);
+export async function paintSkinBaseToCanvas(
+  base: LoadedHumanBase,
+  canvas: OffscreenCanvas | HTMLCanvasElement,
+  age: number,
+  gender: number,
+  skinTone: number
+): Promise<void> {
+  const S = canvas.width;
   const ctx = get2dContext(canvas);
-  const lctx = get2dContext(layer);
-
-  const bucket = skinBucket(recipe.body.age);
-  const gender = skinGender(recipe.body.gender);
-  const light = base.index.skins[`${bucket}_caucasian_${gender}`];
-  const dark = base.index.skins[`${bucket}_african_${gender}`];
+  const bucket = skinBucket(age);
+  const g = skinGender(gender);
+  const light = base.index.skins[`${bucket}_caucasian_${g}`];
+  const dark = base.index.skins[`${bucket}_african_${g}`];
 
   const [lightImg, darkImg] = await Promise.all([
     loadBitmap(`${base.assetBaseUrl}textures/view/${light.texture}`),
@@ -1608,17 +1630,40 @@ async function paintSkinTexture(base: LoadedHumanBase, recipe: HumanRecipe): Pro
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
   ctx.drawImage(lightImg, 0, 0, S, S);
-  ctx.globalAlpha = recipe.skin.tone;
+  ctx.globalAlpha = skinTone;
   ctx.drawImage(darkImg, 0, 0, S, S);
 
   // Warm soft-light bridge prevents ashy midtones on South Asian / caramel complexions
-  const warm = Math.sin(Math.PI * recipe.skin.tone) * 0.45;
+  const warm = Math.sin(Math.PI * skinTone) * 0.45;
   if (warm > 0.005) {
     ctx.globalAlpha = warm;
     ctx.globalCompositeOperation = 'soft-light';
     ctx.fillStyle = '#c07548';
     ctx.fillRect(0, 0, S, S);
     ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.globalAlpha = 1;
+}
+
+async function paintSkinTexture(base: LoadedHumanBase, recipe: HumanRecipe): Promise<{ bytes: Uint8Array; mimeType: string }> {
+  const S = 1024;
+  const canvas = createCanvas(S, S);
+  const layer = createCanvas(S, S);
+  const ctx = get2dContext(canvas);
+  const lctx = get2dContext(layer);
+
+  await paintSkinBaseToCanvas(base, canvas, recipe.body.age, recipe.body.gender, recipe.skin.tone);
+
+  if (recipe.facePhotoPatchUrl) {
+    try {
+      const faceBitmap = await loadBitmap(recipe.facePhotoPatchUrl);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.92;
+      ctx.drawImage(faceBitmap, 0, 0, S, S);
+      ctx.globalAlpha = 1;
+    } catch (err) {
+      console.warn('[HumanAvatar] Failed to blend photo face patch cleanly:', err);
+    }
   }
 
   if (recipe.stubbleAmount > 0.02) {
@@ -1745,6 +1790,27 @@ function closestEyeKey(hex: string): (typeof VERIFIED_EYE_KEYS)[number] {
   return hsl.l > 0.45 ? 'brownlight' : 'brown';
 }
 
+export function ageYearsToMakeHumanSlider(years: number): number {
+  const y = Math.min(90, Math.max(2, years));
+  if (y < 11) return ((y - 1) / 10) * 0.1875;
+  if (y < 25) return 0.1875 + ((y - 11) / 14) * 0.3125;
+  return Math.min(1, 0.5 + ((y - 25) / 65) * 0.5);
+}
+
+export function skinToneFromHex(hex: string): number {
+  const luma = colorLuma(hex);
+  return Math.min(0.8, Math.max(0.12, 0.92 - luma * 0.92));
+}
+
+function quickStringHash(str: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
 export function buildHumanRecipeFromSpec(params: {
   spec: CharacterAppearanceSpec;
   input: VideoInputPayload;
@@ -1759,66 +1825,59 @@ export function buildHumanRecipeFromSpec(params: {
   const isNeutral = spec.genderPresentation === 'neutral';
   const gender = isFeminine ? 0.08 : isNeutral ? 0.42 : 0.92;
 
-  // Age calibration: parent/teacher look genuinely mature; children look youthful; partners look adult
-  let age = 0.5; // ~25y
-  let muscle = isFeminine ? 0.32 : 0.55;
+  let age = 0.5;
+  const muscle = isFeminine ? 0.32 : 0.55;
   const isParentRole =
     spec.role === 'recipient' &&
     /\b(mother|father|mom|dad|amma|appa|teacher|guru|mentor|elder|grandma|grandpa)\b/.test(rel);
   const isChildRole =
     spec.role === 'recipient' && /\b(son|daughter|child|kid)\b/.test(rel);
 
-  if (isParentRole || spec.ageScale >= 1.04) {
-    age = 0.68; // ~48y
+  if (typeof spec.ageYears === 'number' && Number.isFinite(spec.ageYears)) {
+    age = ageYearsToMakeHumanSlider(spec.ageYears);
+  } else if (isParentRole || spec.ageScale >= 1.04) {
+    age = 0.68;
   } else if (isChildRole || spec.ageScale < 0.85) {
-    age = 0.29; // ~16y
+    age = 0.29;
   } else if (spec.role === 'sender' && /\b(daughter|son)\b/.test(rel)) {
-    age = 0.46; // ~23y young adult child
+    age = 0.46;
   }
 
-  // Skin tone calibrated cleanly for realistic warm South Asian & diverse tones
-  const skinLuma = colorLuma(spec.skinToneHex);
-  const skinTone = Math.min(0.78, Math.max(0.14, 0.92 - skinLuma * 0.92));
+  const skinTone = skinToneFromHex(spec.skinToneHex);
   const race = {
     asian: 0.42,
     caucasian: Math.max(0.12, 0.42 - skinTone * 0.22),
     african: 0.14 + skinTone * 0.22,
   };
 
-  // Hair selection with automatic distinction on same-gender pairs
+  // Hair selection: map explicit hairStyle presets cleanly
   let hairStyle = 'short02';
-  if (isFeminine) {
-    if (isSameGenderPair && spec.role === 'recipient') {
-      hairStyle =
-        spec.hairStyle === 'curly_bob'
-          ? 'toigo_curled_under_bob'
-          : spec.hairStyle === 'braided_waves'
-            ? 'ponytail01'
-            : 'braid01';
-    } else if (spec.hairStyle === 'braided_waves') {
-      hairStyle = 'braid01';
-    } else if (spec.hairStyle === 'curly_bob') {
-      hairStyle = 'toigo_curled_under_bob';
-    } else if (spec.hairStyle === 'messy_waves') {
-      hairStyle = 'ponytail01';
-    } else {
+  switch (spec.hairStyle) {
+    case 'long_flowing':
       hairStyle = 'long01';
-    }
-  } else if (isNeutral) {
-    hairStyle = spec.role === 'recipient' ? 'toigo_curled_under_bob' : 'cortu_short_messy_hair';
-  } else {
-    if (isSameGenderPair && spec.role === 'recipient') {
-      hairStyle = spec.hairStyle === 'side_parted' ? 'short04' : 'cortu_short_messy_hair';
-    } else if (spec.hairStyle === 'messy_waves') {
-      hairStyle = 'cortu_short_messy_hair';
-    } else if (spec.hairStyle === 'side_parted') {
-      hairStyle = 'short04';
-    } else {
-      hairStyle = 'short02';
-    }
+      break;
+    case 'braided_waves':
+      hairStyle = 'braid01';
+      break;
+    case 'ponytail_chic':
+      hairStyle = 'ponytail01';
+      break;
+    case 'curly_bob':
+      hairStyle = 'toigo_curled_under_bob';
+      break;
+    case 'short_tapered':
+      hairStyle = isFeminine ? 'toigo_curled_under_bob' : 'short02';
+      break;
+    case 'side_parted':
+      hairStyle = isFeminine ? 'ponytail01' : 'short04';
+      break;
+    case 'messy_waves':
+    default:
+      hairStyle = isFeminine ? 'ponytail01' : 'cortu_short_messy_hair';
+      break;
   }
 
-  // Outfit selection mapped to verified CC0 MakeHuman garments
+  // Outfit selection mapped cleanly to verified CC0 MakeHuman items
   let outfit: string | null = null;
   let top: string | null = null;
   let bottom: string | null = null;
@@ -1829,93 +1888,124 @@ export function buildHumanRecipeFromSpec(params: {
     primaryEmotion === 'love_romance';
   const festiveEvent = /\b(festival|diwali|pongal|birthday|celebration|traditional)\b/.test(occasion);
 
-  if (isFeminine) {
-    if (spec.outfitStyle === 'traditional_saree' || (festiveEvent && !formalEvent && spec.role === 'recipient')) {
+  switch (spec.outfitStyle) {
+    case 'traditional_saree':
       outfit = 'mindfront_kimono';
-      shoes = 'toigo_ankle_boots_female';
-    } else if (spec.outfitStyle === 'flowing_dress' || formalEvent) {
-      outfit =
-        spec.role === 'recipient'
-          ? 'toigo_camisole_dress_with_full_skirt'
-          : 'toigo_halter_dress_midi';
-      shoes = 'toigo_ankle_boots_female';
-    } else if (spec.outfitStyle === 'tailored_coat') {
-      outfit = 'female_elegantsuit01';
-      shoes = 'toigo_ankle_boots_female';
-    } else if (spec.outfitStyle === 'casual_knit' || spec.outfitStyle === 'hoodie_casual') {
-      top = 'toigo_fisherman_sweater';
-      bottom = spec.role === 'recipient' ? 'toigo_wool_pants' : 'toigo_long_full_skirt';
-      shoes = 'toigo_ankle_boots_female';
-    } else {
+      break;
+    case 'midi_halter_dress':
+      outfit = 'toigo_halter_dress_midi';
+      break;
+    case 'bodice_skirt':
       top = 'toigo_bodice-style_top';
       bottom = 'toigo_long_full_skirt';
-      shoes = 'toigo_ankle_boots_female';
-    }
-
-    // Distinct feminine clothes for 2 Girls Best Friends / Sisters
-    if (isSameGenderPair && spec.role === 'recipient' && outfit === null && top === null) {
-      top = 'toigo_basic_tucked_t-shirt';
-      bottom = 'toigo_wool_pants';
-    } else if (isSameGenderPair && spec.role === 'recipient') {
-      outfit = null;
-      top = 'toigo_bodice-style_top';
-      bottom = 'toigo_wool_pants';
-    }
-  } else {
-    // Masculine or Neutral
-    if (spec.outfitStyle === 'tailored_coat' || formalEvent || isParentRole) {
-      outfit = spec.role === 'sender' && !isParentRole ? 'male_casualsuit01' : 'male_elegantsuit01';
-      shoes = 'shoes02';
-    } else if (spec.outfitStyle === 'festive_kurta') {
-      top = 'toigo_fisherman_sweater';
-      bottom = 'toigo_harem_pants';
-      shoes = 'shoes02';
-    } else {
-      top = spec.role === 'recipient' && isSameGenderPair ? 'toigo_basic_tucked_t-shirt' : 'namuhekam_male_polo_shirt';
-      bottom = 'toigo_wool_pants';
-      shoes = 'shoes02';
-    }
-    if (isSameGenderPair && spec.role === 'recipient' && outfit === 'male_casualsuit01') {
-      outfit = null;
+      break;
+    case 'female_business_suit':
+      outfit = 'female_elegantsuit01';
+      break;
+    case 'flowing_dress':
+      if (isFeminine) {
+        if (isSameGenderPair && spec.role === 'recipient' && !spec.lockedFromPhoto) {
+          top = 'toigo_bodice-style_top';
+          bottom = 'toigo_wool_pants';
+        } else {
+          outfit =
+            spec.role === 'recipient' || formalEvent
+              ? 'toigo_camisole_dress_with_full_skirt'
+              : 'toigo_halter_dress_midi';
+        }
+      } else {
+        outfit = formalEvent ? 'male_elegantsuit01' : 'male_casualsuit01';
+      }
+      break;
+    case 'tailored_coat':
+      outfit = isFeminine
+        ? 'female_elegantsuit01'
+        : spec.role === 'sender' && !isParentRole && !formalEvent
+          ? 'male_casualsuit01'
+          : 'male_elegantsuit01';
+      break;
+    case 'casual_suit':
+      outfit = isFeminine ? 'female_elegantsuit01' : 'male_casualsuit01';
+      break;
+    case 'smart_polo_pants':
       top = 'namuhekam_male_polo_shirt';
       bottom = 'toigo_wool_pants';
-    }
+      break;
+    case 'festive_kurta':
+      if (isFeminine || festiveEvent) {
+        if (isFeminine) {
+          outfit = 'mindfront_kimono';
+        } else {
+          top = 'toigo_fisherman_sweater';
+          bottom = 'toigo_harem_pants';
+        }
+      } else {
+        top = 'toigo_fisherman_sweater';
+        bottom = 'toigo_harem_pants';
+      }
+      break;
+    case 'casual_knit':
+      top = 'toigo_fisherman_sweater';
+      bottom = isFeminine ? 'toigo_long_full_skirt' : 'toigo_wool_pants';
+      break;
+    case 'casual_tee_pants':
+    case 'hoodie_casual':
+    default:
+      top = isFeminine && spec.role === 'sender' && !spec.lockedFromPhoto ? 'toigo_bodice-style_top' : 'toigo_basic_tucked_t-shirt';
+      bottom = 'toigo_wool_pants';
+      break;
   }
 
-  // Facial hair stubble on masculine adult characters when appropriate
   const stubbleAmount =
-    !isFeminine && !isNeutral && age >= 0.45
-      ? isParentRole
-        ? 0.55
-        : spec.role === 'sender'
-          ? 0.34
-          : 0.25
-      : 0;
+    typeof spec.stubbleAmount === 'number'
+      ? Math.max(0, Math.min(0.85, spec.stubbleAmount))
+      : !isFeminine && !isNeutral && age >= 0.45
+        ? isParentRole
+          ? 0.55
+          : spec.role === 'sender'
+            ? 0.34
+            : 0.25
+        : 0;
 
-  const lipTint = isFeminine
-    ? { amount: 0.3, color: '#9e454b' }
-    : { amount: 0.12, color: '#8c4b4e' };
+  // Keep painted lip tint subtle if a photo face patch already carries authentic natural lips
+  const lipTint = spec.facePhotoPatchUrl
+    ? { amount: isFeminine ? 0.14 : 0.04, color: '#9e454b' }
+    : isFeminine
+      ? { amount: 0.3, color: '#9e454b' }
+      : { amount: 0.12, color: '#8c4b4e' };
 
-  const heightScale = isFeminine ? 0.96 : isParentRole ? 1.03 : 1.01;
+  const heightScale = isFeminine
+    ? 0.96
+    : isParentRole
+      ? 1.03
+      : age < 0.35
+        ? 0.92
+        : 1.01;
 
   const eyeKey = closestEyeKey(spec.eyeColorHex);
   const hairColor = spec.hairColorHex || '#1e1916';
+  const face = spec.faceModifiers ? { ...spec.faceModifiers } : {};
+  const patchHash = spec.facePhotoPatchUrl ? quickStringHash(spec.facePhotoPatchUrl) : null;
 
   const coreSig = JSON.stringify({
     gender,
     age,
     muscle,
     skinTone,
+    face,
+    patchHash,
     eyeKey,
     hairStyle,
     hairColor,
     stubbleAmount,
+    eyebrowHeight: spec.eyebrowHeight ?? (isFeminine ? 0.85 : 0.72),
     glasses: spec.hasGlasses ? 'spamrakuen_sagerfrogs_glasses_01' : null,
     outfit,
     top,
     bottom,
     shoes,
     tint: spec.outfitPrimaryHex,
+    accent: spec.outfitAccentHex,
     heightScale,
   });
 
@@ -1930,10 +2020,11 @@ export function buildHumanRecipeFromSpec(params: {
       race,
     },
     skin: { tone: skinTone, color: null },
+    face,
     eyes: eyeKey,
     hair: { style: hairStyle, color: hairColor },
     eyebrows: 'eyebrow001',
-    eyebrowHeight: isFeminine ? 0.85 : 0.72,
+    eyebrowHeight: spec.eyebrowHeight ?? (isFeminine ? 0.85 : 0.72),
     stubbleAmount,
     glasses: spec.hasGlasses ? 'spamrakuen_sagerfrogs_glasses_01' : null,
     outfit,
@@ -1943,6 +2034,7 @@ export function buildHumanRecipeFromSpec(params: {
     lipTint,
     garmentTintHex: spec.outfitPrimaryHex,
     secondaryTintHex: spec.outfitAccentHex,
+    facePhotoPatchUrl: spec.facePhotoPatchUrl,
     heightScale,
   };
 }
@@ -1965,7 +2057,7 @@ export function buildHumanVRMArrayBuffer(
       await base.ensureMoreMacros();
     }
 
-    const current = morphBody(base, recipe.body);
+    const current = morphBody(base, recipe.body, recipe.face);
     const bodyNormals = smoothNormals(current, base.body.source, base.body.indices);
 
     const slotIds: Array<[string, string]> = [

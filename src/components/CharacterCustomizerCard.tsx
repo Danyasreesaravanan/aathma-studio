@@ -1,0 +1,856 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import {
+  Camera,
+  CheckCircle2,
+  Eye,
+  RotateCcw,
+  Sliders,
+  Sparkles,
+  Trash2,
+  Upload,
+  User,
+  Users,
+} from 'lucide-react';
+import type { CharacterAppearanceSpec, UILanguage, VideoInputPayload } from '../../shared/types';
+import { loadBuiltHumanVRM } from '../../shared/humanAvatarBuilder';
+import { fitCharacterFromPhoto } from '../utils/photoFaceFitter';
+
+export const HAIR_STYLE_OPTIONS: Array<{
+  value: CharacterAppearanceSpec['hairStyle'];
+  label: string;
+}> = [
+  { value: 'long_flowing', label: 'Long Flowing' },
+  { value: 'braided_waves', label: 'Classic Braid' },
+  { value: 'ponytail_chic', label: 'High Ponytail' },
+  { value: 'curly_bob', label: 'Curled Under Bob' },
+  { value: 'short_tapered', label: 'Short Side Part' },
+  { value: 'side_parted', label: 'Short Cropped' },
+  { value: 'messy_waves', label: 'Tousled / Messy' },
+];
+
+export const OUTFIT_STYLE_OPTIONS: Array<{
+  value: CharacterAppearanceSpec['outfitStyle'];
+  label: string;
+}> = [
+  { value: 'flowing_dress', label: 'Romantic Long Dress' },
+  { value: 'midi_halter_dress', label: 'Halter Midi Dress' },
+  { value: 'bodice_skirt', label: 'Fitted Top & Long Skirt' },
+  { value: 'traditional_saree', label: 'Traditional Festive Drape' },
+  { value: 'female_business_suit', label: 'Women’s Tailored Suit' },
+  { value: 'tailored_coat', label: 'Classic Formal Suit' },
+  { value: 'casual_suit', label: 'Smart Casual Blazer Suit' },
+  { value: 'smart_polo_pants', label: 'Polo Shirt & Trousers' },
+  { value: 'casual_knit', label: 'Cozy Knit Sweater' },
+  { value: 'festive_kurta', label: 'Festive Tunic & Trousers' },
+  { value: 'casual_tee_pants', label: 'Casual T-Shirt & Pants' },
+  { value: 'hoodie_casual', label: 'Relaxed Casual Top' },
+];
+
+const SKIN_SWATCHES: Array<{ label: string; tone: string; shadow: string }> = [
+  { label: 'Fair', tone: '#f0cbb5', shadow: '#c5987e' },
+  { label: 'Wheatish', tone: '#e0ab89', shadow: '#b87d5b' },
+  { label: 'Golden Tan', tone: '#c78c66', shadow: '#9c6240' },
+  { label: 'Warm Brown', tone: '#9c6445', shadow: '#72442c' },
+  { label: 'Deep Brown', tone: '#6b422d', shadow: '#492b1c' },
+];
+
+const HAIR_SWATCHES: Array<{ label: string; hex: string }> = [
+  { label: 'Jet Black', hex: '#181414' },
+  { label: 'Dark Brown', hex: '#312018' },
+  { label: 'Chestnut', hex: '#543522' },
+  { label: 'Auburn', hex: '#70321e' },
+  { label: 'Blonde', hex: '#b8945e' },
+  { label: 'Silver Grey', hex: '#8b8885' },
+];
+
+const EYE_SWATCHES: Array<{ label: string; hex: string }> = [
+  { label: 'Dark Brown', hex: '#2c1b12' },
+  { label: 'Hazel', hex: '#6b4528' },
+  { label: 'Green', hex: '#2f6b47' },
+  { label: 'Blue-Green', hex: '#2c6a73' },
+  { label: 'Blue', hex: '#2b558a' },
+];
+
+const OUTFIT_SWATCHES: string[] = [
+  '#881337',
+  '#be185d',
+  '#1e293b',
+  '#312e81',
+  '#0f766e',
+  '#b45309',
+  '#581c87',
+  '#d6d3d1',
+];
+
+const AGE_PRESETS: Array<{ label: string; years: number; ageScale: number }> = [
+  { label: 'Teen / Youth (16y)', years: 16, ageScale: 0.8 },
+  { label: 'Young Adult (24y)', years: 24, ageScale: 0.96 },
+  { label: 'Adult (34y)', years: 34, ageScale: 1.0 },
+  { label: 'Parent / Mature (48y)', years: 48, ageScale: 1.04 },
+  { label: 'Senior (62y)', years: 62, ageScale: 1.05 },
+];
+
+const FACE_PROPORTION_CONTROLS: Array<{ id: string; label: string }> = [
+  { id: 'headWidth', label: 'Face Width' },
+  { id: 'headLength', label: 'Face Length' },
+  { id: 'chinWidth', label: 'Jaw / Chin Width' },
+  { id: 'cheekbones', label: 'Cheekbones' },
+  { id: 'noseWidth', label: 'Nose Width' },
+  { id: 'noseLength', label: 'Nose Length' },
+  { id: 'lips', label: 'Lip Fullness' },
+  { id: 'eyeSize', label: 'Eye Size' },
+];
+
+export function createDefaultCharacterSpec(
+  role: 'sender' | 'recipient',
+  genderPresentation: CharacterAppearanceSpec['genderPresentation'] = role === 'sender' ? 'feminine' : 'masculine'
+): CharacterAppearanceSpec {
+  const fem = genderPresentation === 'feminine';
+  return {
+    role,
+    genderPresentation,
+    skinToneHex: '#e0ab89',
+    skinShadowHex: '#b87d5b',
+    hairStyle: fem ? (role === 'sender' ? 'long_flowing' : 'ponytail_chic') : role === 'sender' ? 'short_tapered' : 'messy_waves',
+    hairColorHex: fem ? '#2c1915' : '#181414',
+    outfitStyle: fem ? (role === 'sender' ? 'midi_halter_dress' : 'flowing_dress') : 'tailored_coat',
+    outfitPrimaryHex: fem ? '#881337' : '#1e293b',
+    outfitAccentHex: '#e5c17d',
+    eyeColorHex: '#2c1b12',
+    hasGlasses: false,
+    ageScale: fem ? 0.96 : 1.01,
+    ageYears: 25,
+    stubbleAmount: fem ? 0 : 0.25,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Live 3D Character Portrait/Outfit Preview Canvas
+// ---------------------------------------------------------------------------
+
+const LiveHumanPreviewCanvas: React.FC<{
+  spec: CharacterAppearanceSpec;
+  isSameGenderPair: boolean;
+  relationship: string;
+  occasion: string;
+}> = ({ spec, isSameGenderPair, relationship, occasion }) => {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [viewMode, setViewMode] = useState<'face' | 'full'>('face');
+  const [loading, setLoading] = useState(true);
+  const [previewErr, setPreviewErr] = useState<string | null>(null);
+  const viewModeRef = useRef<'face' | 'full'>(viewMode);
+  viewModeRef.current = viewMode;
+
+  useEffect(() => {
+    const container = hostRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+    let rafId = 0;
+    let renderer: THREE.WebGLRenderer | null = null;
+    let builtVrm: Awaited<ReturnType<typeof loadBuiltHumanVRM>>['vrm'] | null = null;
+
+    const timer = window.setTimeout(async () => {
+      try {
+        setLoading(true);
+        setPreviewErr(null);
+
+        const dummyInput: VideoInputPayload = {
+          originalMessage: 'Preview',
+          recipientName: 'Preview',
+          relationship: relationship || 'Partner',
+          relationshipCategory: 'Partner',
+          purpose: 'Expressing feelings',
+          purposeCategory: 'Expressing feelings',
+          occasion: occasion || 'Just Because',
+          occasionCategory: 'Just Because',
+          optional: {},
+          uiLanguage: 'en',
+        };
+
+        const { vrm } = await loadBuiltHumanVRM({
+          spec,
+          input: dummyInput,
+          isSameGenderPair,
+          primaryEmotion: 'love_romance',
+          assetBaseUrl: '/human-assets/',
+        });
+
+        if (cancelled) return;
+        builtVrm = vrm;
+
+        const w = 168;
+        const h = 216;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        canvas.className = 'h-full w-full rounded-xl object-cover';
+        container.replaceChildren(canvas);
+
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setSize(w, h, false);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#130f1e');
+        scene.add(new THREE.HemisphereLight('#ffe9df', '#1e1b2e', 1.25));
+        const key = new THREE.DirectionalLight('#fff5eb', 2.2);
+        key.position.set(1.8, 3.2, 3.0);
+        scene.add(key);
+        const rim = new THREE.DirectionalLight('#fda4af', 1.1);
+        rim.position.set(-2.2, 2.4, -2.5);
+        scene.add(rim);
+
+        const camera = new THREE.PerspectiveCamera(28, w / h, 0.05, 20);
+        vrm.scene.rotation.y = 0.18;
+        scene.add(vrm.scene);
+
+        const headNode = vrm.humanoid.getNormalizedBoneNode('head');
+        const headY = headNode ? headNode.getWorldPosition(new THREE.Vector3()).y : 1.5;
+
+        setLoading(false);
+
+        const t0 = performance.now();
+        const tick = (now: number) => {
+          if (cancelled || !renderer || !builtVrm) return;
+          const t = (now - t0) / 1000;
+          builtVrm.scene.rotation.y = 0.16 * Math.sin(t * 0.7);
+          const em = builtVrm.expressionManager;
+          if (em) {
+            const blinkCyc = t % 3.5;
+            em.setValue('happy', 0.45);
+            em.setValue('blink', blinkCyc > 3.35 ? Math.sin(((blinkCyc - 3.35) / 0.15) * Math.PI) : 0);
+          }
+          if (viewModeRef.current === 'face') {
+            camera.fov = 26;
+            camera.position.set(0, headY + 0.04, 1.05);
+            camera.lookAt(0, headY + 0.02, 0);
+          } else {
+            camera.fov = 34;
+            camera.position.set(0, headY * 0.62, 2.85);
+            camera.lookAt(0, headY * 0.56, 0);
+          }
+          camera.updateProjectionMatrix();
+          builtVrm.update(0.016);
+          renderer.render(scene, camera);
+          rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      } catch (err) {
+        if (!cancelled) {
+          setLoading(false);
+          setPreviewErr(err instanceof Error ? err.message : 'Preview unavailable');
+        }
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (rafId) cancelAnimationFrame(rafId);
+      renderer?.dispose();
+    };
+  }, [
+    spec.genderPresentation,
+    spec.skinToneHex,
+    spec.hairStyle,
+    spec.hairColorHex,
+    spec.outfitStyle,
+    spec.outfitPrimaryHex,
+    spec.outfitAccentHex,
+    spec.eyeColorHex,
+    spec.hasGlasses,
+    spec.stubbleAmount,
+    spec.ageYears,
+    spec.ageScale,
+    spec.facePhotoPatchUrl,
+    JSON.stringify(spec.faceModifiers || {}),
+    isSameGenderPair,
+  ]);
+
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      <div className="relative h-[216px] w-[168px] overflow-hidden rounded-xl border border-amber-400/25 bg-[#130f1e] shadow-inner">
+        <div ref={hostRef} className="h-full w-full" />
+        {loading && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/50 text-[10px] text-amber-200">
+            <Sparkles className="mb-1 h-4 w-4 animate-spin text-amber-300" />
+            <span>Rendering 3D…</span>
+          </div>
+        )}
+        {previewErr && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/75 p-2 text-center text-[10px] text-rose-200">
+            {previewErr}
+          </div>
+        )}
+      </div>
+      <div className="flex rounded-lg border border-white/15 bg-black/40 p-0.5 text-[10px]">
+        <button
+          type="button"
+          onClick={() => setViewMode('face')}
+          className={`rounded-md px-2 py-0.5 transition ${
+            viewMode === 'face' ? 'bg-amber-400/20 text-amber-200' : 'text-stone-400 hover:text-white'
+          }`}
+        >
+          Face
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('full')}
+          className={`rounded-md px-2 py-0.5 transition ${
+            viewMode === 'full' ? 'bg-amber-400/20 text-amber-200' : 'text-stone-400 hover:text-white'
+          }`}
+        >
+          Full Look
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Single Character Editor Card
+// ---------------------------------------------------------------------------
+
+interface SingleCharacterCardProps {
+  title: string;
+  role: 'sender' | 'recipient';
+  spec: CharacterAppearanceSpec;
+  isSameGenderPair: boolean;
+  relationship: string;
+  occasion: string;
+  photoPreviewUrl: string | null;
+  onPhotoPreviewUrl: (url: string | null) => void;
+  onChange: (next: CharacterAppearanceSpec) => void;
+  onResetAuto?: () => void;
+}
+
+const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
+  title,
+  role,
+  spec,
+  isSameGenderPair,
+  relationship,
+  occasion,
+  photoPreviewUrl,
+  onPhotoPreviewUrl,
+  onChange,
+  onResetAuto,
+}) => {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [fitting, setFitting] = useState(false);
+  const [fitStatus, setFitStatus] = useState<string | null>(null);
+  const [fitError, setFitError] = useState<string | null>(null);
+  const [showFaceSliders, setShowFaceSliders] = useState(false);
+
+  const patch = (p: Partial<CharacterAppearanceSpec>) => {
+    onChange({ ...spec, ...p, role });
+  };
+
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setFitting(true);
+    setFitError(null);
+    setFitStatus('Preparing photo...');
+
+    const objUrl = URL.createObjectURL(file);
+    onPhotoPreviewUrl(objUrl);
+
+    try {
+      const result = await fitCharacterFromPhoto({
+        file,
+        baseSpec: spec,
+        assetBaseUrl: '/human-assets/',
+        onStatus: (stage) => setFitStatus(stage),
+      });
+      onChange({
+        ...spec,
+        ...result.specPatch,
+        role,
+      });
+      setFitStatus(result.summary);
+    } catch (err) {
+      setFitError(err instanceof Error ? err.message : 'Could not fit face from this photo.');
+      setFitStatus(null);
+    } finally {
+      setFitting(false);
+    }
+  };
+
+  const clearPhotoMatch = () => {
+    onPhotoPreviewUrl(null);
+    setFitStatus(null);
+    setFitError(null);
+    patch({
+      facePhotoPatchUrl: undefined,
+      faceModifiers: undefined,
+      lockedFromPhoto: false,
+    });
+  };
+
+  const selectedAgePreset =
+    typeof spec.ageYears === 'number'
+      ? AGE_PRESETS.reduce((best, cur) =>
+          Math.abs(cur.years - spec.ageYears!) < Math.abs(best.years - spec.ageYears!) ? cur : best
+        )
+      : AGE_PRESETS[1];
+
+  return (
+    <div className="rounded-2xl border border-white/15 bg-black/35 p-4 shadow-lg">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <User className="h-4 w-4 text-amber-300" />
+          <h3 className="text-sm font-semibold text-white">{title}</h3>
+          {spec.lockedFromPhoto && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-200">
+              <CheckCircle2 className="h-3 w-3" />
+              Photo Matched
+            </span>
+          )}
+        </div>
+        {onResetAuto && (
+          <button
+            type="button"
+            onClick={onResetAuto}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[10px] text-stone-300 hover:bg-white/10"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>Auto</span>
+          </button>
+        )}
+      </div>
+
+      {/* Photo Upload Row + Live 3D Human Preview */}
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row">
+        <LiveHumanPreviewCanvas
+          spec={spec}
+          isSameGenderPair={isSameGenderPair}
+          relationship={relationship}
+          occasion={occasion}
+        />
+
+        <div className="flex flex-1 flex-col justify-between gap-2.5">
+          {/* Reference Photo Box */}
+          <div className="rounded-xl border border-dashed border-amber-400/30 bg-[#141020] p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-amber-200">
+                <Camera className="h-3.5 w-3.5" />
+                <span>Photo Face Match (Optional)</span>
+              </div>
+              {photoPreviewUrl || spec.facePhotoPatchUrl ? (
+                <button
+                  type="button"
+                  onClick={clearPhotoMatch}
+                  className="inline-flex items-center gap-1 rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-0.5 text-[10px] text-rose-200 hover:bg-rose-500/20"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  <span>Clear</span>
+                </button>
+              ) : null}
+            </div>
+
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoSelect}
+              className="hidden"
+            />
+
+            <div className="flex items-center gap-3">
+              {photoPreviewUrl ? (
+                <img
+                  src={photoPreviewUrl}
+                  alt={title}
+                  className="h-12 w-12 shrink-0 rounded-lg border border-white/20 object-cover"
+                />
+              ) : spec.facePhotoPatchUrl ? (
+                <img
+                  src={spec.facePhotoPatchUrl}
+                  alt={title}
+                  className="h-12 w-12 shrink-0 rounded-lg border border-emerald-400/40 bg-stone-900 object-cover"
+                />
+              ) : null}
+
+              <button
+                type="button"
+                disabled={fitting}
+                onClick={() => fileRef.current?.click()}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 text-xs font-medium text-amber-100 transition hover:bg-amber-400/25 disabled:opacity-50"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>{fitting ? 'Matching Face...' : photoPreviewUrl ? 'Change Photo' : 'Upload Face Photo'}</span>
+              </button>
+            </div>
+
+            {fitStatus && (
+              <p className="mt-1.5 text-[10px] leading-relaxed text-emerald-300">{fitStatus}</p>
+            )}
+            {fitError && (
+              <p className="mt-1.5 text-[10px] leading-relaxed text-rose-300">{fitError}</p>
+            )}
+            {!fitStatus && !fitError && (
+              <p className="mt-1.5 text-[10px] leading-relaxed text-stone-400">
+                Runs 100% locally in your browser (₹0). Matches face structure, skin tone, eyes, hair color & projects natural likeness onto the 3D human.
+              </p>
+            )}
+          </div>
+
+          {/* Core Identity Controls */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="mb-1 block text-[10px] text-stone-300">Character Gender</label>
+              <select
+                value={spec.genderPresentation}
+                onChange={(e) => {
+                  const gp = e.target.value as CharacterAppearanceSpec['genderPresentation'];
+                  const def = createDefaultCharacterSpec(role, gp);
+                  patch({
+                    genderPresentation: gp,
+                    hairStyle: def.hairStyle,
+                    outfitStyle: def.outfitStyle,
+                    stubbleAmount: gp === 'feminine' ? 0 : spec.stubbleAmount ?? 0.25,
+                  });
+                }}
+                className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+              >
+                <option value="feminine">Female</option>
+                <option value="masculine">Male</option>
+                <option value="neutral">Neutral</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[10px] text-stone-300">Age Look</label>
+              <select
+                value={selectedAgePreset.years}
+                onChange={(e) => {
+                  const picked = AGE_PRESETS.find((a) => a.years === Number(e.target.value)) || AGE_PRESETS[1];
+                  patch({ ageYears: picked.years, ageScale: picked.ageScale });
+                }}
+                className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+              >
+                {AGE_PRESETS.map((a) => (
+                  <option key={a.years} value={a.years}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Appearance, Hair & Dress Customization Grid */}
+      <div className="space-y-3 border-t border-white/10 pt-3">
+        {/* Skin Tone Swatches */}
+        <div>
+          <div className="mb-1 flex items-center justify-between text-[10px] text-stone-300">
+            <span>Skin Tone</span>
+            <input
+              type="color"
+              value={spec.skinToneHex}
+              onChange={(e) => patch({ skinToneHex: e.target.value })}
+              className="h-4 w-7 cursor-pointer rounded border border-white/20 bg-transparent"
+              title="Custom skin tone"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {SKIN_SWATCHES.map((sw) => (
+              <button
+                key={sw.label}
+                type="button"
+                onClick={() => patch({ skinToneHex: sw.tone, skinShadowHex: sw.shadow })}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition ${
+                  spec.skinToneHex.toLowerCase() === sw.tone.toLowerCase()
+                    ? 'border-amber-400 bg-amber-400/20 text-amber-100'
+                    : 'border-white/15 bg-black/30 text-stone-300 hover:border-white/30'
+                }`}
+              >
+                <span className="h-2.5 w-2.5 rounded-full border border-white/25" style={{ background: sw.tone }} />
+                <span>{sw.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Hair Style & Color */}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-[10px] text-stone-300">Hair Style</label>
+            <select
+              value={spec.hairStyle}
+              onChange={(e) => patch({ hairStyle: e.target.value as CharacterAppearanceSpec['hairStyle'] })}
+              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+            >
+              {HAIR_STYLE_OPTIONS.map((hs) => (
+                <option key={hs.value} value={hs.value}>
+                  {hs.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <div className="mb-1 flex items-center justify-between text-[10px] text-stone-300">
+              <span>Hair Color</span>
+              <input
+                type="color"
+                value={spec.hairColorHex}
+                onChange={(e) => patch({ hairColorHex: e.target.value })}
+                className="h-4 w-7 cursor-pointer rounded border border-white/20 bg-transparent"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {HAIR_SWATCHES.map((hc) => (
+                <button
+                  key={hc.label}
+                  type="button"
+                  title={hc.label}
+                  onClick={() => patch({ hairColorHex: hc.hex })}
+                  className={`h-5 w-5 rounded-full border-2 transition ${
+                    spec.hairColorHex.toLowerCase() === hc.hex.toLowerCase()
+                      ? 'scale-110 border-amber-300'
+                      : 'border-white/25'
+                  }`}
+                  style={{ backgroundColor: hc.hex }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Dress / Outfit & Colors */}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-[10px] text-stone-300">Dress / Outfit Style</label>
+            <select
+              value={spec.outfitStyle}
+              onChange={(e) => patch({ outfitStyle: e.target.value as CharacterAppearanceSpec['outfitStyle'] })}
+              className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2.5 py-1.5 text-xs text-white outline-none"
+            >
+              {OUTFIT_STYLE_OPTIONS.map((os) => (
+                <option key={os.value} value={os.value}>
+                  {os.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <div className="mb-1 flex items-center justify-between text-[10px] text-stone-300">
+              <span>Dress Colors (Primary / Secondary)</span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="color"
+                  value={spec.outfitPrimaryHex}
+                  onChange={(e) => patch({ outfitPrimaryHex: e.target.value })}
+                  className="h-4 w-6 cursor-pointer rounded border border-white/20 bg-transparent"
+                  title="Primary dress/top color"
+                />
+                <input
+                  type="color"
+                  value={spec.outfitAccentHex}
+                  onChange={(e) => patch({ outfitAccentHex: e.target.value })}
+                  className="h-4 w-6 cursor-pointer rounded border border-white/20 bg-transparent"
+                  title="Secondary pants/skirt accent color"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {OUTFIT_SWATCHES.map((col) => (
+                <button
+                  key={col}
+                  type="button"
+                  onClick={() => patch({ outfitPrimaryHex: col })}
+                  className={`h-5 w-5 rounded-full border-2 transition ${
+                    spec.outfitPrimaryHex.toLowerCase() === col.toLowerCase()
+                      ? 'scale-110 border-amber-300'
+                      : 'border-white/25'
+                  }`}
+                  style={{ backgroundColor: col }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Eyes, Glasses & Stubble */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex items-center gap-1.5">
+            <Eye className="h-3.5 w-3.5 text-stone-400" />
+            <span className="text-[10px] text-stone-300">Eyes:</span>
+            {EYE_SWATCHES.map((ew) => (
+              <button
+                key={ew.label}
+                type="button"
+                title={ew.label}
+                onClick={() => patch({ eyeColorHex: ew.hex })}
+                className={`h-4 w-4 rounded-full border transition ${
+                  spec.eyeColorHex.toLowerCase() === ew.hex.toLowerCase()
+                    ? 'scale-110 border-amber-300'
+                    : 'border-white/25'
+                }`}
+                style={{ backgroundColor: ew.hex }}
+              />
+            ))}
+          </div>
+
+          <label className="flex items-center gap-1.5 text-[11px] text-stone-200">
+            <input
+              type="checkbox"
+              checked={spec.hasGlasses}
+              onChange={(e) => patch({ hasGlasses: e.target.checked })}
+              className="h-3.5 w-3.5 accent-amber-400"
+            />
+            <span>Glasses</span>
+          </label>
+        </div>
+
+        {/* Stubble Slider + Expandable 3D Face Proportions */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex flex-1 items-center gap-2 text-[10px] text-stone-300">
+            <span>Facial Stubble</span>
+            <input
+              type="range"
+              min={0}
+              max={0.75}
+              step={0.05}
+              value={spec.stubbleAmount ?? (spec.genderPresentation === 'feminine' ? 0 : 0.25)}
+              onChange={(e) => patch({ stubbleAmount: Number(e.target.value) })}
+              className="flex-1 accent-amber-400"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowFaceSliders(!showFaceSliders)}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] text-stone-300 hover:bg-white/10"
+          >
+            <Sliders className="h-3 w-3 text-amber-300" />
+            <span>{showFaceSliders ? 'Hide Face Shape' : 'Fine Face Shape'}</span>
+          </button>
+        </div>
+
+        {showFaceSliders && (
+          <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/40 p-2.5">
+            {FACE_PROPORTION_CONTROLS.map((ctrl) => {
+              const val = spec.faceModifiers?.[ctrl.id] ?? 0;
+              return (
+                <label key={ctrl.id} className="text-[10px] text-stone-300">
+                  <div className="flex justify-between">
+                    <span>{ctrl.label}</span>
+                    <span className="font-mono text-amber-200">{val.toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-0.85}
+                    max={0.85}
+                    step={0.05}
+                    value={val}
+                    onChange={(e) =>
+                      patch({
+                        faceModifiers: {
+                          ...(spec.faceModifiers || {}),
+                          [ctrl.id]: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full accent-amber-400"
+                  />
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Pair Container Component (Sender + Recipient Customization)
+// ---------------------------------------------------------------------------
+
+export interface CharacterCustomizerSectionProps {
+  uiLanguage: UILanguage;
+  recipientName: string;
+  relationship: string;
+  occasion: string;
+  senderSpec: CharacterAppearanceSpec;
+  recipientSpec: CharacterAppearanceSpec;
+  senderPhotoUrl: string | null;
+  recipientPhotoUrl: string | null;
+  onSenderPhotoUrl: (url: string | null) => void;
+  onRecipientPhotoUrl: (url: string | null) => void;
+  onSenderChange: (next: CharacterAppearanceSpec) => void;
+  onRecipientChange: (next: CharacterAppearanceSpec) => void;
+  onResetAll?: () => void;
+}
+
+export const CharacterCustomizerSection: React.FC<CharacterCustomizerSectionProps> = ({
+  recipientName,
+  relationship,
+  occasion,
+  senderSpec,
+  recipientSpec,
+  senderPhotoUrl,
+  recipientPhotoUrl,
+  onSenderPhotoUrl,
+  onRecipientPhotoUrl,
+  onSenderChange,
+  onRecipientChange,
+  onResetAll,
+}) => {
+  const isSameGenderPair =
+    senderSpec.genderPresentation === recipientSpec.genderPresentation &&
+    senderSpec.genderPresentation !== 'neutral';
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
+          <Users className="h-4 w-4" />
+          <span>Sender & Recipient Photos, Appearance, Hair & Dress Style</span>
+        </div>
+        {onResetAll && (
+          <button
+            type="button"
+            onClick={onResetAll}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] text-stone-300 hover:bg-white/10"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>Reset Both to Relationship Defaults</span>
+          </button>
+        )}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SingleCharacterCard
+          title="Sender Character (You)"
+          role="sender"
+          spec={senderSpec}
+          isSameGenderPair={isSameGenderPair}
+          relationship={relationship}
+          occasion={occasion}
+          photoPreviewUrl={senderPhotoUrl}
+          onPhotoPreviewUrl={onSenderPhotoUrl}
+          onChange={onSenderChange}
+        />
+        <SingleCharacterCard
+          title={`Recipient Character (${recipientName || 'Recipient'})`}
+          role="recipient"
+          spec={recipientSpec}
+          isSameGenderPair={isSameGenderPair}
+          relationship={relationship}
+          occasion={occasion}
+          photoPreviewUrl={recipientPhotoUrl}
+          onPhotoPreviewUrl={onRecipientPhotoUrl}
+          onChange={onRecipientChange}
+        />
+      </div>
+    </div>
+  );
+};

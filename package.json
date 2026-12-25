@@ -16,6 +16,7 @@
   "type": "module",
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1192.0",
+    "@mediapipe/tasks-vision": "^1.5.0",
     "@neon/config": "^1.16.0",
     "@neon/env": "^2.1.27",
     "@pixiv/three-vrm": "^3.7.0",

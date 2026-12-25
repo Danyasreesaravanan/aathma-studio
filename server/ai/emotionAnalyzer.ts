@@ -1091,7 +1091,7 @@ function buildCharacterIdentityDNA(
       ? 1.03
       : childScale;
 
-  return {
+  const defaultDNA: CharacterIdentityDNA = {
     consistencySeed: seed,
     sender: {
       role: 'sender',
@@ -1121,6 +1121,16 @@ function buildCharacterIdentityDNA(
       hasGlasses: /glass|spectacle|specs/.test(appText),
       ageScale: recipientAgeScale,
     },
+  };
+
+  const customSender = input.optional.customCharacterDNA?.sender;
+  const customRecipient = input.optional.customCharacterDNA?.recipient;
+  return {
+    consistencySeed: seed,
+    sender: customSender ? { ...defaultDNA.sender, ...customSender, role: 'sender' } : defaultDNA.sender,
+    recipient: customRecipient
+      ? { ...defaultDNA.recipient, ...customRecipient, role: 'recipient' }
+      : defaultDNA.recipient,
   };
 }
 

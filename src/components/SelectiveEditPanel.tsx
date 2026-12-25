@@ -29,6 +29,7 @@ import type {
 } from '../../shared/types';
 import { getI18n } from '../../shared/i18n';
 import { getAudioPreviewUrl } from '../api/client';
+import { CharacterCustomizerSection } from './CharacterCustomizerCard';
 
 const ANIM_CATEGORIES: AnimationCategory[] = ['2d_cinematic', '3d_animation', 'cinematic_hybrid'];
 const CHAR_STYLES: CharacterVisualStyle[] = [
@@ -106,22 +107,6 @@ const TRANSITIONS: SceneTransitionType[] = [
   'portal_walkthrough',
   'petal_sweep',
   'golden_dissolve',
-];
-const HAIR_STYLES: Array<CharacterAppearanceSpec['hairStyle']> = [
-  'long_flowing',
-  'braided_waves',
-  'curly_bob',
-  'short_tapered',
-  'side_parted',
-  'messy_waves',
-];
-const OUTFIT_STYLES: Array<CharacterAppearanceSpec['outfitStyle']> = [
-  'flowing_dress',
-  'traditional_saree',
-  'casual_knit',
-  'tailored_coat',
-  'festive_kurta',
-  'hoodie_casual',
 ];
 const DEFAULT_CHARACTER_DNA: CharacterIdentityDNA = {
   consistencySeed: 4201,
@@ -305,6 +290,8 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
   const [quality, setQuality] = useState<VideoQuality>(currentSettings.quality);
   const [durationSeconds, setDurationSeconds] = useState<number>(currentSettings.durationSeconds);
 
+  const [senderPhotoUrl, setSenderPhotoUrl] = useState<string | null>(null);
+  const [recipientPhotoUrl, setRecipientPhotoUrl] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingPreview, setPlayingPreview] = useState(false);
 
@@ -358,16 +345,6 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
       { musicTrack, musicVolume, includeSfx },
       `Music Updated (${t.musicTracks[musicTrack]})`
     );
-  };
-
-  const updateCharacterSpec = (
-    role: 'sender' | 'recipient',
-    patch: Partial<CharacterAppearanceSpec>
-  ) => {
-    setCharacterDNA((prev) => ({
-      ...prev,
-      [role]: { ...prev[role], ...patch },
-    }));
   };
 
   const handleCharactersOnly = async () => {
@@ -462,9 +439,9 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         </div>
       </div>
 
-      {/* Change Only Characters (Identity & Wardrobe DNA) */}
+      {/* Change Only Characters (Identity, Photo Face Match & Wardrobe DNA) */}
       <div className="mb-4 rounded-2xl border border-white/10 bg-black/25 p-3.5">
-        <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
             <Users className="h-3.5 w-3.5" />
             <span>Characters Identity DNA (Consistent Across Scenes)</span>
@@ -478,94 +455,24 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
             Change Only Characters
           </button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(['sender', 'recipient'] as const).map((roleKey) => {
-            const spec = characterDNA[roleKey];
-            return (
-              <div key={roleKey} className="rounded-xl border border-white/10 bg-black/30 p-2.5">
-                <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold capitalize text-stone-200">
-                  <span>{roleKey === 'sender' ? 'Sender Character' : 'Recipient Character'}</span>
-                  <select
-                    value={spec.genderPresentation}
-                    onChange={(e) => {
-                      const gp = e.target.value as CharacterAppearanceSpec['genderPresentation'];
-                      updateCharacterSpec(roleKey, {
-                        genderPresentation: gp,
-                        hairStyle: gp === 'feminine' ? (roleKey === 'sender' ? 'long_flowing' : 'braided_waves') : gp === 'masculine' ? (roleKey === 'sender' ? 'side_parted' : 'messy_waves') : spec.hairStyle,
-                        outfitStyle: gp === 'feminine' ? 'flowing_dress' : gp === 'masculine' ? 'tailored_coat' : spec.outfitStyle,
-                      });
-                    }}
-                    className="rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-0.5 text-[10px] capitalize text-amber-200 outline-none"
-                  >
-                    <option value="feminine">Female</option>
-                    <option value="masculine">Male</option>
-                    <option value="neutral">Neutral</option>
-                  </select>
-                </div>
-                <div className="grid gap-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="mb-0.5 block text-[10px] text-stone-400">Hair Style</label>
-                      <select
-                        value={spec.hairStyle}
-                        onChange={(e) =>
-                          updateCharacterSpec(roleKey, {
-                            hairStyle: e.target.value as CharacterAppearanceSpec['hairStyle'],
-                          })
-                        }
-                        className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] capitalize text-white outline-none"
-                      >
-                        {HAIR_STYLES.map((hs) => (
-                          <option key={hs} value={hs}>
-                            {hs.replace(/_/g, ' ')}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-0.5 block text-[10px] text-stone-400">Outfit</label>
-                      <select
-                        value={spec.outfitStyle}
-                        onChange={(e) =>
-                          updateCharacterSpec(roleKey, {
-                            outfitStyle: e.target.value as CharacterAppearanceSpec['outfitStyle'],
-                          })
-                        }
-                        className="w-full rounded-lg border border-white/15 bg-[#0c0a14] px-2 py-1 text-[11px] capitalize text-white outline-none"
-                      >
-                        {OUTFIT_STYLES.map((os) => (
-                          <option key={os} value={os}>
-                            {os.replace(/_/g, ' ')}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-stone-300">
-                    <label className="flex items-center gap-1.5">
-                      <span>Outfit Tone</span>
-                      <input
-                        type="color"
-                        value={spec.outfitPrimaryHex}
-                        onChange={(e) => updateCharacterSpec(roleKey, { outfitPrimaryHex: e.target.value })}
-                        className="h-5 w-7 cursor-pointer rounded border border-white/20 bg-transparent"
-                      />
-                    </label>
-                    <label className="flex items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        checked={spec.hasGlasses}
-                        onChange={(e) => updateCharacterSpec(roleKey, { hasGlasses: e.target.checked })}
-                        className="h-3.5 w-3.5 accent-amber-400"
-                      />
-                      <span>Glasses</span>
-                    </label>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <CharacterCustomizerSection
+          uiLanguage={uiLanguage}
+          recipientName=""
+          relationship="Partner"
+          occasion="Just Because"
+          senderSpec={characterDNA.sender}
+          recipientSpec={characterDNA.recipient}
+          senderPhotoUrl={senderPhotoUrl}
+          recipientPhotoUrl={recipientPhotoUrl}
+          onSenderPhotoUrl={setSenderPhotoUrl}
+          onRecipientPhotoUrl={setRecipientPhotoUrl}
+          onSenderChange={(next) =>
+            setCharacterDNA((prev) => ({ ...prev, sender: { ...next, role: 'sender' } }))
+          }
+          onRecipientChange={(next) =>
+            setCharacterDNA((prev) => ({ ...prev, recipient: { ...next, role: 'recipient' } }))
+          }
+        />
       </div>
 
       {/* Typography Customization */}

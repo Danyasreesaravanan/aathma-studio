@@ -26,6 +26,7 @@ import type {
   AnimationStyle,
   CameraShotType,
   CharacterActionType,
+  CharacterAppearanceSpec,
   CharacterVisualStyle,
   ColorPaletteId,
   EmotionAnalysis,
@@ -53,6 +54,10 @@ import type {
 } from '../../shared/types';
 import { getI18n } from '../../shared/i18n';
 import { analyzeMessage, getAudioPreviewUrl } from '../api/client';
+import {
+  CharacterCustomizerSection,
+  createDefaultCharacterSpec,
+} from './CharacterCustomizerCard';
 
 const RELATIONSHIPS: RelationshipType[] = [
   'Partner',
@@ -380,6 +385,19 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const [customActionInstructions, setCustomActionInstructions] = useState('');
   const [editableStoryboard, setEditableStoryboard] = useState<SceneBeat[] | null>(null);
 
+  // Character photo match + appearance/dress/hair studio controls
+  const [showCharacterStudio, setShowCharacterStudio] = useState(false);
+  const [senderSpec, setSenderSpec] = useState<CharacterAppearanceSpec>(() =>
+    createDefaultCharacterSpec('sender', 'feminine')
+  );
+  const [recipientSpec, setRecipientSpec] = useState<CharacterAppearanceSpec>(() =>
+    createDefaultCharacterSpec('recipient', 'masculine')
+  );
+  const [customSenderActive, setCustomSenderActive] = useState(false);
+  const [customRecipientActive, setCustomRecipientActive] = useState(false);
+  const [senderPhotoUrl, setSenderPhotoUrl] = useState<string | null>(null);
+  const [recipientPhotoUrl, setRecipientPhotoUrl] = useState<string | null>(null);
+
   // Cinema & audio settings
   const [format, setFormat] = useState<VideoFormat | 'auto'>('auto');
   const [quality, setQuality] = useState<VideoQuality | 'auto'>('auto');
@@ -430,6 +448,12 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setExtraPersonalContext('');
     setCustomActionInstructions('');
     setEditableStoryboard(null);
+    setSenderSpec(createDefaultCharacterSpec('sender', 'feminine'));
+    setRecipientSpec(createDefaultCharacterSpec('recipient', 'masculine'));
+    setCustomSenderActive(false);
+    setCustomRecipientActive(false);
+    setSenderPhotoUrl(null);
+    setRecipientPhotoUrl(null);
     setFormat('auto');
     setQuality('auto');
     setDurationMode('auto');
@@ -497,6 +521,14 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
         extraPersonalContext: extraPersonalContext.trim() || undefined,
         customActionInstructions: customActionInstructions.trim() || undefined,
         customStoryboardOverride: normalizedOverride,
+        ...(customSenderActive || customRecipientActive
+          ? {
+              customCharacterDNA: {
+                ...(customSenderActive ? { sender: senderSpec } : {}),
+                ...(customRecipientActive ? { recipient: recipientSpec } : {}),
+              },
+            }
+          : {}),
       },
       uiLanguage,
       format,
@@ -831,15 +863,23 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                     if (v === 'two_girls') {
                       setSenderGender('female');
                       setRecipientGender('female');
+                      if (!customSenderActive) setSenderSpec(createDefaultCharacterSpec('sender', 'feminine'));
+                      if (!customRecipientActive) setRecipientSpec(createDefaultCharacterSpec('recipient', 'feminine'));
                     } else if (v === 'two_boys') {
                       setSenderGender('male');
                       setRecipientGender('male');
+                      if (!customSenderActive) setSenderSpec(createDefaultCharacterSpec('sender', 'masculine'));
+                      if (!customRecipientActive) setRecipientSpec(createDefaultCharacterSpec('recipient', 'masculine'));
                     } else if (v === 'boy_to_girl') {
                       setSenderGender('male');
                       setRecipientGender('female');
+                      if (!customSenderActive) setSenderSpec(createDefaultCharacterSpec('sender', 'masculine'));
+                      if (!customRecipientActive) setRecipientSpec(createDefaultCharacterSpec('recipient', 'feminine'));
                     } else if (v === 'girl_to_boy') {
                       setSenderGender('female');
                       setRecipientGender('male');
+                      if (!customSenderActive) setSenderSpec(createDefaultCharacterSpec('sender', 'feminine'));
+                      if (!customRecipientActive) setRecipientSpec(createDefaultCharacterSpec('recipient', 'masculine'));
                     } else {
                       setSenderGender('unspecified');
                       setRecipientGender('unspecified');
@@ -861,7 +901,18 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 </label>
                 <select
                   value={senderGender}
-                  onChange={(e) => setSenderGender(e.target.value as typeof senderGender)}
+                  onChange={(e) => {
+                    const v = e.target.value as typeof senderGender;
+                    setSenderGender(v);
+                    if (!customSenderActive && (v === 'female' || v === 'male' || v === 'non_binary')) {
+                      setSenderSpec(
+                        createDefaultCharacterSpec(
+                          'sender',
+                          v === 'female' ? 'feminine' : v === 'male' ? 'masculine' : 'neutral'
+                        )
+                      );
+                    }
+                  }}
                   className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
                 >
                   <option value="unspecified">{t.create.genderOptions.unspecified}</option>
@@ -877,7 +928,18 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 </label>
                 <select
                   value={recipientGender}
-                  onChange={(e) => setRecipientGender(e.target.value as typeof recipientGender)}
+                  onChange={(e) => {
+                    const v = e.target.value as typeof recipientGender;
+                    setRecipientGender(v);
+                    if (!customRecipientActive && (v === 'female' || v === 'male' || v === 'non_binary')) {
+                      setRecipientSpec(
+                        createDefaultCharacterSpec(
+                          'recipient',
+                          v === 'female' ? 'feminine' : v === 'male' ? 'masculine' : 'neutral'
+                        )
+                      );
+                    }
+                  }}
                   className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
                 >
                   <option value="unspecified">{t.create.genderOptions.unspecified}</option>
@@ -888,6 +950,70 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               </div>
             </div>
             <p className="mt-2 text-[11px] text-stone-400">{t.create.characterPairHint}</p>
+          </div>
+
+          {/* Interactive Photo Face Match & Custom Appearance / Dress / Hair Studio */}
+          <div className="mt-4 rounded-2xl border border-amber-400/20 bg-black/25 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-amber-200">
+                  Character Face Photos, Appearance, Hair & Dress Style
+                </h3>
+                <p className="text-[11px] text-stone-400">
+                  Upload photos of Sender / Recipient to match their face & look, or customize hair, skin, outfit & glasses freely.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCharacterStudio(!showCharacterStudio)}
+                className="rounded-xl border border-amber-400/40 bg-amber-400/15 px-3.5 py-1.5 text-xs font-medium text-amber-100 transition hover:bg-amber-400/25"
+              >
+                {showCharacterStudio ? 'Hide Studio' : 'Upload Photos & Customize Look'}
+              </button>
+            </div>
+
+            {showCharacterStudio && (
+              <div className="mt-4 border-t border-white/10 pt-4">
+                <CharacterCustomizerSection
+                  uiLanguage={uiLanguage}
+                  recipientName={recipientName}
+                  relationship={relationshipCategory === 'Custom' ? customRelationship : relationshipCategory}
+                  occasion={occasionCategory === 'Custom' ? customOccasion : occasionCategory}
+                  senderSpec={senderSpec}
+                  recipientSpec={recipientSpec}
+                  senderPhotoUrl={senderPhotoUrl}
+                  recipientPhotoUrl={recipientPhotoUrl}
+                  onSenderPhotoUrl={setSenderPhotoUrl}
+                  onRecipientPhotoUrl={setRecipientPhotoUrl}
+                  onSenderChange={(next) => {
+                    setSenderSpec(next);
+                    setCustomSenderActive(true);
+                  }}
+                  onRecipientChange={(next) => {
+                    setRecipientSpec(next);
+                    setCustomRecipientActive(true);
+                  }}
+                  onResetAll={() => {
+                    setSenderSpec(
+                      createDefaultCharacterSpec(
+                        'sender',
+                        senderGender === 'male' ? 'masculine' : 'feminine'
+                      )
+                    );
+                    setRecipientSpec(
+                      createDefaultCharacterSpec(
+                        'recipient',
+                        recipientGender === 'female' ? 'feminine' : 'masculine'
+                      )
+                    );
+                    setCustomSenderActive(false);
+                    setCustomRecipientActive(false);
+                    setSenderPhotoUrl(null);
+                    setRecipientPhotoUrl(null);
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {/* Custom Incident & Action Instruction Description */}
@@ -1443,15 +1569,23 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                     if (v === 'two_girls') {
                       setSenderGender('female');
                       setRecipientGender('female');
+                      if (!customSenderActive) setSenderSpec(createDefaultCharacterSpec('sender', 'feminine'));
+                      if (!customRecipientActive) setRecipientSpec(createDefaultCharacterSpec('recipient', 'feminine'));
                     } else if (v === 'two_boys') {
                       setSenderGender('male');
                       setRecipientGender('male');
+                      if (!customSenderActive) setSenderSpec(createDefaultCharacterSpec('sender', 'masculine'));
+                      if (!customRecipientActive) setRecipientSpec(createDefaultCharacterSpec('recipient', 'masculine'));
                     } else if (v === 'boy_to_girl') {
                       setSenderGender('male');
                       setRecipientGender('female');
+                      if (!customSenderActive) setSenderSpec(createDefaultCharacterSpec('sender', 'masculine'));
+                      if (!customRecipientActive) setRecipientSpec(createDefaultCharacterSpec('recipient', 'feminine'));
                     } else if (v === 'girl_to_boy') {
                       setSenderGender('female');
                       setRecipientGender('male');
+                      if (!customSenderActive) setSenderSpec(createDefaultCharacterSpec('sender', 'feminine'));
+                      if (!customRecipientActive) setRecipientSpec(createDefaultCharacterSpec('recipient', 'masculine'));
                     } else {
                       setSenderGender('unspecified');
                       setRecipientGender('unspecified');
@@ -1473,7 +1607,18 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 </label>
                 <select
                   value={senderGender}
-                  onChange={(e) => setSenderGender(e.target.value as typeof senderGender)}
+                  onChange={(e) => {
+                    const v = e.target.value as typeof senderGender;
+                    setSenderGender(v);
+                    if (!customSenderActive && (v === 'female' || v === 'male' || v === 'non_binary')) {
+                      setSenderSpec(
+                        createDefaultCharacterSpec(
+                          'sender',
+                          v === 'female' ? 'feminine' : v === 'male' ? 'masculine' : 'neutral'
+                        )
+                      );
+                    }
+                  }}
                   className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
                 >
                   <option value="unspecified">{t.create.genderOptions.unspecified}</option>
@@ -1489,7 +1634,18 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 </label>
                 <select
                   value={recipientGender}
-                  onChange={(e) => setRecipientGender(e.target.value as typeof recipientGender)}
+                  onChange={(e) => {
+                    const v = e.target.value as typeof recipientGender;
+                    setRecipientGender(v);
+                    if (!customRecipientActive && (v === 'female' || v === 'male' || v === 'non_binary')) {
+                      setRecipientSpec(
+                        createDefaultCharacterSpec(
+                          'recipient',
+                          v === 'female' ? 'feminine' : v === 'male' ? 'masculine' : 'neutral'
+                        )
+                      );
+                    }
+                  }}
                   className="w-full rounded-xl border border-white/15 bg-[#0c0a14] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/70"
                 >
                   <option value="unspecified">{t.create.genderOptions.unspecified}</option>
@@ -1500,6 +1656,70 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               </div>
             </div>
             <p className="mt-2 text-[11px] text-stone-400">{t.create.characterPairHint}</p>
+          </div>
+
+          {/* Interactive Photo Face Match & Custom Appearance / Dress / Hair Studio */}
+          <div className="mt-4 rounded-2xl border border-amber-400/20 bg-black/25 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-amber-200">
+                  Character Face Photos, Appearance, Hair & Dress Style
+                </h3>
+                <p className="text-[11px] text-stone-400">
+                  Upload photos of Sender / Recipient to match their face & look, or customize hair, skin, outfit & glasses freely.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCharacterStudio(!showCharacterStudio)}
+                className="rounded-xl border border-amber-400/40 bg-amber-400/15 px-3.5 py-1.5 text-xs font-medium text-amber-100 transition hover:bg-amber-400/25"
+              >
+                {showCharacterStudio ? 'Hide Studio' : 'Upload Photos & Customize Look'}
+              </button>
+            </div>
+
+            {showCharacterStudio && (
+              <div className="mt-4 border-t border-white/10 pt-4">
+                <CharacterCustomizerSection
+                  uiLanguage={uiLanguage}
+                  recipientName={recipientName}
+                  relationship={relationshipCategory === 'Custom' ? customRelationship : relationshipCategory}
+                  occasion={occasionCategory === 'Custom' ? customOccasion : occasionCategory}
+                  senderSpec={senderSpec}
+                  recipientSpec={recipientSpec}
+                  senderPhotoUrl={senderPhotoUrl}
+                  recipientPhotoUrl={recipientPhotoUrl}
+                  onSenderPhotoUrl={setSenderPhotoUrl}
+                  onRecipientPhotoUrl={setRecipientPhotoUrl}
+                  onSenderChange={(next) => {
+                    setSenderSpec(next);
+                    setCustomSenderActive(true);
+                  }}
+                  onRecipientChange={(next) => {
+                    setRecipientSpec(next);
+                    setCustomRecipientActive(true);
+                  }}
+                  onResetAll={() => {
+                    setSenderSpec(
+                      createDefaultCharacterSpec(
+                        'sender',
+                        senderGender === 'male' ? 'masculine' : 'feminine'
+                      )
+                    );
+                    setRecipientSpec(
+                      createDefaultCharacterSpec(
+                        'recipient',
+                        recipientGender === 'female' ? 'feminine' : 'masculine'
+                      )
+                    );
+                    setCustomSenderActive(false);
+                    setCustomRecipientActive(false);
+                    setSenderPhotoUrl(null);
+                    setRecipientPhotoUrl(null);
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {/* Visual World, Effects, Palette & Lighting Selectors */}

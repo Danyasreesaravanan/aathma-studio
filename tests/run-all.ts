@@ -10,6 +10,7 @@ import { analyzeEmotionalContext, buildDefaultVisualSettings } from '../server/a
 import { synthesizeSoundtrackWav } from '../server/audio/synthesizer';
 import { sha256Text } from '../server/auth/security';
 import { buildVideoQualityReport, hasValidMp4Header, measureFrameMotionDelta } from '../shared/qualityValidator';
+import { buildHumanRecipeFromSpec } from '../shared/humanAvatarBuilder';
 import type { PurposeType, OccasionType, VideoInputPayload } from '../shared/types';
 
 async function testOriginalMessagePreservation() {
@@ -435,7 +436,83 @@ async function testCustomIncidentAndScenePlan() {
   assert.equal(tanglishStoryAnalysis.storyboard?.[4].actorRole, 'sender_to_recipient');
   assert.equal(tanglishStoryAnalysis.storyboard?.[4].weatherEffect, 'rain_puddles');
 
-  console.log('   ✓ Passed EN/Tamil/Tanglish incident parsing, dialogue separation, ambiguity/feasibility, character pairing & override');
+  // Custom Character DNA (photo-fitted face modifiers, UV face patch, hair & outfit overrides) must pass through untouched
+  const fakePatchDataUrl =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const customDnaInput: VideoInputPayload = {
+    ...enInput,
+    optional: {
+      customCharacterDNA: {
+        sender: {
+          role: 'sender',
+          genderPresentation: 'masculine',
+          ageScale: 1.0,
+          ageYears: 32,
+          hairStyle: 'messy_waves',
+          hairColorHex: '#201816',
+          skinToneHex: '#8d6247',
+          skinShadowHex: '#63412c',
+          eyeColorHex: '#3f2e21',
+          outfitStyle: 'festive_kurta',
+          outfitPrimaryHex: '#b8324e',
+          outfitAccentHex: '#eab308',
+          hasGlasses: true,
+          glassesStyle: 'round_gold',
+          expressionBaseline: 'smiling',
+          stubbleAmount: 0.48,
+          faceModifiers: { noseWidth: 0.14, cheekbones: 0.18, chinWidth: -0.08 },
+          facePhotoPatchUrl: fakePatchDataUrl,
+          lockedFromPhoto: true,
+        },
+        recipient: {
+          role: 'recipient',
+          genderPresentation: 'feminine',
+          ageScale: 0.96,
+          hairStyle: 'ponytail_chic',
+          hairColorHex: '#181412',
+          skinToneHex: '#d49a74',
+          skinShadowHex: '#9e6a49',
+          eyeColorHex: '#2c1e16',
+          outfitStyle: 'traditional_saree',
+          outfitPrimaryHex: '#9f1239',
+          outfitAccentHex: '#f59e0b',
+          hasGlasses: false,
+          glassesStyle: 'none',
+          expressionBaseline: 'smiling',
+        },
+      },
+    },
+  };
+  const customDnaAnalysis = await analyzeEmotionalContext(customDnaInput);
+  assert.equal(customDnaAnalysis.characterDNA?.sender.hairStyle, 'messy_waves');
+  assert.equal(customDnaAnalysis.characterDNA?.sender.outfitStyle, 'festive_kurta');
+  assert.equal(customDnaAnalysis.characterDNA?.sender.hasGlasses, true);
+  assert.equal(customDnaAnalysis.characterDNA?.sender.lockedFromPhoto, true);
+  assert.equal(customDnaAnalysis.characterDNA?.sender.facePhotoPatchUrl, fakePatchDataUrl);
+  assert.equal(customDnaAnalysis.characterDNA?.sender.faceModifiers?.noseWidth, 0.14);
+  assert.equal(customDnaAnalysis.characterDNA?.recipient.hairStyle, 'ponytail_chic');
+  assert.equal(customDnaAnalysis.characterDNA?.recipient.outfitStyle, 'traditional_saree');
+  const senderRecipe = buildHumanRecipeFromSpec({
+    spec: customDnaAnalysis.characterDNA!.sender,
+    input: customDnaInput,
+    isSameGenderPair: false,
+    primaryEmotion: customDnaAnalysis.primaryEmotion,
+  });
+  assert.equal(senderRecipe.hair.style, 'cortu_short_messy_hair');
+  assert.equal(senderRecipe.glasses, 'spamrakuen_sagerfrogs_glasses_01');
+  assert.equal(senderRecipe.stubbleAmount, 0.48);
+  assert.equal(senderRecipe.facePhotoPatchUrl, fakePatchDataUrl);
+  assert.equal(senderRecipe.face.noseWidth, 0.14);
+  const recipientRecipe = buildHumanRecipeFromSpec({
+    spec: customDnaAnalysis.characterDNA!.recipient,
+    input: customDnaInput,
+    isSameGenderPair: false,
+    primaryEmotion: customDnaAnalysis.primaryEmotion,
+  });
+  assert.equal(recipientRecipe.hair.style, 'ponytail01');
+  assert.equal(recipientRecipe.outfit, 'mindfront_kimono');
+
+  console.log('   ✓ Passed EN/Tamil/Tanglish incident parsing, dialogue separation, custom CharacterDNA/recipe forwarding & pairing');
 }
 
 async function testAudioSynthesis() {

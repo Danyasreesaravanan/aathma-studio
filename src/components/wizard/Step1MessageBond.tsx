@@ -17,6 +17,7 @@ import type {
   VideoDraftDTO,
 } from '../../../shared/types';
 import type { getI18n } from '../../../shared/i18n';
+import type { MandatoryFieldKey } from './wizardConstants';
 
 interface Step1MessageBondProps {
   t: ReturnType<typeof getI18n>;
@@ -28,16 +29,16 @@ interface Step1MessageBondProps {
   messageSha256: string;
   recipientName: string;
   onChangeRecipientName: (v: string) => void;
-  relationshipCategory: RelationshipType;
-  onChangeRelationshipCategory: (v: RelationshipType) => void;
+  relationshipCategory: RelationshipType | '';
+  onChangeRelationshipCategory: (v: RelationshipType | '') => void;
   customRelationship: string;
   onChangeCustomRelationship: (v: string) => void;
-  purposeCategory: PurposeType;
-  onChangePurposeCategory: (v: PurposeType) => void;
+  purposeCategory: PurposeType | '';
+  onChangePurposeCategory: (v: PurposeType | '') => void;
   customPurpose: string;
   onChangeCustomPurpose: (v: string) => void;
-  occasionCategory: OccasionType;
-  onChangeOccasionCategory: (v: OccasionType) => void;
+  occasionCategory: OccasionType | '';
+  onChangeOccasionCategory: (v: OccasionType | '') => void;
   customOccasion: string;
   onChangeCustomOccasion: (v: string) => void;
   relationships: RelationshipType[];
@@ -46,6 +47,7 @@ interface Step1MessageBondProps {
   savedDrafts: VideoDraftDTO[];
   onLoadDraft: (draft: VideoDraftDTO) => void;
   onDeleteDraft: (draftId: string) => void;
+  missingFields?: MandatoryFieldKey[];
 }
 
 export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
@@ -76,8 +78,10 @@ export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
   savedDrafts,
   onLoadDraft,
   onDeleteDraft,
+  missingFields = [],
 }) => {
   const [showMessagePreview, setShowMessagePreview] = useState(false);
+  const hasErr = (k: MandatoryFieldKey) => missingFields.includes(k);
 
   const lineCount = originalMessage.length > 0 ? originalMessage.split('\n').length : 0;
   const charCount = Array.from(originalMessage).length;
@@ -186,9 +190,13 @@ export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
             value={originalMessage}
             onChange={(e) => onChangeOriginalMessage(e.target.value)}
             rows={6}
-            required
             placeholder={t.create.originalMessagePlaceholder}
-            className="w-full rounded-2xl border border-violet-300/80 bg-white/95 px-4 py-3 text-sm leading-relaxed text-[#261642] placeholder-[#8a75ad] focus:border-violet-600 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+            aria-invalid={hasErr('originalMessage')}
+            className={`w-full rounded-2xl border bg-white/95 px-4 py-3 text-sm leading-relaxed text-[#261642] placeholder-[#8a75ad] focus:outline-none focus:ring-2 ${
+              hasErr('originalMessage')
+                ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                : 'border-violet-300/80 focus:border-violet-600 focus:ring-violet-500/20'
+            }`}
           />
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6b5392]">
@@ -231,9 +239,13 @@ export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
               type="text"
               value={recipientName}
               onChange={(e) => onChangeRecipientName(e.target.value)}
-              required
               placeholder={t.create.recipientNamePlaceholder}
-              className="w-full rounded-xl border border-violet-300/80 bg-white px-4 py-2.5 text-sm text-[#261642] placeholder-[#8a75ad] focus:border-violet-600 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+              aria-invalid={hasErr('recipientName')}
+              className={`w-full rounded-xl border bg-white px-4 py-2.5 text-sm text-[#261642] placeholder-[#8a75ad] focus:outline-none focus:ring-2 ${
+                hasErr('recipientName')
+                  ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                  : 'border-violet-300/80 focus:border-violet-600 focus:ring-violet-500/20'
+              }`}
             />
           </div>
 
@@ -243,9 +255,15 @@ export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
             </label>
             <select
               value={relationshipCategory}
-              onChange={(e) => onChangeRelationshipCategory(e.target.value as RelationshipType)}
-              className="w-full rounded-xl border border-violet-300/80 bg-white px-4 py-2.5 text-sm text-[#261642] focus:border-violet-600 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+              onChange={(e) => onChangeRelationshipCategory(e.target.value as RelationshipType | '')}
+              aria-invalid={hasErr('relationship')}
+              className={`w-full rounded-xl border bg-white px-4 py-2.5 text-sm text-[#261642] focus:outline-none focus:ring-2 ${
+                hasErr('relationship')
+                  ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                  : 'border-violet-300/80 focus:border-violet-600 focus:ring-violet-500/20'
+              }`}
             >
+              <option value="">Select relationship</option>
               {relationships.map((r) => (
                 <option key={r} value={r}>
                   {t.relationships[r]}
@@ -257,9 +275,11 @@ export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
                 type="text"
                 value={customRelationship}
                 onChange={(e) => onChangeCustomRelationship(e.target.value)}
-                required
                 placeholder="Type your custom relationship..."
-                className="mt-2 w-full rounded-xl border border-violet-400 bg-white px-3.5 py-2 text-xs text-[#261642] placeholder-[#8a75ad]"
+                aria-invalid={hasErr('relationship')}
+                className={`mt-2 w-full rounded-xl border bg-white px-3.5 py-2 text-xs text-[#261642] placeholder-[#8a75ad] ${
+                  hasErr('relationship') ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-violet-400'
+                }`}
               />
             )}
           </div>
@@ -270,9 +290,15 @@ export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
             </label>
             <select
               value={purposeCategory}
-              onChange={(e) => onChangePurposeCategory(e.target.value as PurposeType)}
-              className="w-full rounded-xl border border-violet-300/80 bg-white px-4 py-2.5 text-sm text-[#261642] focus:border-violet-600 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+              onChange={(e) => onChangePurposeCategory(e.target.value as PurposeType | '')}
+              aria-invalid={hasErr('purpose')}
+              className={`w-full rounded-xl border bg-white px-4 py-2.5 text-sm text-[#261642] focus:outline-none focus:ring-2 ${
+                hasErr('purpose')
+                  ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                  : 'border-violet-300/80 focus:border-violet-600 focus:ring-violet-500/20'
+              }`}
             >
+              <option value="">Select reason or purpose</option>
               {purposes.map((p) => (
                 <option key={p} value={p}>
                   {t.purposes[p]}
@@ -284,9 +310,11 @@ export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
                 type="text"
                 value={customPurpose}
                 onChange={(e) => onChangeCustomPurpose(e.target.value)}
-                required
                 placeholder="Type your custom purpose..."
-                className="mt-2 w-full rounded-xl border border-violet-400 bg-white px-3.5 py-2 text-xs text-[#261642] placeholder-[#8a75ad]"
+                aria-invalid={hasErr('purpose')}
+                className={`mt-2 w-full rounded-xl border bg-white px-3.5 py-2 text-xs text-[#261642] placeholder-[#8a75ad] ${
+                  hasErr('purpose') ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-violet-400'
+                }`}
               />
             )}
           </div>
@@ -297,9 +325,15 @@ export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
             </label>
             <select
               value={occasionCategory}
-              onChange={(e) => onChangeOccasionCategory(e.target.value as OccasionType)}
-              className="w-full rounded-xl border border-violet-300/80 bg-white px-4 py-2.5 text-sm text-[#261642] focus:border-violet-600 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+              onChange={(e) => onChangeOccasionCategory(e.target.value as OccasionType | '')}
+              aria-invalid={hasErr('occasion')}
+              className={`w-full rounded-xl border bg-white px-4 py-2.5 text-sm text-[#261642] focus:outline-none focus:ring-2 ${
+                hasErr('occasion')
+                  ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                  : 'border-violet-300/80 focus:border-violet-600 focus:ring-violet-500/20'
+              }`}
             >
+              <option value="">Select occasion</option>
               {occasions.map((o) => (
                 <option key={o} value={o}>
                   {t.occasions[o]}
@@ -311,9 +345,11 @@ export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
                 type="text"
                 value={customOccasion}
                 onChange={(e) => onChangeCustomOccasion(e.target.value)}
-                required
                 placeholder="Type your custom occasion..."
-                className="mt-2 w-full rounded-xl border border-violet-400 bg-white px-3.5 py-2 text-xs text-[#261642] placeholder-[#8a75ad]"
+                aria-invalid={hasErr('occasion')}
+                className={`mt-2 w-full rounded-xl border bg-white px-3.5 py-2 text-xs text-[#261642] placeholder-[#8a75ad] ${
+                  hasErr('occasion') ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-violet-400'
+                }`}
               />
             )}
           </div>

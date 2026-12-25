@@ -72,22 +72,19 @@ export const WizardProgressBar: React.FC<WizardProgressBarProps> = ({
         {WIZARD_STEPS.map((step) => {
           const isCurrent = step.index === currentStep;
           const isCompleted = step.index < currentStep;
-          const isLaunchStep = step.index === 6;
 
           return (
             <button
               key={step.id}
               type="button"
-              disabled={isLaunchStep}
-              onClick={() => !isLaunchStep && onSelectStep(step.index)}
+              data-step-index={step.index}
+              onClick={() => onSelectStep(step.index)}
               className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-medium transition ${
                 isCurrent
                   ? 'border-violet-600 bg-violet-700 text-white shadow-sm'
                   : isCompleted
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
-                    : isLaunchStep
-                      ? 'cursor-default border-violet-200/70 bg-violet-50/50 text-[#7d67a1]'
-                      : 'border-violet-200 bg-white/70 text-[#4c3770] hover:border-violet-400 hover:bg-violet-50'
+                    : 'border-violet-200 bg-white/70 text-[#4c3770] hover:border-violet-400 hover:bg-violet-50'
               }`}
               title={uiLanguage === 'ta' ? step.taTitle : step.enTitle}
             >

@@ -13,6 +13,7 @@ import { sha256Text } from '../server/auth/security';
 import { buildVideoQualityReport, hasValidMp4Header, measureFrameMotionDelta } from '../shared/qualityValidator';
 import { buildHumanRecipeFromSpec } from '../shared/humanAvatarBuilder';
 import { getDimensionsForFormatAndQuality } from '../shared/videoTiming';
+import { validateWizardStep } from '../src/components/wizard/wizardConstants';
 import type { PurposeType, OccasionType, VideoInputPayload } from '../shared/types';
 
 async function testOriginalMessagePreservation() {
@@ -965,6 +966,58 @@ async function testFullEndToEndServerWorkflow() {
     const draftsList = (await draftsListRes.json()) as { drafts: Array<{ id: string }> };
     assert.ok(draftsList.drafts.some((d) => d.id === draftJson.draft.id), 'Saved draft must list back from DB');
 
+    // Backend validation checks: /api/analyze works without password & checks mandatory bond fields; generate rejects whitespace password
+    const analyzeNoPwRes = await fetch(`${baseUrl}/api/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({
+        originalMessage,
+        recipientName: 'Kavin',
+        relationship: 'Best friend',
+        purpose: 'Thank you',
+        occasion: 'Friendship Day',
+        optional: {},
+        uiLanguage: 'en',
+      }),
+    });
+    assert.equal(analyzeNoPwRes.status, 200, '/api/analyze must succeed without requiring sharePassword');
+
+    const badAnalyzeRes = await fetch(`${baseUrl}/api/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({
+        originalMessage,
+        recipientName: 'Kavin',
+        relationship: '',
+        purpose: 'Thank you',
+        occasion: 'Friendship Day',
+        optional: {},
+        uiLanguage: 'en',
+      }),
+    });
+    assert.equal(badAnalyzeRes.status, 400, '/api/analyze must reject empty mandatory relationship');
+
+    const blankPwGenRes = await fetch(`${baseUrl}/api/videos/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({
+        input: {
+          originalMessage,
+          recipientName: 'Kavin',
+          relationship: 'Best friend',
+          relationshipCategory: 'Best friend',
+          purpose: 'Thank you',
+          purposeCategory: 'Thank you',
+          occasion: 'Friendship Day',
+          occasionCategory: 'Friendship Day',
+          optional: {},
+          uiLanguage: 'en',
+        },
+        sharePassword: '    ',
+      }),
+    });
+    assert.equal(blankPwGenRes.status, 400, 'Backend generation must reject whitespace-only share passwords');
+
     const singleSceneRes = await fetch(`${baseUrl}/api/analyze/scene`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
@@ -1145,11 +1198,8 @@ async function testFullEndToEndServerWorkflow() {
 
       await studioPage.type('textarea', 'Happy Birthday Ananya! 🎂\nஉன் கனவுகள் அனைத்தும் நனவாகட்டும் ❤️');
       await studioPage.type('input[placeholder*="Ananya"]', 'Ananya');
-      // Navigate 7-step Creation Wizard -> Step 5 (Media & Audio) -> choose 720p -> Step 6 (Preview & Security)
-      await studioPage.evaluate(() => {
-        const btns = Array.from(document.querySelectorAll('button'));
-        btns.find((b) => b.textContent?.includes('Media & Audio') || b.textContent?.includes('5.'))?.click();
-      });
+      // Navigate 7-step Creation Wizard -> Step 5 (Media & Audio) -> choose 720p -> Step 6 (Preview) -> Step 7 (Generate)
+      await studioPage.click('button[data-step-index="4"]');
       await studioPage.waitForFunction(() =>
         Array.from(document.querySelectorAll('select')).some((el) =>
           Array.from((el as HTMLSelectElement).options).some((o) => o.value === '720p')
@@ -1164,10 +1214,9 @@ async function testFullEndToEndServerWorkflow() {
           break;
         }
       }
-      await studioPage.evaluate(() => {
-        const btns = Array.from(document.querySelectorAll('button'));
-        btns.find((b) => b.textContent?.includes('Preview') || b.textContent?.includes('6.'))?.click();
-      });
+      await studioPage.click('button[data-step-index="5"]');
+      await new Promise((r) => setTimeout(r, 150));
+      await studioPage.click('button[data-step-index="6"]');
       await studioPage.waitForSelector('input[placeholder*="moon-bloom"]');
       await studioPage.type('input[placeholder*="moon-bloom"]', 'ananya-gift-99');
       await studioPage.evaluate(() => {
@@ -1255,7 +1304,33 @@ async function testUpgradePrimitives() {
   });
   assert.equal(regeneratedBeat.sceneIndex, 1);
   assert.ok(regeneratedBeat.environment.length > 0);
-  console.log('   ✓ Passed 4:5 dimension check, optional memories support, single-scene regen & voice capability honesty check');
+
+  // Unit test 7-step wizard validation rules
+  const baseSnap = {
+    originalMessage: 'Thinking of you today!',
+    recipientName: 'Kavin',
+    relationship: 'Best friend',
+    purpose: 'Thank you',
+    occasion: 'Friendship Day',
+    sharePassword: '',
+    uiLanguage: 'en' as const,
+  };
+  assert.equal(validateWizardStep(0, { ...baseSnap, originalMessage: '   ' }).valid, false, 'Step 1 must reject empty message');
+  assert.equal(validateWizardStep(0, { ...baseSnap, recipientName: '' }).valid, false, 'Step 1 must reject empty recipient');
+  assert.equal(validateWizardStep(0, { ...baseSnap, relationship: '' }).valid, false, 'Step 1 must reject empty relationship');
+  assert.equal(validateWizardStep(0, { ...baseSnap, purpose: '' }).valid, false, 'Step 1 must reject empty purpose');
+  assert.equal(validateWizardStep(0, { ...baseSnap, occasion: '' }).valid, false, 'Step 1 must reject empty occasion');
+  assert.equal(validateWizardStep(0, baseSnap).valid, true, 'Step 1 must allow proceeding WITHOUT sharePassword');
+  assert.equal(validateWizardStep(1, baseSnap).valid, true, 'Step 2 Memories must allow proceeding with nothing entered');
+  assert.equal(validateWizardStep(2, baseSnap).valid, true, 'Step 3 Characters must allow proceeding with defaults');
+  assert.equal(validateWizardStep(3, baseSnap).valid, true, 'Step 4 Scenes must allow proceeding without custom instructions');
+  assert.equal(validateWizardStep(4, baseSnap).valid, true, 'Step 5 Media/Audio must allow proceeding with defaults');
+  assert.equal(validateWizardStep(5, baseSnap).valid, true, 'Step 6 Preview allows proceeding to Step 7 when mandatory info is valid');
+  assert.equal(validateWizardStep(5, { ...baseSnap, occasion: '' }).valid, false, 'Step 6 Preview blocks advancing if required Step 1 info is missing');
+  assert.equal(validateWizardStep(6, { ...baseSnap, sharePassword: '   ' }).valid, false, 'Step 7 Generate rejects whitespace sharePassword');
+  assert.equal(validateWizardStep(6, { ...baseSnap, sharePassword: 'star-99' }).valid, true, 'Step 7 Generate passes when all required info and valid password exist');
+
+  console.log('   ✓ Passed 4:5 dimension check, 7-step wizard validation rules, optional memories support, single-scene regen & voice capability honesty check');
 }
 
 async function main() {

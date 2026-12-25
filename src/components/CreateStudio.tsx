@@ -62,10 +62,13 @@ import { Step2Personalization } from './wizard/Step2Personalization';
 import { Step4SceneTimeline } from './wizard/Step4SceneTimeline';
 import { Step5MediaAudioSettings } from './wizard/Step5MediaAudioSettings';
 import { Step6SummaryPreview } from './wizard/Step6SummaryPreview';
+import { Step7GenerateConfirm } from './wizard/Step7GenerateConfirm';
 import {
   computeSha256Hex,
   normalizeStoryboardFractions,
   PLATFORM_PRESETS,
+  validateWizardStep,
+  type MandatoryFieldKey,
 } from './wizard/wizardConstants';
 
 const LOCAL_AUTOSAVE_KEY = 'vidan_studio_draft_v1';
@@ -390,7 +393,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const t = getI18n(uiLanguage);
   const webCodecsReady = isBrowserWebCodecsAvailable();
 
-  // Wizard step state (0..5; step 6 launches GenerationView)
+  // Wizard step state (0..6; step 7 launches GenerationView)
   const [currentStep, setCurrentStep] = useState(0);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [savedDrafts, setSavedDrafts] = useState<VideoDraftDTO[]>([]);
@@ -402,11 +405,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const [originalMessage, setOriginalMessage] = useState('');
   const [messageSha256, setMessageSha256] = useState('');
   const [recipientName, setRecipientName] = useState('');
-  const [relationshipCategory, setRelationshipCategory] = useState<RelationshipType>('Partner');
+  const [relationshipCategory, setRelationshipCategory] = useState<RelationshipType | ''>('Partner');
   const [customRelationship, setCustomRelationship] = useState('');
-  const [purposeCategory, setPurposeCategory] = useState<PurposeType>('Expressing feelings');
+  const [purposeCategory, setPurposeCategory] = useState<PurposeType | ''>('Expressing feelings');
   const [customPurpose, setCustomPurpose] = useState('');
-  const [occasionCategory, setOccasionCategory] = useState<OccasionType>('Just Because');
+  const [occasionCategory, setOccasionCategory] = useState<OccasionType | ''>('Just Because');
   const [customOccasion, setCustomOccasion] = useState('');
 
   // Step 2 — Optional Personalization & Memories
@@ -465,17 +468,19 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const [sfxVolume, setSfxVolume] = useState(0.65);
   const [voiceNarration, setVoiceNarration] = useState<VoiceNarrationConfig>(DEFAULT_VOICE_CONFIG);
 
-  // Step 6 — Confirmation & Security
+  // Step 6 & 7 — Confirmation, Security & Validation
   const [sharePassword, setSharePassword] = useState('');
   const [previewAnalysis, setPreviewAnalysis] = useState<EmotionAnalysis | null>(null);
   const [analyzingPreview, setAnalyzingPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [missingFields, setMissingFields] = useState<MandatoryFieldKey[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
-  // Audio preview ref
+  // Audio preview ref & auto scene planning guard
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingAudio, setPlayingAudio] = useState(false);
   const skipAutosaveRef = useRef(false);
+  const autoPlannedSigRef = useRef('');
 
   const stopAudioPreview = () => {
     if (audioRef.current) {
@@ -555,6 +560,8 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setSharePassword('');
     setPreviewAnalysis(null);
     setError(null);
+    setMissingFields([]);
+    autoPlannedSigRef.current = '';
     try {
       localStorage.removeItem(LOCAL_AUTOSAVE_KEY);
     } catch {
@@ -642,10 +649,25 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setSfxVolume(input.sfxVolume ?? 0.65);
     setVoiceNarration(opt.voiceNarration || DEFAULT_VOICE_CONFIG);
 
-    if (typeof options?.stepIndex === 'number' && options.stepIndex >= 0 && options.stepIndex <= 5) {
-      setCurrentStep(options.stepIndex);
+    if (typeof options?.stepIndex === 'number' && options.stepIndex >= 0 && options.stepIndex <= 6) {
+      const targetRestoredStep = options.stepIndex;
+      const resolvedRel = input.relationshipCategory === 'Custom' ? input.relationship : input.relationshipCategory || input.relationship;
+      const resolvedPur = input.purposeCategory === 'Custom' ? input.purpose : input.purposeCategory || input.purpose;
+      const resolvedOcc = input.occasionCategory === 'Custom' ? input.occasion : input.occasionCategory || input.occasion;
+      const restoredValid = validateWizardStep(0, {
+        originalMessage: input.originalMessage || '',
+        recipientName: input.recipientName || '',
+        relationship: resolvedRel || '',
+        purpose: resolvedPur || '',
+        occasion: resolvedOcc || '',
+        sharePassword: '',
+        uiLanguage,
+      }).valid;
+      setCurrentStep(restoredValid ? targetRestoredStep : 0);
     }
     setError(null);
+    setMissingFields([]);
+    autoPlannedSigRef.current = '';
     setTimeout(() => {
       skipAutosaveRef.current = false;
     }, 300);
@@ -733,11 +755,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
       originalMessage, // Passed 100% verbatim—never trimmed or modified!
       recipientName: recipientName.trim(),
       relationship: resolvedRelationship,
-      relationshipCategory,
+      relationshipCategory: (relationshipCategory || 'Custom') as RelationshipType,
       purpose: resolvedPurpose,
-      purposeCategory,
+      purposeCategory: (purposeCategory || 'Custom') as PurposeType,
       occasion: resolvedOccasion,
-      occasionCategory,
+      occasionCategory: (occasionCategory || 'Custom') as OccasionType,
       optional: {
         videoTitle: videoTitle.trim() || undefined,
         recipientAge: recipientAge.trim() || undefined,
@@ -929,17 +951,40 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setPlayingAudio(true);
   };
 
-  const handleAnalyzePreview = async () => {
+  const getValidationSnapshot = () => {
+    const resolvedRel =
+      relationshipCategory === 'Custom' ? customRelationship.trim() : relationshipCategory;
+    const resolvedPur = purposeCategory === 'Custom' ? customPurpose.trim() : purposeCategory;
+    const resolvedOcc = occasionCategory === 'Custom' ? customOccasion.trim() : occasionCategory;
+    return {
+      originalMessage,
+      recipientName: recipientName.trim(),
+      relationship: resolvedRel,
+      purpose: resolvedPur,
+      occasion: resolvedOcc,
+      sharePassword,
+      uiLanguage,
+    };
+  };
+
+  const runAnalyzePreview = async (silentAuto = false) => {
     if (!isAuthenticated) {
-      onRequireAuth();
+      if (!silentAuto) onRequireAuth();
       return;
     }
-    setError(null);
+    const step1Check = validateWizardStep(0, getValidationSnapshot());
+    if (!step1Check.valid) {
+      if (!silentAuto) {
+        setError(step1Check.message);
+        setMissingFields(step1Check.missingFields);
+      }
+      return;
+    }
+    if (!silentAuto) {
+      setError(null);
+      setMissingFields([]);
+    }
     const payload = buildInputPayload(false);
-    if (!payload.originalMessage.trim() || !payload.recipientName || !payload.relationship) {
-      setError(t.create.requiredError);
-      return;
-    }
     setAnalyzingPreview(true);
     try {
       const res = await analyzeMessage(payload);
@@ -950,11 +995,28 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
           : null,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Analysis failed');
+      if (!silentAuto) {
+        setError(err instanceof Error ? err.message : 'Analysis failed');
+      }
     } finally {
       setAnalyzingPreview(false);
     }
   };
+
+  const handleAnalyzePreview = () => runAnalyzePreview(false);
+
+  // Automatically invoke AI scene planning when entering Step 4 (Scenes) or Step 6 (Preview) if no custom scenes yet
+  useEffect(() => {
+    if (currentStep !== 3 && currentStep !== 5) return;
+    if (!isAuthenticated || analyzingPreview) return;
+    if (editableStoryboard && editableStoryboard.length > 0) return;
+    const snap = getValidationSnapshot();
+    if (!validateWizardStep(0, snap).valid) return;
+    const sig = `${snap.originalMessage}::${snap.recipientName}::${snap.relationship}::${snap.purpose}::${snap.occasion}::${customActionInstructions}::${personalMemories}`;
+    if (autoPlannedSigRef.current === sig) return;
+    autoPlannedSigRef.current = sig;
+    void runAnalyzePreview(true);
+  }, [currentStep, isAuthenticated, editableStoryboard, analyzingPreview]);
 
   const handleRegenerateSingleScene = async (sceneIndex: number, existingBeat: SceneBeat): Promise<SceneBeat> => {
     if (!isAuthenticated) {
@@ -970,38 +1032,58 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   };
 
   const handleStepNavigation = (targetIdx: number) => {
-    if (targetIdx < 0 || targetIdx > 5) return;
-    // Gentle guard when advancing past Step 1 without required message + recipient
-    if (targetIdx > 0 && (!originalMessage.trim() || !recipientName.trim())) {
-      setError(t.create.requiredError);
+    if (targetIdx < 0 || targetIdx > 6 || targetIdx === currentStep) return;
+
+    // Moving backward never blocks and preserves all entered fields cleanly
+    if (targetIdx < currentStep) {
+      setError(null);
+      setMissingFields([]);
+      setCurrentStep(targetIdx);
       return;
     }
+
+    // Moving forward: validate current step ONLY, and never allow bypassing mandatory Step 1 fields
+    const snap = getValidationSnapshot();
+    const currentResult = validateWizardStep(currentStep, snap);
+    if (!currentResult.valid) {
+      setError(currentResult.message);
+      setMissingFields(currentResult.missingFields);
+      return;
+    }
+    const step1Check = validateWizardStep(0, snap);
+    if (targetIdx > 0 && !step1Check.valid) {
+      setError(step1Check.message);
+      setMissingFields(step1Check.missingFields);
+      setCurrentStep(0);
+      return;
+    }
+
     setError(null);
+    setMissingFields([]);
     setCurrentStep(targetIdx);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
+    setMissingFields([]);
+
+    // Step 7 final validation: validate both mandatory content AND share password security lock
+    const snap = getValidationSnapshot();
+    const finalValidation = validateWizardStep(6, snap);
+    if (!finalValidation.valid) {
+      setError(finalValidation.message);
+      setMissingFields(finalValidation.missingFields);
+      return;
+    }
+
     if (!isAuthenticated) {
       onRequireAuth();
       return;
     }
-    setError(null);
     stopAudioPreview();
 
     const payload = buildInputPayload(true);
-    if (
-      payload.originalMessage.trim().length === 0 ||
-      !payload.recipientName ||
-      !payload.relationship ||
-      !payload.purpose ||
-      !payload.occasion ||
-      sharePassword.length < 4
-    ) {
-      setError(t.create.requiredError);
-      return;
-    }
-
     setSubmitting(true);
     try {
       await onSubmitGeneration(payload, sharePassword);
@@ -1071,7 +1153,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form noValidate onSubmit={handleSubmit} className="space-y-6">
         {currentStep === 0 && (
           <Step1MessageBond
             t={t}
@@ -1079,22 +1161,46 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             videoTitle={videoTitle}
             onChangeVideoTitle={setVideoTitle}
             originalMessage={originalMessage}
-            onChangeOriginalMessage={setOriginalMessage}
+            onChangeOriginalMessage={(v) => {
+              setOriginalMessage(v);
+              setMissingFields((prev) => prev.filter((f) => f !== 'originalMessage'));
+            }}
             messageSha256={messageSha256}
             recipientName={recipientName}
-            onChangeRecipientName={setRecipientName}
+            onChangeRecipientName={(v) => {
+              setRecipientName(v);
+              setMissingFields((prev) => prev.filter((f) => f !== 'recipientName'));
+            }}
             relationshipCategory={relationshipCategory}
-            onChangeRelationshipCategory={setRelationshipCategory}
+            onChangeRelationshipCategory={(v) => {
+              setRelationshipCategory(v);
+              setMissingFields((prev) => prev.filter((f) => f !== 'relationship'));
+            }}
             customRelationship={customRelationship}
-            onChangeCustomRelationship={setCustomRelationship}
+            onChangeCustomRelationship={(v) => {
+              setCustomRelationship(v);
+              setMissingFields((prev) => prev.filter((f) => f !== 'relationship'));
+            }}
             purposeCategory={purposeCategory}
-            onChangePurposeCategory={setPurposeCategory}
+            onChangePurposeCategory={(v) => {
+              setPurposeCategory(v);
+              setMissingFields((prev) => prev.filter((f) => f !== 'purpose'));
+            }}
             customPurpose={customPurpose}
-            onChangeCustomPurpose={setCustomPurpose}
+            onChangeCustomPurpose={(v) => {
+              setCustomPurpose(v);
+              setMissingFields((prev) => prev.filter((f) => f !== 'purpose'));
+            }}
             occasionCategory={occasionCategory}
-            onChangeOccasionCategory={setOccasionCategory}
+            onChangeOccasionCategory={(v) => {
+              setOccasionCategory(v);
+              setMissingFields((prev) => prev.filter((f) => f !== 'occasion'));
+            }}
             customOccasion={customOccasion}
-            onChangeCustomOccasion={setCustomOccasion}
+            onChangeCustomOccasion={(v) => {
+              setCustomOccasion(v);
+              setMissingFields((prev) => prev.filter((f) => f !== 'occasion'));
+            }}
             relationships={RELATIONSHIPS}
             purposes={PURPOSES}
             occasions={OCCASIONS}
@@ -1107,6 +1213,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
               })
             }
             onDeleteDraft={handleDeleteDraft}
+            missingFields={missingFields}
           />
         )}
 
@@ -1300,10 +1407,30 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             onRefreshAnalysis={handleAnalyzePreview}
             messageSha256={messageSha256}
             isWebCodecsAvailable={webCodecsReady}
+            onJumpToStep={handleStepNavigation}
+          />
+        )}
+
+        {currentStep === 6 && (
+          <Step7GenerateConfirm
+            t={t}
+            uiLanguage={uiLanguage}
+            payload={buildInputPayload(true)}
+            analysis={previewAnalysis}
+            messageSha256={messageSha256}
+            isWebCodecsAvailable={webCodecsReady}
+            isAuthenticated={isAuthenticated}
             sharePassword={sharePassword}
-            onChangeSharePassword={setSharePassword}
-            onGeneratePassphrase={() => setSharePassword(generatePassphrase())}
+            onChangeSharePassword={(pw) => {
+              setSharePassword(pw);
+              setMissingFields((prev) => prev.filter((f) => f !== 'sharePassword'));
+            }}
+            onGeneratePassphrase={() => {
+              setSharePassword(generatePassphrase());
+              setMissingFields((prev) => prev.filter((f) => f !== 'sharePassword'));
+            }}
             submitting={submitting}
+            missingFields={missingFields}
             onJumpToStep={handleStepNavigation}
           />
         )}
@@ -1321,7 +1448,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
           </button>
 
           <span className="text-xs font-medium text-[#6b5392]">
-            {currentStep < 5
+            {currentStep < 6
               ? uiLanguage === 'ta'
                 ? 'தானாக சேமிக்கப்படுகிறது'
                 : 'Auto-saved'
@@ -1330,7 +1457,7 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
                 : 'Ready to render'}
           </span>
 
-          {currentStep < 5 ? (
+          {currentStep < 6 ? (
             <button
               type="button"
               onClick={() => handleStepNavigation(currentStep + 1)}

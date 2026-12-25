@@ -349,7 +349,7 @@ const EN: I18nStrings = {
     generateSharePassBtn: 'Generate Strong Passphrase',
     analyzeAndCreateBtn: 'Create Animated Video',
     analyzingLabel: 'Understanding Emotional Context & Composing...',
-    requiredError: 'Please enter your original message, recipient name, relationship, purpose, occasion, and a recipient share password (min 4 chars).',
+    requiredError: 'Please complete all required fields: original message, recipient name, relationship, purpose, and occasion.',
   },
   progress: {
     title: 'Directing & Rendering Your Animated Video',
@@ -851,7 +851,7 @@ const TA: I18nStrings = {
     generateSharePassBtn: 'வலுவான கடவுச்சொல் உருவாக்கு',
     analyzeAndCreateBtn: 'அனிமேஷன் வீடியோவை உருவாக்கு',
     analyzingLabel: 'உணர்வுகளையும் காட்சிகளையும் வடிவமைக்கிறது...',
-    requiredError: 'செய்தி, பெறுநர் பெயர், உறவு, நோக்கம், நிகழ்வு மற்றும் கடவுச்சொல் (குறைந்தது 4 எழுத்துகள்) அனைத்தையும் உள்ளிடவும்.',
+    requiredError: 'செய்தி, பெறுநர் பெயர், உறவு, நோக்கம் மற்றும் நிகழ்வு ஆகிய கட்டாயத் தகவல்களை உள்ளிடவும்.',
   },
   progress: {
     title: 'உங்கள் உணர்வு அனிமேஷன் வீடியோ உருவாகிறது',

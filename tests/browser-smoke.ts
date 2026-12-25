@@ -100,20 +100,80 @@ async function main() {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
     assert.equal(overflow, false, 'Mobile viewport should not overflow horizontally');
 
-    // Verify 7-Step Creation Wizard navigation & zero mobile overflow across Steps 1 -> 5
+    // Verify Step 1 blocks advancing when mandatory fields are empty (and does NOT demand password on Step 1)
+    await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('button'));
+      btns.find((b) => b.textContent?.includes('Next Step') || b.textContent?.includes('அடுத்த படி'))?.click();
+    });
+    await new Promise((r) => setTimeout(r, 150));
+    const step1BlockedText = await page.evaluate(() => document.body.innerText);
+    assert.ok(
+      step1BlockedText.includes('Step 1 of 7') || step1BlockedText.includes('படி 1 / 7'),
+      'Empty Step 1 must prevent advancing to Step 2'
+    );
+    assert.equal(
+      step1BlockedText.toLowerCase().includes('share password'),
+      false,
+      'Step 1 validation must not validate or demand share password'
+    );
+
+    // Fill message + recipient, then switch Relationship to Custom (empty) -> still blocked on Step 1!
     await page.type('textarea', 'Smoke test love note for wizard step verification ❤️');
     await page.type('input[placeholder*="Ananya"], input[placeholder*="அனன்யா"]', 'Priya');
-    for (const stepPrefix of ['2.', '3.', '4.', '5.']) {
-      await page.evaluate((prefix) => {
+    await page.select('select', 'Custom');
+    await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('button'));
+      btns.find((b) => b.textContent?.includes('Next Step') || b.textContent?.includes('அடுத்த படி'))?.click();
+    });
+    await new Promise((r) => setTimeout(r, 120));
+    const customBlockedText = await page.evaluate(() => document.body.innerText);
+    assert.ok(
+      customBlockedText.includes('Step 1 of 7') || customBlockedText.includes('படி 1 / 7'),
+      'Empty Custom Relationship on Step 1 must block navigation'
+    );
+
+    // Restore valid Relationship -> walk cleanly through ALL 7 wizard steps (2..7) without optional inputs
+    await page.select('select', 'Partner');
+    for (const expectedStepLabel of ['2 / 7', '3 / 7', '4 / 7', '5 / 7', '6 / 7', '7 / 7']) {
+      await page.evaluate(() => {
         const btns = Array.from(document.querySelectorAll('button'));
-        btns.find((b) => b.textContent?.trim().startsWith(prefix))?.click();
-      }, stepPrefix);
+        btns.find((b) => b.textContent?.includes('Next Step') || b.textContent?.includes('அடுத்த படி'))?.click();
+      });
       await new Promise((r) => setTimeout(r, 150));
+      const curText = await page.evaluate(() => document.body.innerText);
+      assert.ok(
+        curText.includes(expectedStepLabel) || curText.includes(`Step ${expectedStepLabel[0]} of 7`),
+        `Expected wizard to advance cleanly to step ${expectedStepLabel}`
+      );
+      if (expectedStepLabel === '2 / 7') {
+        await page.type('input[placeholder*="Chellam"]', 'Kanmani');
+      }
       const stepOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth + 2
       );
-      assert.equal(stepOverflow, false, `Wizard step ${stepPrefix} must not overflow at 390px`);
+      assert.equal(stepOverflow, false, `Wizard step ${expectedStepLabel} must not overflow at 390px`);
     }
+
+    // Step 7 must validate mandatory recipient share password on submit
+    await page.evaluate(() => {
+      const sub = document.querySelector('button[type="submit"]') as HTMLButtonElement | null;
+      sub?.click();
+    });
+    await new Promise((r) => setTimeout(r, 150));
+    const pwErrText = await page.evaluate(() => document.body.innerText);
+    assert.ok(
+      pwErrText.toLowerCase().includes('password') || pwErrText.includes('கடவுச்சொல்'),
+      'Step 7 submit with empty password must show password validation error'
+    );
+
+    // Navigate backward to Step 2 and confirm entered optional nickname + Step 1 message stayed preserved
+    await page.click('button[data-step-index="1"]');
+    await new Promise((r) => setTimeout(r, 120));
+    const nicknamePreserved = await page.evaluate(() => {
+      const el = document.querySelector('input[placeholder*="Chellam"]') as HTMLInputElement | null;
+      return el?.value || '';
+    });
+    assert.equal(nicknamePreserved, 'Kanmani', 'Backward wizard navigation must preserve entered optional data');
 
     // Verify the ₹0 Architecture & Hosting navbar button has been removed cleanly
     const hasArchitectureBtn = await page.evaluate(() => {

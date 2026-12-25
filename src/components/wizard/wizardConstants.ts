@@ -343,6 +343,118 @@ export async function computeSha256Hex(text: string): Promise<string> {
     .join('');
 }
 
+export type MandatoryFieldKey =
+  | 'originalMessage'
+  | 'recipientName'
+  | 'relationship'
+  | 'purpose'
+  | 'occasion'
+  | 'sharePassword';
+
+export interface StepValidationResult {
+  valid: boolean;
+  message: string | null;
+  missingFields: MandatoryFieldKey[];
+}
+
+export interface WizardValidationSnapshot {
+  originalMessage: string;
+  recipientName: string;
+  relationship: string;
+  purpose: string;
+  occasion: string;
+  sharePassword: string;
+  uiLanguage: UILanguage;
+}
+
+const FIELD_LABELS: Record<MandatoryFieldKey, { en: string; ta: string }> = {
+  originalMessage: { en: 'Original message', ta: 'அசல் செய்தி' },
+  recipientName: { en: 'Recipient name', ta: 'பெறுநர் பெயர்' },
+  relationship: { en: 'Relationship', ta: 'உறவு' },
+  purpose: { en: 'Reason / Purpose', ta: 'காரணம் / நோக்கம்' },
+  occasion: { en: 'Occasion', ta: 'நிகழ்வு' },
+  sharePassword: { en: 'Recipient share password (min 4 characters)', ta: 'பகிர்வு கடவுச்சொல் (குறைந்தது 4 எழுத்துகள்)' },
+};
+
+export function validateRequiredContentFields(
+  snap: Pick<
+    WizardValidationSnapshot,
+    'originalMessage' | 'recipientName' | 'relationship' | 'purpose' | 'occasion' | 'uiLanguage'
+  >,
+): StepValidationResult {
+  const missingFields: MandatoryFieldKey[] = [];
+  if (!snap.originalMessage || snap.originalMessage.trim().length === 0) {
+    missingFields.push('originalMessage');
+  }
+  if (!snap.recipientName || snap.recipientName.trim().length === 0) {
+    missingFields.push('recipientName');
+  }
+  if (!snap.relationship || snap.relationship.trim().length === 0) {
+    missingFields.push('relationship');
+  }
+  if (!snap.purpose || snap.purpose.trim().length === 0) {
+    missingFields.push('purpose');
+  }
+  if (!snap.occasion || snap.occasion.trim().length === 0) {
+    missingFields.push('occasion');
+  }
+
+  if (missingFields.length === 0) {
+    return { valid: true, message: null, missingFields: [] };
+  }
+
+  const names = missingFields
+    .map((f) => (snap.uiLanguage === 'ta' ? FIELD_LABELS[f].ta : FIELD_LABELS[f].en))
+    .join(', ');
+
+  return {
+    valid: false,
+    missingFields,
+    message:
+      snap.uiLanguage === 'ta'
+        ? `தொடர்வதற்கு முன் இந்தக் கட்டாயத் தகவல்களை உள்ளிடவும்: ${names}.`
+        : `Please enter all mandatory fields before continuing: ${names}.`,
+  };
+}
+
+export function validateShareSecurity(
+  snap: Pick<WizardValidationSnapshot, 'sharePassword' | 'uiLanguage'>,
+): StepValidationResult {
+  if (snap.sharePassword && snap.sharePassword.trim().length >= 4) {
+    return { valid: true, message: null, missingFields: [] };
+  }
+  return {
+    valid: false,
+    missingFields: ['sharePassword'],
+    message:
+      snap.uiLanguage === 'ta'
+        ? 'உங்கள் வீடியோவைப் பாதுகாக்க குறைந்தது 4 எழுத்துகள் கொண்ட பகிர்வு கடவுச்சொல்லை உள்ளிடவும்.'
+        : 'Recipient share password is required (at least 4 non-space characters) to protect your private video link.',
+  };
+}
+
+export function validateWizardStep(
+  stepIndex: number,
+  snap: WizardValidationSnapshot,
+): StepValidationResult {
+  // Step 1 (Your Message & Bond): mandatory message, recipient, relationship, purpose, occasion ONLY (no password yet)
+  if (stepIndex === 0) {
+    return validateRequiredContentFields(snap);
+  }
+  // Steps 2, 3, 4, 5: Memories optional, Characters have defaults, Scenes auto-planned, Media/Audio defaults
+  if (stepIndex >= 1 && stepIndex <= 4) {
+    return { valid: true, message: null, missingFields: [] };
+  }
+  // Step 6 (Preview): verify all mandatory content info is complete before final Step 7 confirmation
+  if (stepIndex === 5) {
+    return validateRequiredContentFields(snap);
+  }
+  // Step 7 (Generate): validate required content AND mandatory recipient share password
+  const contentCheck = validateRequiredContentFields(snap);
+  if (!contentCheck.valid) return contentCheck;
+  return validateShareSecurity(snap);
+}
+
 export function formatStepTitle(step: WizardStepMeta, uiLanguage: UILanguage): string {
   return uiLanguage === 'ta' ? step.taTitle : step.enTitle;
 }

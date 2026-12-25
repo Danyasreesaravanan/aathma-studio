@@ -1,16 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  Eye,
-  EyeOff,
   Film,
-  Lock,
   Play,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Square,
-  Wand2,
 } from 'lucide-react';
 import type {
   EmotionAnalysis,
@@ -30,10 +25,6 @@ interface Step6SummaryPreviewProps {
   onRefreshAnalysis: () => void;
   messageSha256: string;
   isWebCodecsAvailable: boolean;
-  sharePassword: string;
-  onChangeSharePassword: (pw: string) => void;
-  onGeneratePassphrase: () => void;
-  submitting: boolean;
   onJumpToStep: (idx: number) => void;
 }
 
@@ -94,13 +85,8 @@ export const Step6SummaryPreview: React.FC<Step6SummaryPreviewProps> = ({
   onRefreshAnalysis,
   messageSha256,
   isWebCodecsAvailable,
-  sharePassword,
-  onChangeSharePassword,
-  onGeneratePassphrase,
-  submitting,
   onJumpToStep,
 }) => {
-  const [showPw, setShowPw] = useState(false);
   const [playingPreview, setPlayingPreview] = useState(true);
   const [activeBeatIdx, setActiveBeatIdx] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -344,71 +330,27 @@ export const Step6SummaryPreview: React.FC<Step6SummaryPreviewProps> = ({
               >
                 Edit Scenes
               </button>
+              <button
+                type="button"
+                onClick={() => onJumpToStep(4)}
+                className="rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-[11px] font-medium text-violet-900 hover:bg-violet-100"
+              >
+                Edit Media & Audio
+              </button>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Mandatory Share Password & Launch Button */}
-      <section className="rounded-3xl border border-violet-400/80 bg-gradient-to-br from-violet-100/95 via-purple-50/95 to-white p-5 shadow-xl shadow-violet-900/10 backdrop-blur-xl sm:p-7">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="flex-1">
-            <div className="mb-2 flex items-center gap-2">
-              <Lock className="h-4 w-4 text-violet-700" />
-              <h2 className="text-base font-semibold text-[#261642]">
-                {uiLanguage === 'ta'
-                  ? 'பகிர்வு கடவுச்சொல் & பாதுகாப்பு பூட்டு'
-                  : 'Recipient Share Password & Privacy Lock'}
-              </h2>
-            </div>
-            <p className="mb-3 text-xs text-[#6b5392]">{t.create.sharePasswordHint}</p>
-
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative flex-1">
-                <input
-                  type={showPw ? 'text' : 'password'}
-                  value={sharePassword}
-                  onChange={(e) => onChangeSharePassword(e.target.value)}
-                  minLength={4}
-                  required
-                  placeholder={`${t.create.sharePasswordLabel} (e.g., moon-bloom)`}
-                  className="w-full rounded-xl border border-violet-400/80 bg-white py-2.5 pl-4 pr-10 text-sm text-[#261642] placeholder-[#8a75ad] focus:border-violet-600 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPw((p) => !p)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b5392] hover:text-[#261642]"
-                >
-                  {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onGeneratePassphrase();
-                  setShowPw(true);
-                }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-violet-400 bg-white px-4 py-2.5 text-xs font-semibold text-violet-900 hover:bg-violet-100"
-              >
-                <Wand2 className="h-3.5 w-3.5" />
-                <span>{t.create.generateSharePassBtn}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col items-stretch sm:items-end">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#a855f7] px-8 py-4 text-sm font-bold text-white shadow-xl shadow-violet-600/25 transition hover:scale-[1.01] hover:brightness-105 disabled:opacity-60"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>{submitting ? t.create.analyzingLabel : t.create.analyzeAndCreateBtn}</span>
-            </button>
-            <span className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#6b5392]">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
-              Hashed password-protected share + private My Videos Library
+      {/* Pre-Generation Confirmation Note */}
+      <section className="rounded-2xl border border-violet-300/80 bg-violet-50/80 px-5 py-4 text-xs text-[#3b265f]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-emerald-700" />
+            <span>
+              {uiLanguage === 'ta'
+                ? 'அனைத்து தகவல்களும் சரிபார்க்கப்பட்டன. அடுத்த படியில் (படி 7) பகிர்வு கடவுச்சொல் அமைத்து வீடியோவை உருவாக்கலாம்.'
+                : 'Review your scenes and details above. Click Next Step to proceed to Step 7 (Recipient Share Password & Video Generation).'}
             </span>
           </div>
         </div>

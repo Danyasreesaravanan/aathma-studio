@@ -353,8 +353,18 @@ app.get('/api/audio-preview', (req, res) => {
 
 app.post('/api/analyze', requireHostAuth, async (req: AuthenticatedRequest, res) => {
   const input = req.body as VideoInputPayload;
-  if (!input?.originalMessage || !input.recipientName?.trim() || !input.relationship?.trim()) {
-    res.status(400).json({ error: 'Original message, recipient name, and relationship are required.' });
+  if (
+    !input ||
+    typeof input.originalMessage !== 'string' ||
+    input.originalMessage.trim().length === 0 ||
+    !input.recipientName?.trim() ||
+    !input.relationship?.trim() ||
+    !input.purpose?.trim() ||
+    !input.occasion?.trim()
+  ) {
+    res.status(400).json({
+      error: 'Original message, recipient name, relationship, purpose, and occasion are required.',
+    });
     return;
   }
   const analysis = await analyzeEmotionalContext(input);
@@ -445,7 +455,7 @@ app.post('/api/videos/generate', requireHostAuth, async (req: AuthenticatedReque
     return;
   }
 
-  if (!sharePassword || sharePassword.length < 4) {
+  if (!sharePassword || sharePassword.trim().length < 4) {
     res.status(400).json({ error: 'A recipient share password (minimum 4 characters) is required.' });
     return;
   }
@@ -613,7 +623,7 @@ app.post('/api/videos/prepare-client', requireHostAuth, async (req: Authenticate
     });
     return;
   }
-  if (!sharePassword || sharePassword.length < 4) {
+  if (!sharePassword || sharePassword.trim().length < 4) {
     res.status(400).json({ error: 'A recipient share password (minimum 4 characters) is required.' });
     return;
   }

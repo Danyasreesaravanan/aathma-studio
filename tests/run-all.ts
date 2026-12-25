@@ -1107,11 +1107,56 @@ async function testFullEndToEndServerWorkflow() {
     const statsJson = (await statsRes.json()) as { shareAccessCount: number; logs: unknown[] };
     assert.ok(statsJson.shareAccessCount >= 1 && statsJson.logs.length >= 1, 'Share access stats must record recipient unlock/download events');
 
+    // Regression guards: cross-user draft isolation (404), cross-user video isolation (404), and whitespace password rejection (400)
+    const otherRegRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Other User',
+        email: 'other-regression@example.com',
+        password: 'OtherUserPass#99',
+      }),
+    });
+    assert.equal(otherRegRes.status, 201);
+    const otherCookie = otherRegRes.headers.get('set-cookie')?.split(';')[0] || '';
+    assert.ok(otherCookie.length > 10);
+
+    const crossDraftOverwriteRes = await fetch(`${baseUrl}/api/drafts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: otherCookie },
+      body: JSON.stringify({
+        id: draftJson.draft.id,
+        title: 'Tampered Draft',
+        stepIndex: 0,
+        input: { originalMessage: 'Tampered' },
+      }),
+    });
+    assert.equal(crossDraftOverwriteRes.status, 404, 'Cross-user draft overwrite must return HTTP 404');
+
+    const crossDraftDeleteRes = await fetch(`${baseUrl}/api/drafts/${draftJson.draft.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: otherCookie },
+    });
+    assert.equal(crossDraftDeleteRes.status, 404, 'Cross-user draft delete must return HTTP 404');
+
+    const crossVideoReadRes = await fetch(`${baseUrl}/api/videos/${videoId}`, {
+      headers: { Cookie: otherCookie },
+    });
+    assert.equal(crossVideoReadRes.status, 404, 'Cross-user video read must return HTTP 404');
+
     const delDraftRes = await fetch(`${baseUrl}/api/drafts/${draftJson.draft.id}`, {
       method: 'DELETE',
       headers: { Cookie: hostCookie },
     });
     assert.equal(delDraftRes.status, 200);
+
+    // Reject whitespace-only password updates
+    const blankPwPatch = await fetch(`${baseUrl}/api/videos/${videoId}/share-password`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({ newPassword: '    ' }),
+    });
+    assert.equal(blankPwPatch.status, 400, 'Whitespace-only share password update must return HTTP 400');
 
     // Verify password reset invalidates old recipient cookie!
     const newSharePass = 'starlight-2026';

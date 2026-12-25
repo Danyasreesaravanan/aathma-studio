@@ -677,15 +677,16 @@ class AppDatabase {
     title: string;
     stepIndex: number;
     input: VideoInputPayload;
-  }): Promise<VideoDraftDTO> {
+  }): Promise<VideoDraftDTO | null> {
     const now = new Date().toISOString();
     const id = params.id || crypto.randomUUID();
-    const existing = params.id
-      ? await this.queryOne<DbDraftRow>('SELECT * FROM video_drafts WHERE id = ? AND host_user_id = ?', [
-          params.id,
-          params.hostUserId,
-        ])
+    const existingAny = params.id
+      ? await this.queryOne<DbDraftRow>('SELECT * FROM video_drafts WHERE id = ?', [params.id])
       : null;
+    if (existingAny && existingAny.host_user_id !== params.hostUserId) {
+      return null;
+    }
+    const existing = existingAny;
     if (existing) {
       await this.execute(
         'UPDATE video_drafts SET title = ?, step_index = ?, input_json = ?, updated_at = ? WHERE id = ? AND host_user_id = ?',

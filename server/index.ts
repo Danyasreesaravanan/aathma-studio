@@ -421,12 +421,20 @@ app.post('/api/drafts', requireHostAuth, async (req: AuthenticatedRequest, res) 
     stepIndex: typeof stepIndex === 'number' ? Math.max(0, Math.min(6, stepIndex)) : 0,
     input,
   });
+  if (!draft) {
+    res.status(404).json({ error: 'Draft not found' });
+    return;
+  }
   res.json({ draft });
 });
 
 app.delete('/api/drafts/:draftId', requireHostAuth, async (req: AuthenticatedRequest, res) => {
   const ok = await db.deleteDraft(String(req.params.draftId), req.hostUserId!);
-  res.json({ ok });
+  if (!ok) {
+    res.status(404).json({ error: 'Draft not found' });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 // ---------------- VIDEO CREATION & RENDER PIPELINE ----------------
@@ -1182,7 +1190,7 @@ app.get('/api/videos/:videoId/share-stats', requireHostAuth, async (req: Authent
 app.patch('/api/videos/:videoId/share-password', requireHostAuth, async (req: AuthenticatedRequest, res) => {
   const videoId = String(req.params.videoId);
   const { newPassword } = req.body as { newPassword?: string };
-  if (!newPassword || newPassword.length < 4) {
+  if (!newPassword || newPassword.trim().length < 4) {
     res.status(400).json({ error: 'Password must be at least 4 characters.' });
     return;
   }

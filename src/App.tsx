@@ -1,17 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type {
+  RenderJobStatus,
   SystemCapabilities,
   UILanguage,
+  VideoDraftDTO,
   VideoInputPayload,
   VideoRecordDTO,
 } from '../shared/types';
 import {
+  duplicateVideoToDraft,
+  getActiveJobs,
   getCapabilities,
   getHostMe,
   getHostVideo,
-  listHostLibrary,
+  listDrafts,
+  listHostLibraryAll,
   logoutHost,
   prepareClientVideo,
+  renameVideoTitle,
   startVideoGeneration,
   type HostUser,
   type PreparedClientRenderPlan,
@@ -59,7 +65,16 @@ const HostStudio: React.FC = () => {
   } | null>(null);
   const [activeVideo, setActiveVideo] = useState<VideoRecordDTO | null>(null);
   const [libraryVideos, setLibraryVideos] = useState<VideoRecordDTO[]>([]);
+  const [libraryDrafts, setLibraryDrafts] = useState<VideoDraftDTO[]>([]);
+  const [activeJobs, setActiveJobs] = useState<RenderJobStatus[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(false);
+
+  const [initialEditDraft, setInitialEditDraft] = useState<{
+    draftId?: string;
+    title?: string;
+    stepIndex?: number;
+    input: VideoInputPayload;
+  } | null>(null);
 
   // Ephemeral session map so host can immediately copy share password without server plaintext storage
   const [sessionPasswords, setSessionPasswords] = useState<Record<string, string>>({});
@@ -82,8 +97,14 @@ const HostStudio: React.FC = () => {
   const refreshLibrary = useCallback(async () => {
     setLibraryLoading(true);
     try {
-      const res = await listHostLibrary();
-      setLibraryVideos(res.videos);
+      const [libRes, draftsRes, jobsRes] = await Promise.all([
+        listHostLibraryAll(),
+        listDrafts().catch(() => ({ drafts: [] })),
+        getActiveJobs().catch(() => ({ jobs: [] })),
+      ]);
+      setLibraryVideos(libRes.videos);
+      setLibraryDrafts(draftsRes.drafts);
+      setActiveJobs(jobsRes.jobs);
     } catch {
       // ignore if unauthenticated
     } finally {
@@ -120,7 +141,10 @@ const HostStudio: React.FC = () => {
     await logoutHost();
     setHostUser(null);
     setLibraryVideos([]);
+    setLibraryDrafts([]);
+    setActiveJobs([]);
     setActiveVideo(null);
+    setInitialEditDraft(null);
     setView('create');
   };
 
@@ -185,15 +209,97 @@ const HostStudio: React.FC = () => {
 
   const handleCreateNewFresh = () => {
     setActiveVideo(null);
+    setInitialEditDraft(null);
     setResetSignal((n) => n + 1);
     setView('create');
   };
 
   const handleRemovedFromLibrary = (videoId: string) => {
-    setLibraryVideos((prev) => prev.filter((v) => v.id !== videoId));
+    setLibraryVideos((prev) =>
+      prev.map((v) => (v.id === videoId ? { ...v, inHostLibrary: false } : v)),
+    );
     if (activeVideo?.id === videoId) {
       setActiveVideo(null);
     }
+  };
+
+  const handlePermanentDeleted = (videoId: string) => {
+    setLibraryVideos((prev) => prev.filter((v) => v.id !== videoId));
+    if (activeVideo?.id === videoId) setActiveVideo(null);
+    if (shareModalVideo?.id === videoId) setShareModalVideo(null);
+  };
+
+  const handleRenameVideo = async (videoId: string, newTitle: string) => {
+    await renameVideoTitle(videoId, newTitle);
+    setLibraryVideos((prev) =>
+      prev.map((v) => (v.id === videoId ? { ...v, title: newTitle } : v)),
+    );
+    if (activeVideo?.id === videoId) {
+      setActiveVideo((prev) => (prev ? { ...prev, title: newTitle } : prev));
+    }
+  };
+
+  const handleDuplicateToWizard = async (videoId: string) => {
+    const res = await duplicateVideoToDraft(videoId);
+    setLibraryDrafts((prev) => [res.draft, ...prev]);
+    setInitialEditDraft({
+      draftId: res.draft.id,
+      title: res.draft.title,
+      stepIndex: res.draft.stepIndex,
+      input: res.draft.input,
+    });
+    setView('create');
+  };
+
+  const handleEditVideoSettings = async (v: VideoRecordDTO) => {
+    try {
+      const res = await duplicateVideoToDraft(v.id);
+      setLibraryDrafts((prev) => [res.draft, ...prev]);
+      setInitialEditDraft({
+        draftId: res.draft.id,
+        title: v.title || v.recipientName,
+        stepIndex: 0,
+        input: res.draft.input,
+      });
+    } catch {
+      const activeVer = v.activeVersion;
+      setInitialEditDraft({
+        title: v.title || v.recipientName,
+        stepIndex: 0,
+        input: {
+          originalMessage: v.originalMessage,
+          recipientName: v.recipientName,
+          relationship: v.relationship,
+          relationshipCategory: 'Custom',
+          purpose: v.purpose,
+          purposeCategory: 'Custom',
+          occasion: v.occasion,
+          occasionCategory: 'Custom',
+          optional: {
+            videoTitle: v.title || undefined,
+            ...(activeVer
+              ? {
+                  preferredEnvironment: activeVer.settings.environment,
+                  preferredVisualStyle: activeVer.settings.animationStyle,
+                  preferredPalette: activeVer.settings.palette,
+                  preferredLighting: activeVer.settings.lighting,
+                  preferredTypography: activeVer.settings.typography,
+                  customCharacterDNA: activeVer.settings.characterDNA,
+                  customStoryboardOverride: activeVer.settings.storyboard,
+                }
+              : {}),
+          },
+          uiLanguage: v.uiLanguage,
+          format: activeVer?.settings.format || 'auto',
+          quality: activeVer?.settings.quality || 'auto',
+          durationSeconds: activeVer?.settings.durationSeconds || 'auto',
+          musicTrack: activeVer?.settings.musicTrack || 'auto',
+          musicVolume: activeVer?.settings.musicVolume ?? 0.75,
+          includeSfx: activeVer?.settings.includeSfx !== false,
+        },
+      });
+    }
+    setView('create');
   };
 
   return (
@@ -230,6 +336,27 @@ const HostStudio: React.FC = () => {
         </div>
       )}
 
+      {activeJobs.length > 0 && view !== 'generating' && (
+        <div className="mx-auto mt-4 max-w-5xl px-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-400 bg-violet-100/90 px-4 py-2.5 text-xs text-violet-950 shadow-sm">
+            <span>
+              <strong>Active Render Job:</strong> {activeJobs[0].stageLabel} ({activeJobs[0].progressPercent}%)
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveJobId(activeJobs[0].jobId);
+                setActiveClientPlan(null);
+                setView('generating');
+              }}
+              className="rounded-xl bg-violet-700 px-3 py-1 font-semibold text-white hover:bg-violet-800"
+            >
+              View Progress
+            </button>
+          </div>
+        </div>
+      )}
+
       {view === 'create' && (
         <CreateStudio
           uiLanguage={uiLanguage}
@@ -238,6 +365,8 @@ const HostStudio: React.FC = () => {
           onRequireAuth={() => setAuthModalOpen(true)}
           onSubmitGeneration={handleStartGeneration}
           resetSignal={resetSignal}
+          initialEditDraft={initialEditDraft}
+          onInitialEditConsumed={() => setInitialEditDraft(null)}
         />
       )}
 
@@ -275,6 +404,8 @@ const HostStudio: React.FC = () => {
       {view === 'library' && (
         <MyVideosLibrary
           videos={libraryVideos}
+          drafts={libraryDrafts}
+          activeJobs={activeJobs}
           loading={libraryLoading}
           uiLanguage={uiLanguage}
           onOpenWorkspace={(v) => {
@@ -283,6 +414,27 @@ const HostStudio: React.FC = () => {
           }}
           onOpenShare={(v) => setShareModalVideo(v)}
           onRemovedFromLibrary={handleRemovedFromLibrary}
+          onPermanentDeleted={handlePermanentDeleted}
+          onRenameVideo={handleRenameVideo}
+          onDuplicateToWizard={handleDuplicateToWizard}
+          onEditVideoSettings={handleEditVideoSettings}
+          onResumeDraft={(draft) => {
+            setInitialEditDraft({
+              draftId: draft.id,
+              title: draft.title,
+              stepIndex: draft.stepIndex,
+              input: draft.input,
+            });
+            setView('create');
+          }}
+          onDraftDeleted={(draftId) =>
+            setLibraryDrafts((prev) => prev.filter((d) => d.id !== draftId))
+          }
+          onResumeActiveJob={(jobId) => {
+            setActiveJobId(jobId);
+            setActiveClientPlan(null);
+            setView('generating');
+          }}
           onCreateFirst={handleCreateNewFresh}
         />
       )}
@@ -302,6 +454,13 @@ const HostStudio: React.FC = () => {
         onPasswordUpdated={(newPw) => {
           if (shareModalVideo) {
             setSessionPasswords((prev) => ({ ...prev, [shareModalVideo.id]: newPw }));
+          }
+        }}
+        onVideoUpdated={(updated) => {
+          setShareModalVideo(updated);
+          setLibraryVideos((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+          if (activeVideo?.id === updated.id) {
+            setActiveVideo(updated);
           }
         }}
         uiLanguage={uiLanguage}

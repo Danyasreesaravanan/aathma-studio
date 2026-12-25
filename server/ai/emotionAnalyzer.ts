@@ -393,6 +393,23 @@ function chooseStoryStructure(
   return pool[seed % pool.length];
 }
 
+function collectOptionalMemoryText(input: VideoInputPayload): string {
+  const opt = input.optional || {};
+  return [
+    opt.appearanceOrCharacter,
+    opt.extraPersonalContext,
+    opt.personalMemories,
+    opt.specialMoments,
+    opt.favouritePlaces,
+    opt.importantDates,
+    opt.personalNicknames,
+    opt.sharedExperiences,
+    opt.recipientSpecialDetails,
+  ]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .join(' ');
+}
+
 function chooseVisualDirection(
   primary: EmotionCategory,
   secondary: EmotionCategory | null,
@@ -408,7 +425,7 @@ function chooseVisualDirection(
   arc: EmotionAnalysis['emotionalArc'];
   conceptNote: string;
 } {
-  const optText = `${input.optional.appearanceOrCharacter || ''} ${input.optional.extraPersonalContext || ''}`.toLowerCase();
+  const optText = collectOptionalMemoryText(input).toLowerCase();
   const preferredStyle =
     input.optional.preferredVisualStyle && input.optional.preferredVisualStyle !== 'auto'
       ? input.optional.preferredVisualStyle
@@ -554,6 +571,21 @@ function chooseVisualDirection(
   if (dynamic === 'respectful_gratitude') {
     style = preferredStyle || 'minimalist_gold';
     if (palette === 'rose_amber') palette = 'emerald_mist';
+  }
+
+  // Map expanded style presets into cohesive base environment/lighting/animation mood defaults when user picks 'auto' sub-settings
+  if (preferredStyle === 'fantasy_animation') {
+    environment = input.optional.preferredEnvironment && input.optional.preferredEnvironment !== 'auto'
+      ? input.optional.preferredEnvironment
+      : 'fantasy_kingdom';
+  } else if (preferredStyle === 'watercolor_animation') {
+    environment = input.optional.preferredEnvironment && input.optional.preferredEnvironment !== 'auto'
+      ? input.optional.preferredEnvironment
+      : 'cherry_blossom_breeze';
+  } else if (preferredStyle === 'traditional_indian_art') {
+    environment = input.optional.preferredEnvironment && input.optional.preferredEnvironment !== 'auto'
+      ? input.optional.preferredEnvironment
+      : 'mountain_temple_dawn';
   }
 
   // Honor explicit visual preferences chosen by the user
@@ -2009,7 +2041,15 @@ export async function analyzeEmotionalContext(
   const recommendedDurationSeconds = Math.round(Math.min(48, Math.max(14, 3.2 + segmentTime + 4.4 + (charCount > 240 ? 2 : 0))));
 
   const recommendedFormat: VideoFormat =
-    dynamic === 'romantic_intimacy' || input.purposeCategory === 'Love confession' ? '9:16' : '16:9';
+    input.optional.platformPreset === 'instagram_reels' ||
+    input.optional.platformPreset === 'instagram_stories' ||
+    input.optional.platformPreset === 'whatsapp_status'
+      ? '9:16'
+      : input.optional.platformPreset === 'youtube' || input.optional.platformPreset === 'facebook'
+        ? '16:9'
+        : dynamic === 'romantic_intimacy' || input.purposeCategory === 'Love confession'
+          ? '9:16'
+          : '16:9';
 
   const { welcomeEn, welcomeTa, closingEn, closingTa } = generateWelcomeAndClosing(
     input,
@@ -2107,6 +2147,13 @@ export function buildDefaultVisualSettings(
   analysis: EmotionAnalysis,
   seed?: number
 ): SceneVisualSettings {
+  const musicFadeInSec =
+    typeof input.musicFadeInSec === 'number' ? Math.max(0, Math.min(5, input.musicFadeInSec)) : 1.0;
+  const musicFadeOutSec =
+    typeof input.musicFadeOutSec === 'number' ? Math.max(0, Math.min(6, input.musicFadeOutSec)) : 2.0;
+  const sfxVolume =
+    typeof input.sfxVolume === 'number' ? Math.max(0, Math.min(1.5, input.sfxVolume)) : 1.0;
+
   return {
     format: input.format && input.format !== 'auto' ? input.format : analysis.recommendedFormat,
     quality: input.quality && input.quality !== 'auto' ? input.quality : analysis.recommendedQuality,
@@ -2121,7 +2168,10 @@ export function buildDefaultVisualSettings(
     lighting: analysis.recommendedLighting,
     musicTrack: input.musicTrack && input.musicTrack !== 'auto' ? input.musicTrack : analysis.recommendedMusic,
     musicVolume: typeof input.musicVolume === 'number' ? Math.max(0, Math.min(1, input.musicVolume)) : 0.72,
+    musicFadeInSec,
+    musicFadeOutSec,
     includeSfx: input.includeSfx !== false,
+    sfxVolume,
     seed: seed ?? Math.floor(Math.random() * 999999) + 1,
     animationCategory: analysis.recommendedAnimationCategory || '3d_animation',
     characterStyle: analysis.recommendedCharacterStyle || 'realistic_cinematic',
@@ -2132,5 +2182,96 @@ export function buildDefaultVisualSettings(
       input.optional.customStoryboardOverride && input.optional.customStoryboardOverride.length > 0
         ? normalizeBeatTiming(input.optional.customStoryboardOverride)
         : analysis.storyboard,
+    voiceNarration: input.optional.voiceNarration,
+  };
+}
+
+/**
+ * Regenerates a single SceneBeat variation without modifying other scenes, character DNA,
+ * or the user's original message.
+ */
+export function regenerateSingleSceneBeat(params: {
+  input: VideoInputPayload;
+  existingBeat: SceneBeat;
+  sceneIndex: number;
+  variantSeed?: number;
+}): SceneBeat {
+  const seed = (params.variantSeed ?? Math.floor(Math.random() * 99999)) + params.sceneIndex * 37;
+  const pickAlt = <T,>(arr: T[], current: T): T => {
+    const filtered = arr.filter((x) => x !== current);
+    const pool = filtered.length > 0 ? filtered : arr;
+    return pool[seed % pool.length];
+  };
+
+  const envPool: VisualEnvironment[] = [
+    'cherry_blossom_breeze',
+    'lantern_dusk',
+    'starry_shoreline',
+    'candlelight_garden',
+    'golden_meadow',
+    'sunlit_beach',
+    'rainy_neon_street',
+    'cozy_indoor_window',
+    'emerald_waterfall',
+    'fantasy_kingdom',
+    'aurora_summit',
+  ];
+  const cameraPool: CameraShotType[] = [
+    'wide_establishing',
+    'medium_two_shot',
+    'dolly_push_in',
+    'emotional_closeup',
+    'tracking_side',
+    'gentle_orbit',
+    'follow_character',
+  ];
+  const actionPool: CharacterActionType[] = [
+    'walking_in',
+    'looking_at_partner',
+    'holding_hands',
+    'hugging',
+    'patting_head',
+    'dancing_sway',
+    'sitting_together',
+    'comfort_shoulder',
+    'standing_gaze',
+  ];
+  const exprPool: FacialExpressionType[] = [
+    'smiling',
+    'tender_gaze',
+    'touched_amazed',
+    'blissful_closed',
+    'peaceful_calm',
+    'laughing',
+  ];
+  const lightingPool: LightingMood[] = [
+    'candlelight_warm',
+    'golden_hour',
+    'moonlit_silver',
+    'firefly_ambient',
+    'festive_radiant',
+    'soft_rain_overcast',
+  ];
+  const weatherPool: WeatherEffectType[] = [
+    'sakura_petals',
+    'floating_lanterns',
+    'fireflies',
+    'stars_glow',
+    'golden_embers',
+    'clouds_godrays',
+    'rain_puddles',
+  ];
+
+  const nextEnv = pickAlt(envPool, params.existingBeat.environment);
+  return {
+    ...params.existingBeat,
+    sceneIndex: params.sceneIndex,
+    environment: nextEnv,
+    lighting: pickAlt(lightingPool, params.existingBeat.lighting),
+    cameraShot: pickAlt(cameraPool, params.existingBeat.cameraShot),
+    characterAction: pickAlt(actionPool, params.existingBeat.characterAction),
+    expression: pickAlt(exprPool, params.existingBeat.expression),
+    weatherEffect: pickAlt(weatherPool, params.existingBeat.weatherEffect),
+    transitionIn: pickConnectedTransition(params.existingBeat.environment, nextEnv, seed),
   };
 }

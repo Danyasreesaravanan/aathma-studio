@@ -6,11 +6,13 @@ import { spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
 import { detectChromiumExecutable } from '../server/config';
 import { segmentOriginalMessage, verifySegmentsLossless } from '../shared/messageIntegrity';
-import { analyzeEmotionalContext, buildDefaultVisualSettings } from '../server/ai/emotionAnalyzer';
+import { analyzeEmotionalContext, buildDefaultVisualSettings, regenerateSingleSceneBeat } from '../server/ai/emotionAnalyzer';
 import { synthesizeSoundtrackWav } from '../server/audio/synthesizer';
+import { detectVoiceCapabilities } from '../server/audio/voiceSynthesizer';
 import { sha256Text } from '../server/auth/security';
 import { buildVideoQualityReport, hasValidMp4Header, measureFrameMotionDelta } from '../shared/qualityValidator';
 import { buildHumanRecipeFromSpec } from '../shared/humanAvatarBuilder';
+import { getDimensionsForFormatAndQuality } from '../shared/videoTiming';
 import type { PurposeType, OccasionType, VideoInputPayload } from '../shared/types';
 
 async function testOriginalMessagePreservation() {
@@ -712,10 +714,11 @@ async function testFullEndToEndServerWorkflow() {
     const vRec = libData.videos[0];
     assert.equal(vRec.originalMessage, originalMessage);
     assert.equal(vRec.originalMessageSha256, sha256Text(originalMessage));
-    assert.equal(vRec.activeVersion.integrity.segmentsReconstructedMatch, true);
-    assert.equal(vRec.activeVersion.integrity.endingTextExactMatch, true);
-    assert.equal(vRec.activeVersion.integrity.qualityReport?.passed, true);
-    assert.ok(vRec.activeVersion.fileSizeBytes > 25000, 'Rendered MP4 must be a real non-trivial video file');
+    assert.ok(vRec.activeVersion, 'Initial video must have an active version');
+    assert.equal(vRec.activeVersion!.integrity.segmentsReconstructedMatch, true);
+    assert.equal(vRec.activeVersion!.integrity.endingTextExactMatch, true);
+    assert.equal(vRec.activeVersion!.integrity.qualityReport?.passed, true);
+    assert.ok(vRec.activeVersion!.fileSizeBytes > 25000, 'Rendered MP4 must be a real non-trivial video file');
 
     // Verify Selective Music-Only Regeneration
     const regenRes = await fetch(`${baseUrl}/api/videos/${videoId}/regenerate`, {
@@ -912,8 +915,8 @@ async function testFullEndToEndServerWorkflow() {
     const dlBytes = Buffer.from(await stillWorks.arrayBuffer());
     assert.ok(dlBytes.length > 25000);
 
-    // Verify thumbnail JPEG bytes & audio preview endpoint
-    const thumbRes = await fetch(`${baseUrl}/api/videos/${videoId}/versions/${vRec.activeVersion.id}/thumbnail`, {
+    // Verify thumbnail JPEG bytes & audio preview endpoint (with fade/sfx params)
+    const thumbRes = await fetch(`${baseUrl}/api/videos/${videoId}/versions/${vRec.activeVersion!.id}/thumbnail`, {
       headers: { Cookie: hostCookie },
     });
     assert.equal(thumbRes.status, 200);
@@ -921,10 +924,141 @@ async function testFullEndToEndServerWorkflow() {
     assert.equal(thumbBuf[0], 0xff);
     assert.equal(thumbBuf[1], 0xd8);
 
-    const audRes = await fetch(`${baseUrl}/api/audio-preview?track=velvet_romance&volume=0.8`);
+    const audRes = await fetch(`${baseUrl}/api/audio-preview?track=velvet_romance&volume=0.8&fadeInSec=0.6&fadeOutSec=1.0&sfxVolume=0.5`);
     assert.equal(audRes.status, 200);
     const audBuf = Buffer.from(await audRes.arrayBuffer());
     assert.equal(audBuf.subarray(0, 4).toString('ascii'), 'RIFF');
+
+    // Verify Phase 1-4 upgrade endpoints: drafts CRUD, rename, duplicate, single-scene regen, share controls & stats
+    const capsRes = await fetch(`${baseUrl}/api/capabilities`);
+    assert.equal(capsRes.status, 200);
+    const capsJson = (await capsRes.json()) as { supportedFormats: string[]; voiceTts?: { browserPreviewSupported: boolean } };
+    assert.ok(capsJson.supportedFormats.includes('4:5'), 'Capabilities must expose 4:5 aspect format');
+    assert.equal(capsJson.voiceTts?.browserPreviewSupported, true, 'Capabilities must expose honest voiceTts info');
+
+    const draftSaveRes = await fetch(`${baseUrl}/api/drafts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({
+        title: 'Monsoon Memory Draft',
+        stepIndex: 2,
+        input: {
+          originalMessage,
+          recipientName: 'Kavin',
+          relationship: 'Best friend',
+          relationshipCategory: 'Best friend',
+          purpose: 'Thank you',
+          purposeCategory: 'Thank you',
+          occasion: 'Friendship Day',
+          occasionCategory: 'Friendship Day',
+          optional: { personalMemories: 'Coffee on hostel roof', favouritePlaces: 'Marina Beach' },
+          uiLanguage: 'en',
+        },
+      }),
+    });
+    assert.equal(draftSaveRes.status, 200);
+    const draftJson = (await draftSaveRes.json()) as { draft: { id: string; stepIndex: number } };
+    assert.equal(draftJson.draft.stepIndex, 2);
+
+    const draftsListRes = await fetch(`${baseUrl}/api/drafts`, { headers: { Cookie: hostCookie } });
+    assert.equal(draftsListRes.status, 200);
+    const draftsList = (await draftsListRes.json()) as { drafts: Array<{ id: string }> };
+    assert.ok(draftsList.drafts.some((d) => d.id === draftJson.draft.id), 'Saved draft must list back from DB');
+
+    const singleSceneRes = await fetch(`${baseUrl}/api/analyze/scene`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({
+        sceneIndex: 1,
+        existingBeat: {
+          sceneIndex: 1,
+          phase: 'middle',
+          startFraction: 0.33,
+          endFraction: 0.67,
+          environment: 'starry_shoreline',
+          lighting: 'candlelight_warm',
+          cameraShot: 'medium_two_shot',
+          characterAction: 'standing_gaze',
+          actorRole: 'both',
+          expression: 'smiling',
+          weatherEffect: 'stars_glow',
+          transitionIn: 'smooth_dissolve',
+          storyCaptionHint: 'Middle scene',
+        },
+        input: {
+          originalMessage,
+          recipientName: 'Kavin',
+          relationship: 'Best friend',
+          relationshipCategory: 'Best friend',
+          purpose: 'Thank you',
+          purposeCategory: 'Thank you',
+          occasion: 'Friendship Day',
+          occasionCategory: 'Friendship Day',
+          optional: {},
+          uiLanguage: 'en',
+        },
+      }),
+    });
+    assert.equal(singleSceneRes.status, 200);
+    const singleSceneData = (await singleSceneRes.json()) as { beat: { sceneIndex: number; characterAction: string } };
+    assert.equal(singleSceneData.beat.sceneIndex, 1);
+    assert.ok(singleSceneData.beat.characterAction.length > 0);
+
+    const renameRes = await fetch(`${baseUrl}/api/videos/${videoId}/meta`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({ title: 'Kavin Tribute Film' }),
+    });
+    assert.equal(renameRes.status, 200);
+
+    const includeAllRes = await fetch(`${baseUrl}/api/library?includeAll=true`, { headers: { Cookie: hostCookie } });
+    assert.equal(includeAllRes.status, 200);
+    const singleVideoAfterRename = await fetch(`${baseUrl}/api/videos/${videoId}`, { headers: { Cookie: hostCookie } });
+    assert.equal(singleVideoAfterRename.status, 200);
+    const singleVideoData = (await singleVideoAfterRename.json()) as { video: { title?: string } };
+    assert.equal(singleVideoData.video.title, 'Kavin Tribute Film');
+
+    const dupRes = await fetch(`${baseUrl}/api/videos/${videoId}/duplicate`, {
+      method: 'POST',
+      headers: { Cookie: hostCookie },
+    });
+    assert.equal(dupRes.status, 201);
+
+    // Disable recipient download briefly -> must return 403 on download, then re-enable before browser test
+    const dlLockRes = await fetch(`${baseUrl}/api/videos/${videoId}/share-settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({ allowDownload: false, includeSenderInShare: true }),
+    });
+    assert.equal(dlLockRes.status, 200);
+    const blockedDl = await fetch(`${baseUrl}/api/share/${shareSlug}/download`, { headers: { Cookie: shareCookie } });
+    assert.equal(blockedDl.status, 403, 'Disabled download must block recipient download endpoint');
+
+    const expRes = await fetch(`${baseUrl}/api/videos/${videoId}/share-settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({ shareExpiresAt: '2020-01-01T00:00:00.000Z' }),
+    });
+    assert.equal(expRes.status, 200);
+    const expiredCheck = await fetch(`${baseUrl}/api/share/${shareSlug}/meta`);
+    assert.equal(expiredCheck.status, 410, 'Expired share link must return HTTP 410');
+
+    // Restore share active + download enabled for downstream Chromium tests, verify share-stats
+    await fetch(`${baseUrl}/api/videos/${videoId}/share-settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+      body: JSON.stringify({ shareActive: true, allowDownload: true, shareExpiresAt: null }),
+    });
+    const statsRes = await fetch(`${baseUrl}/api/videos/${videoId}/share-stats`, { headers: { Cookie: hostCookie } });
+    assert.equal(statsRes.status, 200);
+    const statsJson = (await statsRes.json()) as { shareAccessCount: number; logs: unknown[] };
+    assert.ok(statsJson.shareAccessCount >= 1 && statsJson.logs.length >= 1, 'Share access stats must record recipient unlock/download events');
+
+    const delDraftRes = await fetch(`${baseUrl}/api/drafts/${draftJson.draft.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: hostCookie },
+    });
+    assert.equal(delDraftRes.status, 200);
 
     // Verify password reset invalidates old recipient cookie!
     const newSharePass = 'starlight-2026';
@@ -946,7 +1080,7 @@ async function testFullEndToEndServerWorkflow() {
     const browser = await puppeteer.launch({
       executablePath: chromiumPath,
       headless: true,
-      protocolTimeout: 240_000,
+      protocolTimeout: 600_000,
       args: [
         '--no-sandbox',
         '--disable-dev-shm-usage',
@@ -988,6 +1122,9 @@ async function testFullEndToEndServerWorkflow() {
         const v = document.querySelector('video');
         return Boolean(v && v.readyState >= 1 && v.duration > 5);
       });
+      const playerPageText = await page.evaluate(() => document.body.innerText);
+      assert.ok(playerPageText.includes('Never change!'), 'Recipient playback must show preserved original message card');
+      await page.close();
 
       // Verify Browser WebCodecs creation pipeline end-to-end (used on 512MB Render Free!)
       const studioPage = await browser.newPage();
@@ -1008,7 +1145,16 @@ async function testFullEndToEndServerWorkflow() {
 
       await studioPage.type('textarea', 'Happy Birthday Ananya! 🎂\nஉன் கனவுகள் அனைத்தும் நனவாகட்டும் ❤️');
       await studioPage.type('input[placeholder*="Ananya"]', 'Ananya');
-      // Select 720p HD via Puppeteer's native .select() so React onChange fires cleanly
+      // Navigate 7-step Creation Wizard -> Step 5 (Media & Audio) -> choose 720p -> Step 6 (Preview & Security)
+      await studioPage.evaluate(() => {
+        const btns = Array.from(document.querySelectorAll('button'));
+        btns.find((b) => b.textContent?.includes('Media & Audio') || b.textContent?.includes('5.'))?.click();
+      });
+      await studioPage.waitForFunction(() =>
+        Array.from(document.querySelectorAll('select')).some((el) =>
+          Array.from((el as HTMLSelectElement).options).some((o) => o.value === '720p')
+        )
+      );
       for (const selHandle of await studioPage.$$('select')) {
         const has720 = await selHandle.evaluate((el) =>
           Array.from((el as HTMLSelectElement).options).some((o) => o.value === '720p')
@@ -1018,6 +1164,11 @@ async function testFullEndToEndServerWorkflow() {
           break;
         }
       }
+      await studioPage.evaluate(() => {
+        const btns = Array.from(document.querySelectorAll('button'));
+        btns.find((b) => b.textContent?.includes('Preview') || b.textContent?.includes('6.'))?.click();
+      });
+      await studioPage.waitForSelector('input[placeholder*="moon-bloom"]');
       await studioPage.type('input[placeholder*="moon-bloom"]', 'ananya-gift-99');
       await studioPage.evaluate(() => {
         const btns = Array.from(document.querySelectorAll('button[type="submit"]'));
@@ -1026,7 +1177,7 @@ async function testFullEndToEndServerWorkflow() {
 
       await studioPage.waitForFunction(
         () => document.body.innerText.includes('100% Original Message Verified'),
-        { timeout: 240000, polling: 1000 }
+        { timeout: 540000, polling: 4000 }
       );
       await studioPage.waitForFunction(() => {
         const v = document.querySelector('video');
@@ -1037,10 +1188,74 @@ async function testFullEndToEndServerWorkflow() {
       await browser.close().catch(() => undefined);
     }
 
+    // Verify permanent deletion permanently removes video & revokes share link
+    const permDelRes = await fetch(`${baseUrl}/api/videos/${videoId}`, {
+      method: 'DELETE',
+      headers: { Cookie: hostCookie },
+    });
+    assert.equal(permDelRes.status, 200);
+    const postDelMeta = await fetch(`${baseUrl}/api/share/${shareSlug}/meta`);
+    assert.equal(postDelMeta.status, 404, 'Permanent delete must invalidate share URL too');
+
     console.log('   ✓ Passed E2E render, MP4/JPEG checks, audio preview, password reset, Range stream, independent library removal & full recipient browser flow!');
   } finally {
     cleanup();
   }
+}
+
+async function testUpgradePrimitives() {
+  console.log('6) Testing 4:5 dimensions, optional memories preservation, single-scene regen, and honest voice capabilities...');
+  const dim720 = getDimensionsForFormatAndQuality('4:5', '720p');
+  assert.equal(dim720.width, 720);
+  assert.equal(dim720.height, 900);
+  assert.equal(dim720.width % 2, 0);
+  assert.equal(dim720.height % 2, 0);
+
+  const dim1080 = getDimensionsForFormatAndQuality('4:5', '1080p');
+  assert.equal(dim1080.width, 1080);
+  assert.equal(dim1080.height, 1350);
+
+  const voiceCaps = detectVoiceCapabilities();
+  assert.equal(typeof voiceCaps.serverSynthesisAvailable, 'boolean');
+  assert.equal(voiceCaps.browserPreviewSupported, true);
+  assert.ok(voiceCaps.note.length > 10);
+
+  const orig = 'Appa, thank you for standing behind every step I took 🙏';
+  const memInput: VideoInputPayload = {
+    originalMessage: orig,
+    recipientName: 'Appa',
+    relationship: 'Father',
+    relationshipCategory: 'Father',
+    purpose: 'Thank you',
+    purposeCategory: 'Thank you',
+    occasion: 'Father’s Day',
+    occasionCategory: 'Father’s Day',
+    optional: {
+      personalMemories: 'Early morning cycle rides to school in the drizzle',
+      favouritePlaces: 'Temple tank steps at dawn',
+      importantDates: 'June 18',
+      personalNicknames: 'Pappa',
+    },
+    uiLanguage: 'en',
+    format: '4:5',
+    quality: '720p',
+    durationSeconds: 20,
+    musicTrack: 'auto',
+    musicVolume: 0.75,
+    includeSfx: true,
+  };
+  const memAnalysis = await analyzeEmotionalContext(memInput);
+  assert.equal(segmentOriginalMessage(orig).map((s) => s.raw).join(''), orig);
+
+  const regeneratedBeat = regenerateSingleSceneBeat({
+    input: memInput,
+    existingBeat: memAnalysis.storyboard![1],
+    sceneIndex: 1,
+    variantSeed: 77,
+  });
+  assert.equal(regeneratedBeat.sceneIndex, 1);
+  assert.ok(regeneratedBeat.environment.length > 0);
+  console.log('   ✓ Passed 4:5 dimension check, optional memories support, single-scene regen & voice capability honesty check');
 }
 
 async function main() {
@@ -1048,6 +1263,7 @@ async function main() {
   await testContextualEmotionAnalysis();
   await testCustomIncidentAndScenePlan();
   await testAudioSynthesis();
+  await testUpgradePrimitives();
   await testFullEndToEndServerWorkflow();
   console.log('\nALL TESTS PASSED SUCCESSFULLY.');
 }

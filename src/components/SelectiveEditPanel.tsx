@@ -30,6 +30,7 @@ import type {
 import { getI18n } from '../../shared/i18n';
 import { getAudioPreviewUrl } from '../api/client';
 import { CharacterCustomizerSection } from './CharacterCustomizerCard';
+import { Step4SceneTimeline } from './wizard/Step4SceneTimeline';
 
 const ANIM_CATEGORIES: AnimationCategory[] = ['2d_cinematic', '3d_animation', 'cinematic_hybrid'];
 const CHAR_STYLES: CharacterVisualStyle[] = [
@@ -182,6 +183,16 @@ const ENVIRONMENTS: VisualEnvironment[] = [
 ];
 
 const STYLES: AnimationStyle[] = [
+  'romantic_cinematic',
+  'emotional_storytelling',
+  'fantasy_animation',
+  'dreamy_atmosphere',
+  'cartoon_animation',
+  'anime_inspired',
+  'realistic_3d',
+  'watercolor_animation',
+  'minimalist_animation',
+  'traditional_indian_art',
   'cinematic_watercolor',
   'studio_dusk',
   'celestial_glow',
@@ -277,7 +288,6 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
     currentSettings.typography?.textAnimation || 'cinematic_fade'
   );
   const [storyboard, setStoryboard] = useState<SceneBeat[]>(currentSettings.storyboard || []);
-  const [selectedSceneIdx, setSelectedSceneIdx] = useState(0);
 
   const [environment, setEnvironment] = useState<VisualEnvironment>(currentSettings.environment);
   const [animationStyle, setAnimationStyle] = useState<AnimationStyle>(currentSettings.animationStyle);
@@ -305,7 +315,6 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
     setTextColor(currentSettings.typography?.colorTheme || 'auto_palette');
     setTextAnimation(currentSettings.typography?.textAnimation || 'cinematic_fade');
     setStoryboard(currentSettings.storyboard || []);
-    setSelectedSceneIdx(0);
     setEnvironment(currentSettings.environment);
     setAnimationStyle(currentSettings.animationStyle);
     setPalette(currentSettings.palette);
@@ -317,10 +326,6 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
     setQuality(currentSettings.quality);
     setDurationSeconds(currentSettings.durationSeconds);
   }, [currentSettings]);
-
-  const updateSelectedBeat = (patch: Partial<SceneBeat>) => {
-    setStoryboard((prev) => prev.map((b, i) => (i === selectedSceneIdx ? { ...b, ...patch } : b)));
-  };
 
   const toggleAudioPreview = () => {
     if (playingPreview) {
@@ -383,8 +388,6 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
       durationSeconds,
     });
   };
-
-  const activeSceneBeat = storyboard[selectedSceneIdx];
 
   return (
     <div className="rounded-3xl border border-violet-300/70 bg-white/80 p-5 shadow-xl shadow-violet-900/10 backdrop-blur-xl sm:p-6">
@@ -535,119 +538,23 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         </div>
       </div>
 
-      {/* Selected Scene Editing (Preserves Character Identity DNA) */}
-      {storyboard.length > 0 && activeSceneBeat && (
-        <div className="mb-4 rounded-2xl border border-violet-300 bg-violet-50/90 p-3.5">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-violet-900">
-              Selected Scene Editor (Preserves Character Consistency)
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {storyboard.map((beat, idx) => (
-                <button
-                  key={beat.sceneIndex}
-                  type="button"
-                  onClick={() => setSelectedSceneIdx(idx)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
-                    idx === selectedSceneIdx
-                      ? 'bg-violet-600 text-white'
-                      : 'border border-violet-300 bg-white text-[#432c68] hover:bg-violet-100'
-                  }`}
-                >
-                  Scene {idx + 1} ({beat.phase})
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-[11px] text-[#543d78]">Scene Camera Shot</label>
-              <select
-                value={activeSceneBeat.cameraShot}
-                onChange={(e) => updateSelectedBeat({ cameraShot: e.target.value as CameraShotType })}
-                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs text-[#261642] outline-none"
-              >
-                {CAMERA_SHOTS.map((cam) => (
-                  <option key={cam} value={cam}>
-                    {t.cameraShots[cam]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[#543d78]">Character Action</label>
-              <select
-                value={activeSceneBeat.characterAction}
-                onChange={(e) => updateSelectedBeat({ characterAction: e.target.value as CharacterActionType })}
-                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs capitalize text-[#261642] outline-none"
-              >
-                {CHAR_ACTIONS.map((act) => (
-                  <option key={act} value={act}>
-                    {t.characterActions[act]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[#543d78]">Facial Expression</label>
-              <select
-                value={activeSceneBeat.expression}
-                onChange={(e) => updateSelectedBeat({ expression: e.target.value as FacialExpressionType })}
-                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs capitalize text-[#261642] outline-none"
-              >
-                {EXPRESSIONS.map((ex) => (
-                  <option key={ex} value={ex}>
-                    {ex.replace(/_/g, ' ')}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[#543d78]">Scene Weather & VFX</label>
-              <select
-                value={activeSceneBeat.weatherEffect}
-                onChange={(e) => updateSelectedBeat({ weatherEffect: e.target.value as WeatherEffectType })}
-                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs capitalize text-[#261642] outline-none"
-              >
-                {WEATHERS.map((w) => (
-                  <option key={w} value={w}>
-                    {w.replace(/_/g, ' ')}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[#543d78]">Scene Environment</label>
-              <select
-                value={activeSceneBeat.environment}
-                onChange={(e) => updateSelectedBeat({ environment: e.target.value as VisualEnvironment })}
-                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs text-[#261642] outline-none"
-              >
-                {ENVIRONMENTS.map((env) => (
-                  <option key={env} value={env}>
-                    {t.environments[env]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[#543d78]">Scene Transition</label>
-              <select
-                value={activeSceneBeat.transitionIn || 'smooth_dissolve'}
-                onChange={(e) => updateSelectedBeat({ transitionIn: e.target.value as SceneTransitionType })}
-                className="w-full rounded-xl border border-violet-300 bg-white px-2.5 py-1.5 text-xs text-[#261642] outline-none"
-              >
-                {TRANSITIONS.map((tr) => (
-                  <option key={tr} value={tr}>
-                    {t.transitions[tr]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Drag-and-Drop Scene Timeline Editor (Preserves Character Identity & Message) */}
+      <div className="mb-4">
+        <Step4SceneTimeline
+          t={t}
+          uiLanguage={uiLanguage}
+          mode="selective"
+          editableStoryboard={storyboard}
+          onChangeStoryboard={(next) => setStoryboard(next)}
+          charActionOptions={CHAR_ACTIONS}
+          expressionOptions={EXPRESSIONS}
+          cameraShotOptions={CAMERA_SHOTS}
+          environmentOptions={ENVIRONMENTS}
+          lightingOptions={LIGHTINGS}
+          weatherEffectOptions={WEATHERS}
+          transitionOptions={TRANSITIONS}
+        />
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
@@ -719,6 +626,7 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
           >
             <option value="9:16">Vertical 9:16</option>
             <option value="16:9">Landscape 16:9</option>
+            <option value="4:5">Vertical Feed 4:5</option>
             <option value="1:1">Square 1:1</option>
           </select>
         </div>

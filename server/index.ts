@@ -20,8 +20,9 @@ import {
   verifySessionToken,
   type AuthenticatedRequest,
 } from './auth/security';
-import { analyzeEmotionalContext, buildDefaultVisualSettings } from './ai/emotionAnalyzer';
+import { analyzeEmotionalContext, buildDefaultVisualSettings, regenerateSingleSceneBeat } from './ai/emotionAnalyzer';
 import { synthesizeSoundtrackWav } from './audio/synthesizer';
+import { detectVoiceCapabilities } from './audio/voiceSynthesizer';
 import {
   generateSafeStorageKeys,
   muxClientVideoWithAudio,
@@ -34,6 +35,7 @@ import type {
   EmotionAnalysis,
   MusicTrackId,
   RenderJobStatus,
+  SceneBeat,
   SceneVisualSettings,
   SystemCapabilities,
   UILanguage,
@@ -47,19 +49,29 @@ app.use(cookieParser());
 
 const isProd = config.nodeEnv === 'production';
 
-// Simple in-memory rate limiter for recipient share password attempts
-const unlockAttempts = new Map<string, { count: number; resetAt: number }>();
+// Sliding window rate limiter for auth, generate, and share password endpoints
+const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
 
-function checkUnlockRateLimit(key: string): boolean {
+function checkRateLimit(bucketKey: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
-  const entry = unlockAttempts.get(key);
+  const entry = rateLimitBuckets.get(bucketKey);
   if (!entry || now > entry.resetAt) {
-    unlockAttempts.set(key, { count: 1, resetAt: now + 5 * 60 * 1000 });
+    rateLimitBuckets.set(bucketKey, { count: 1, resetAt: now + windowMs });
     return true;
   }
-  if (entry.count >= 15) return false;
+  if (entry.count >= maxRequests) return false;
   entry.count += 1;
   return true;
+}
+
+function hashClientIp(ip: string): string {
+  return crypto.createHmac('sha256', config.appSecret).update(ip || 'unknown').digest('hex').slice(0, 16);
+}
+
+function isShareExpired(expiresAt: string | null | undefined): boolean {
+  if (!expiresAt) return false;
+  const ms = Date.parse(expiresAt);
+  return Number.isFinite(ms) && ms < Date.now();
 }
 
 async function checkOllamaAvailable(): Promise<boolean> {
@@ -188,7 +200,7 @@ app.get('/api/capabilities', async (req, res) => {
     databaseMode: db.mode,
     isRemoteHosted,
     publicBaseUrl: detectedBase,
-    supportedFormats: ['9:16', '16:9', '1:1'],
+    supportedFormats: ['9:16', '16:9', '1:1', '4:5'],
     supportedQualities: [
       {
         quality: '720p',
@@ -220,6 +232,7 @@ app.get('/api/capabilities', async (req, res) => {
     browserExecutableFound,
     serverRenderAvailable,
     ollamaAvailable,
+    voiceTts: detectVoiceCapabilities(),
     disclosures: [
       '₹0 Budget Architecture: Uses headless Chromium Canvas2D animation + FFmpeg H.264/AAC encoding + mathematical DSP music synthesis. No paid AI video diffusion APIs (Runway, Sora, Veo) are called.',
       'Long-Term Link Availability: This app never sets automatic expiration dates on share links. However, true multi-year availability requires deploying to a remote host + persistent database (e.g., Neon Postgres) + persistent object storage (such as Backblaze B2 10GB free, Railway Bucket, or a persistent Docker volume). Links served from localhost only work while your computer is switched on.',
@@ -248,6 +261,10 @@ app.get('/api/auth/me', async (req, res) => {
 });
 
 app.post('/api/auth/register', async (req, res) => {
+  if (!checkRateLimit(`reg:${req.ip || 'unknown'}`, 12, 10 * 60 * 1000)) {
+    res.status(429).json({ error: 'Too many sign-up attempts. Please wait a few minutes.' });
+    return;
+  }
   const { email, name, password } = req.body as { email?: string; name?: string; password?: string };
   if (!email || !name || !password || !email.includes('@') || password.length < 6 || name.trim().length < 1) {
     res.status(400).json({ error: 'Valid name, email, and password (min 6 characters) are required.' });
@@ -270,6 +287,10 @@ app.post('/api/auth/register', async (req, res) => {
 });
 
 app.post('/api/auth/login', async (req, res) => {
+  if (!checkRateLimit(`login:${req.ip || 'unknown'}`, 20, 5 * 60 * 1000)) {
+    res.status(429).json({ error: 'Too many login attempts. Please wait a few minutes.' });
+    return;
+  }
   const { email, password } = req.body as { email?: string; password?: string };
   if (!email || !password) {
     res.status(400).json({ error: 'Email and password are required.' });
@@ -301,6 +322,9 @@ app.post('/api/auth/logout', (_req, res) => {
 app.get('/api/audio-preview', (req, res) => {
   const track = (req.query.track as MusicTrackId) || 'moonlit_piano';
   const volume = Math.max(0, Math.min(1, Number(req.query.volume ?? 0.75)));
+  const sfxVolume = req.query.sfxVolume !== undefined ? Number(req.query.sfxVolume) : undefined;
+  const fadeInSec = req.query.fadeInSec !== undefined ? Number(req.query.fadeInSec) : undefined;
+  const fadeOutSec = req.query.fadeOutSec !== undefined ? Number(req.query.fadeOutSec) : undefined;
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aathma-aud-'));
   const wavPath = path.join(tempDir, 'preview.wav');
   try {
@@ -310,6 +334,9 @@ app.get('/api/audio-preview', (req, res) => {
       durationSeconds: 7,
       volume,
       includeSfx: false,
+      sfxVolume,
+      fadeInSec,
+      fadeOutSec,
       cueTimesSeconds: [],
       endingStartSeconds: 6.5,
       seed: 101,
@@ -339,9 +366,66 @@ app.post('/api/analyze', requireHostAuth, async (req: AuthenticatedRequest, res)
   });
 });
 
+app.post('/api/analyze/scene', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const { input, existingBeat, sceneIndex } = req.body as {
+    input?: VideoInputPayload;
+    existingBeat?: SceneBeat;
+    sceneIndex?: number;
+  };
+  if (!input || !existingBeat || typeof sceneIndex !== 'number') {
+    res.status(400).json({ error: 'Input payload, existingBeat, and sceneIndex are required.' });
+    return;
+  }
+  const beat = regenerateSingleSceneBeat({ input, existingBeat, sceneIndex });
+  res.json({ beat });
+});
+
+// ---------------- WIZARD DRAFTS AUTO-SAVE ----------------
+
+app.get('/api/drafts', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const drafts = await db.listDrafts(req.hostUserId!);
+  res.json({ drafts });
+});
+
+app.post('/api/drafts', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const { id, title, stepIndex, input } = req.body as {
+    id?: string;
+    title?: string;
+    stepIndex?: number;
+    input?: VideoInputPayload;
+  };
+  if (!input || typeof input.originalMessage !== 'string') {
+    res.status(400).json({ error: 'Draft input payload is required.' });
+    return;
+  }
+  const resolvedTitle =
+    title?.trim() ||
+    input.optional?.videoTitle?.trim() ||
+    (input.recipientName?.trim()
+      ? `${input.recipientName.trim()}${input.occasion?.trim() ? ` — ${input.occasion.trim()}` : ''}`
+      : 'Untitled Draft');
+  const draft = await db.upsertDraft({
+    id,
+    hostUserId: req.hostUserId!,
+    title: resolvedTitle.slice(0, 120),
+    stepIndex: typeof stepIndex === 'number' ? Math.max(0, Math.min(6, stepIndex)) : 0,
+    input,
+  });
+  res.json({ draft });
+});
+
+app.delete('/api/drafts/:draftId', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const ok = await db.deleteDraft(String(req.params.draftId), req.hostUserId!);
+  res.json({ ok });
+});
+
 // ---------------- VIDEO CREATION & RENDER PIPELINE ----------------
 
 app.post('/api/videos/generate', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  if (!checkRateLimit(`gen:${req.hostUserId}`, 15, 5 * 60 * 1000)) {
+    res.status(429).json({ error: 'Generation rate limit reached. Please wait a moment.' });
+    return;
+  }
   const body = req.body as { input?: VideoInputPayload; sharePassword?: string };
   const input = body?.input;
   const sharePassword = body?.sharePassword;
@@ -367,6 +451,7 @@ app.post('/api/videos/generate', requireHostAuth, async (req: AuthenticatedReque
   }
 
   const hostUserId = req.hostUserId!;
+  const hostUser = await db.findUserById(hostUserId);
   const videoId = crypto.randomUUID();
   const shareSlug = generateShareSlug();
   const jobId = crypto.randomUUID();
@@ -379,6 +464,8 @@ app.post('/api/videos/generate', requireHostAuth, async (req: AuthenticatedReque
     id: videoId,
     hostUserId,
     shareSlug,
+    title: input.optional?.videoTitle,
+    senderDisplayName: hostUser?.name,
     input,
     originalMessageSha256: exactOriginalSha,
     sharePasswordHash,
@@ -464,6 +551,11 @@ app.post('/api/videos/generate', requireHostAuth, async (req: AuthenticatedReque
   })();
 });
 
+app.get('/api/jobs/active', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const jobs = await db.listActiveJobs(req.hostUserId!);
+  res.json({ jobs });
+});
+
 app.get('/api/jobs/:jobId', requireHostAuth, async (req: AuthenticatedRequest, res) => {
   const job = await db.getRenderJob(String(req.params.jobId));
   if (!job || job.hostUserId !== req.hostUserId) {
@@ -527,6 +619,7 @@ app.post('/api/videos/prepare-client', requireHostAuth, async (req: Authenticate
   }
 
   const hostUserId = req.hostUserId!;
+  const hostUser = await db.findUserById(hostUserId);
   const videoId = crypto.randomUUID();
   const shareSlug = generateShareSlug();
   const renderToken = crypto.randomUUID();
@@ -538,6 +631,8 @@ app.post('/api/videos/prepare-client', requireHostAuth, async (req: Authenticate
     id: videoId,
     hostUserId,
     shareSlug,
+    title: input.optional?.videoTitle,
+    senderDisplayName: hostUser?.name,
     input,
     originalMessageSha256: exactOriginalSha,
     sharePasswordHash,
@@ -958,7 +1053,8 @@ app.post('/api/videos/:videoId/versions/:versionId/activate', requireHostAuth, a
 // ---------------- HOST LIBRARY & VIDEO MEDIA ACCESS ----------------
 
 app.get('/api/library', requireHostAuth, async (req: AuthenticatedRequest, res) => {
-  const videos = await db.listHostLibraryVideos(req.hostUserId!);
+  const includeAll = req.query.includeAll === 'true';
+  const videos = await db.listHostLibraryVideos(req.hostUserId!, includeAll);
   res.json({ videos });
 });
 
@@ -968,12 +1064,45 @@ app.get('/api/videos/:videoId', requireHostAuth, async (req: AuthenticatedReques
     res.status(404).json({ error: 'Video not found' });
     return;
   }
-  const dto = await db.toVideoDTO(video);
+  const dto = await db.toVideoDTO(video, true);
   if (!dto) {
-    res.status(404).json({ error: 'No rendered versions yet' });
+    res.status(404).json({ error: 'Video unavailable' });
     return;
   }
   res.json({ video: dto });
+});
+
+app.patch('/api/videos/:videoId/meta', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videoId = String(req.params.videoId);
+  const { title } = req.body as { title?: string };
+  if (!title || !title.trim()) {
+    res.status(400).json({ error: 'Video title is required.' });
+    return;
+  }
+  const ok = await db.updateVideoTitle(videoId, req.hostUserId!, title);
+  if (!ok) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/videos/:videoId/duplicate', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videoId = String(req.params.videoId);
+  const video = await db.getVideoById(videoId);
+  if (!video || video.host_user_id !== req.hostUserId) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  const input = db.getVideoInput(video);
+  input.originalMessage = video.original_message;
+  const draft = await db.upsertDraft({
+    hostUserId: req.hostUserId!,
+    title: `${video.title || video.recipient_name} (Copy)`,
+    stepIndex: 0,
+    input,
+  });
+  res.status(201).json({ draft });
 });
 
 /**
@@ -988,6 +1117,56 @@ app.delete('/api/videos/:videoId/library', requireHostAuth, async (req: Authenti
     return;
   }
   res.json({ ok: true, shareStillActive: true });
+});
+
+/**
+ * Permanent delete with confirmation: removes DB record & share link.
+ */
+app.delete('/api/videos/:videoId', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videoId = String(req.params.videoId);
+  const ok = await db.deleteVideoPermanently(videoId, req.hostUserId!);
+  if (!ok) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+app.patch('/api/videos/:videoId/share-settings', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videoId = String(req.params.videoId);
+  const { shareActive, shareExpiresAt, allowDownload, includeSenderInShare } = req.body as {
+    shareActive?: boolean;
+    shareExpiresAt?: string | null;
+    allowDownload?: boolean;
+    includeSenderInShare?: boolean;
+  };
+  const ok = await db.updateShareSettings(videoId, req.hostUserId!, {
+    shareActive,
+    shareExpiresAt,
+    allowDownload,
+    includeSenderInShare,
+  });
+  if (!ok) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  const updated = await db.getVideoById(videoId);
+  res.json({ video: updated ? await db.toVideoDTO(updated, true) : null });
+});
+
+app.get('/api/videos/:videoId/share-stats', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const videoId = String(req.params.videoId);
+  const video = await db.getVideoById(videoId);
+  if (!video || video.host_user_id !== req.hostUserId) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  const logs = await db.listShareAccessLogs(videoId, 25);
+  res.json({
+    shareAccessCount: Number(video.share_access_count ?? 0),
+    lastAccessedAt: video.last_accessed_at ?? null,
+    logs,
+  });
 });
 
 app.patch('/api/videos/:videoId/share-password', requireHostAuth, async (req: AuthenticatedRequest, res) => {
@@ -1064,7 +1243,11 @@ app.get('/api/share/:slug/meta', async (req, res) => {
   const slug = String(req.params.slug);
   const video = await db.getVideoByShareSlug(slug);
   if (!video || Number(video.share_active) !== 1) {
-    res.status(404).json({ error: 'Shared video not found' });
+    res.status(404).json({ error: 'Shared video not found or revoked' });
+    return;
+  }
+  if (isShareExpired(video.share_expires_at)) {
+    res.status(410).json({ error: 'This shared video link has expired.', shareExpired: true });
     return;
   }
 
@@ -1088,12 +1271,18 @@ app.get('/api/share/:slug/meta', async (req, res) => {
   const dto = db.toVersionDTO(activeVer);
   const welcomeMessage =
     video.ui_language === 'ta' ? dto.analysis.welcomeMessageTa : dto.analysis.welcomeMessageEn;
+  const allowDownload = Number(video.allow_download ?? 1) === 1;
+  const includeSender = Number(video.include_sender_in_share ?? 0) === 1;
 
   res.json({
     shareSlug: slug,
     requiresPassword: true,
     authenticated: true,
+    allowDownload,
+    expiresAt: video.share_expires_at ?? null,
     recipientName: video.recipient_name,
+    senderName: includeSender ? video.sender_display_name || null : null,
+    originalMessage: video.original_message,
     occasion: video.occasion,
     uiLanguage: video.ui_language,
     welcomeMessage,
@@ -1109,7 +1298,7 @@ app.get('/api/share/:slug/meta', async (req, res) => {
 app.post('/api/share/:slug/unlock', async (req, res) => {
   const slug = String(req.params.slug);
   const clientIp = req.ip || 'unknown';
-  if (!checkUnlockRateLimit(`${clientIp}:${slug}`)) {
+  if (!checkRateLimit(`unlock:${clientIp}:${slug}`, 15, 5 * 60 * 1000)) {
     res.status(429).json({ error: 'Too many password attempts. Please wait a few minutes and try again.' });
     return;
   }
@@ -1119,12 +1308,22 @@ app.post('/api/share/:slug/unlock', async (req, res) => {
     res.status(404).json({ error: 'Shared video not found' });
     return;
   }
+  if (isShareExpired(video.share_expires_at)) {
+    res.status(410).json({ error: 'This shared video link has expired.' });
+    return;
+  }
+
+  const ipFingerprint = hashClientIp(clientIp);
+  const uaHint = (req.get('user-agent') || '').slice(0, 80);
 
   const { password } = req.body as { password?: string };
   if (!password || !verifyPassword(password, video.share_password_hash)) {
+    void db.recordShareAccess(video.id, 'failed_password', ipFingerprint, uaHint).catch(() => undefined);
     res.status(401).json({ error: 'Incorrect password' });
     return;
   }
+
+  void db.recordShareAccess(video.id, 'unlocked', ipFingerprint, uaHint).catch(() => undefined);
 
   const cookieName = getShareCookieName(slug);
   const token = signSessionToken(
@@ -1149,6 +1348,10 @@ app.get('/api/share/:slug/video', async (req, res) => {
     res.status(404).json({ error: 'Shared video not found' });
     return;
   }
+  if (isShareExpired(video.share_expires_at)) {
+    res.status(410).json({ error: 'This shared video link has expired.' });
+    return;
+  }
 
   if (!isShareUnlockedForRequest(req, slug, Number(video.password_version))) {
     res.status(401).json({ error: 'Password authentication required to access this video' });
@@ -1171,9 +1374,17 @@ app.get('/api/share/:slug/download', async (req, res) => {
     res.status(404).json({ error: 'Shared video not found' });
     return;
   }
+  if (isShareExpired(video.share_expires_at)) {
+    res.status(410).json({ error: 'This shared video link has expired.' });
+    return;
+  }
 
   if (!isShareUnlockedForRequest(req, slug, Number(video.password_version))) {
     res.status(401).json({ error: 'Password authentication required to download this video' });
+    return;
+  }
+  if (Number(video.allow_download ?? 1) === 0) {
+    res.status(403).json({ error: 'Downloading has been disabled by the sender.' });
     return;
   }
 
@@ -1182,6 +1393,10 @@ app.get('/api/share/:slug/download', async (req, res) => {
     res.status(404).json({ error: 'Video file unavailable' });
     return;
   }
+
+  const ipFingerprint = hashClientIp(req.ip || 'unknown');
+  const uaHint = (req.get('user-agent') || '').slice(0, 80);
+  void db.recordShareAccess(video.id, 'downloaded', ipFingerprint, uaHint).catch(() => undefined);
 
   const fname = `surprise-for-${sanitizeDownloadFilename(video.recipient_name)}.mp4`;
   await streamStoredMp4(req, res, activeVer.video_storage_key, fname);

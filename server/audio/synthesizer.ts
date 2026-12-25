@@ -178,6 +178,9 @@ export function synthesizeSoundtrackWav(params: {
   durationSeconds: number;
   volume: number;
   includeSfx: boolean;
+  sfxVolume?: number;
+  fadeInSec?: number;
+  fadeOutSec?: number;
   cueTimesSeconds: number[];
   endingStartSeconds: number;
   seed: number;
@@ -322,7 +325,8 @@ export function synthesizeSoundtrackWav(params: {
   }
 
   // 4. Optional subtle emotional SFX (soft chime shimmer at scene transitions & ending reveal)
-  if (params.includeSfx) {
+  const sfxGain = typeof params.sfxVolume === 'number' ? Math.max(0, Math.min(1.5, params.sfxVolume)) : 1.0;
+  if (params.includeSfx && sfxGain > 0.01) {
     const cues = [...params.cueTimesSeconds, params.endingStartSeconds];
     for (let cIdx = 0; cIdx < cues.length; cIdx++) {
       const cueSec = cues[cIdx];
@@ -337,7 +341,11 @@ export function synthesizeSoundtrackWav(params: {
         for (let i = startIdx; i < endIdx; i++) {
           const dt = (i - startIdx) / SAMPLE_RATE;
           const env = Math.min(1, dt / 0.03) * Math.exp(-dt * (isEnding ? 1.5 : 2.8));
-          const sig = (Math.sin(2 * Math.PI * freq * dt) * 0.8 + Math.sin(4 * Math.PI * freq * dt) * 0.2) * env * (isEnding ? 0.08 : 0.045);
+          const sig =
+            (Math.sin(2 * Math.PI * freq * dt) * 0.8 + Math.sin(4 * Math.PI * freq * dt) * 0.2) *
+            env *
+            (isEnding ? 0.08 : 0.045) *
+            sfxGain;
           left[i] += sig * (idx % 2 === 0 ? 0.8 : 0.45);
           right[i] += sig * (idx % 2 === 0 ? 0.45 : 0.8);
         }
@@ -356,14 +364,16 @@ export function synthesizeSoundtrackWav(params: {
     right[i] = right[i] * 0.86 + wetR;
   }
 
-  // 6. Smooth fade-in (1.0s), smooth fade-out (2.0s), peak normalization & soft limiter
-  const fadeInSamples = Math.min(totalSamples, Math.floor(1.0 * SAMPLE_RATE));
-  const fadeOutSamples = Math.min(totalSamples, Math.floor(2.0 * SAMPLE_RATE));
+  // 6. Configurable smooth fade-in / fade-out, peak normalization & soft limiter
+  const fadeInSec = Math.max(0, Math.min(5, params.fadeInSec ?? 1.0));
+  const fadeOutSec = Math.max(0, Math.min(6, params.fadeOutSec ?? 2.0));
+  const fadeInSamples = Math.min(totalSamples, Math.floor(fadeInSec * SAMPLE_RATE));
+  const fadeOutSamples = Math.min(totalSamples, Math.floor(fadeOutSec * SAMPLE_RATE));
   let peak = 0.001;
   for (let i = 0; i < totalSamples; i++) {
     let f = 1;
-    if (i < fadeInSamples) f *= i / fadeInSamples;
-    if (i > totalSamples - fadeOutSamples) f *= (totalSamples - i) / fadeOutSamples;
+    if (fadeInSamples > 0 && i < fadeInSamples) f *= i / fadeInSamples;
+    if (fadeOutSamples > 0 && i > totalSamples - fadeOutSamples) f *= (totalSamples - i) / fadeOutSamples;
     left[i] *= f * masterGain;
     right[i] *= f * masterGain;
     const m = Math.max(Math.abs(left[i]), Math.abs(right[i]));

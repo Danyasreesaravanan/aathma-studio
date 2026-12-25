@@ -145,6 +145,9 @@ export interface HumanRecipe {
   eyebrowHeight: number;
   stubbleAmount: number;
   glasses: string | null;
+  hat: string | null;
+  beard: string | null;
+  moustache: string | null;
   outfit: string | null;
   top: string | null;
   bottom: string | null;
@@ -185,6 +188,9 @@ const INFLATE: Record<string, number> = {
   top: 0.05,
   outfit: 0.03,
   bottom: 0.02,
+  hat: 0.02,
+  beard: 0.008,
+  moustache: 0.008,
 };
 
 const TONGUE_TINT = 0x7a5a5a;
@@ -1850,7 +1856,7 @@ export function buildHumanRecipeFromSpec(params: {
     african: 0.14 + skinTone * 0.22,
   };
 
-  // Hair selection: map explicit hairStyle presets cleanly
+  // Hair selection: map explicit hairStyle presets cleanly to bundled MakeHuman assets
   let hairStyle = 'short02';
   switch (spec.hairStyle) {
     case 'long_flowing':
@@ -1864,6 +1870,27 @@ export function buildHumanRecipeFromSpec(params: {
       break;
     case 'curly_bob':
       hairStyle = 'toigo_curled_under_bob';
+      break;
+    case 'blunt_bob_bangs':
+      hairStyle = 'toigo_blunt_bob_with_bangs';
+      break;
+    case 'straight_bangs':
+      hairStyle = 'cortu_straight_bangs';
+      break;
+    case 'inverted_bob':
+      hairStyle = 'toigo_inverted_bob';
+      break;
+    case 'sleek_bob':
+      hairStyle = 'bob02';
+      break;
+    case 'afro_curls':
+      hairStyle = 'afro01';
+      break;
+    case 'textured_crop':
+      hairStyle = 'culturalibre_hair_05';
+      break;
+    case 'shaggy_layers':
+      hairStyle = 'faydaen_hair_1';
       break;
     case 'short_tapered':
       hairStyle = isFeminine ? 'toigo_curled_under_bob' : 'short02';
@@ -1891,6 +1918,30 @@ export function buildHumanRecipeFromSpec(params: {
   switch (spec.outfitStyle) {
     case 'traditional_saree':
       outfit = 'mindfront_kimono';
+      break;
+    case 'tiered_ethnic_dress':
+      outfit = 'toigo_dress_with_tiered_skirt';
+      break;
+    case 'lace_ruffle_dress':
+      outfit = 'toigo_bodice_dress_with_lace_ruffle_skirt';
+      break;
+    case 'evening_gown':
+      outfit = 'toigo_keyhole_neck_dress';
+      break;
+    case 'turtleneck_skirt':
+      top = 'toigo_turtleneck_halter_top';
+      bottom = 'toigo_long_full_skirt';
+      break;
+    case 'modern_jacket_suit':
+      outfit = isFeminine ? 'female_casualsuit02' : 'male_casualsuit04';
+      break;
+    case 'streetwear_casual':
+      top = 'toigo_fisherman_sweater';
+      bottom = 'cortu_cargo_pants';
+      break;
+    case 'festive_sherwani':
+      top = 'rehmanpolanski_viking_tunic';
+      bottom = 'toigo_harem_pants';
       break;
     case 'midi_halter_dress':
       outfit = 'toigo_halter_dress_midi';
@@ -1987,6 +2038,40 @@ export function buildHumanRecipeFromSpec(params: {
   const face = spec.faceModifiers ? { ...spec.faceModifiers } : {};
   const patchHash = spec.facePhotoPatchUrl ? quickStringHash(spec.facePhotoPatchUrl) : null;
 
+  const glassesId =
+    spec.eyewearStyle && spec.eyewearStyle !== 'none'
+      ? spec.eyewearStyle === 'black_frames'
+        ? 'spamrakuen_tbm_glasses_frames_01'
+        : spec.eyewearStyle === 'red_frames'
+          ? 'spamrakuen_sagerfrogs_glasses_01'
+          : spec.eyewearStyle === 'half_rim'
+            ? 'spamrakuen_sagerfrogs_glasses_02'
+            : spec.eyewearStyle === 'rimless'
+              ? 'spamrakuen_sagerfrogs_glasses_03'
+              : 'toigo_round_glasses_leopard'
+      : spec.hasGlasses
+        ? 'spamrakuen_sagerfrogs_glasses_01'
+        : null;
+
+  const hatId =
+    spec.hatStyle === 'fedora'
+      ? 'fedora01'
+      : spec.hatStyle === 'fedora_tilted'
+        ? 'fedora_cocked'
+        : spec.hatStyle === 'cloche'
+          ? 'aethelraed_unraed_cloche_hat'
+          : null;
+
+  const beardId =
+    spec.beardStyle === 'short_beard'
+      ? 'beard_short'
+      : spec.beardStyle === 'goatee'
+        ? 'beard_goatee'
+        : spec.beardStyle === 'stubble'
+          ? 'paint_stubble'
+          : null;
+  const moustacheId = spec.beardStyle === 'moustache' ? 'rehmanpolanski_moustache_viking' : null;
+
   const coreSig = JSON.stringify({
     gender,
     age,
@@ -1999,7 +2084,10 @@ export function buildHumanRecipeFromSpec(params: {
     hairColor,
     stubbleAmount,
     eyebrowHeight: spec.eyebrowHeight ?? (isFeminine ? 0.85 : 0.72),
-    glasses: spec.hasGlasses ? 'spamrakuen_sagerfrogs_glasses_01' : null,
+    glasses: glassesId,
+    hat: hatId,
+    beard: beardId,
+    moustache: moustacheId,
     outfit,
     top,
     bottom,
@@ -2026,7 +2114,10 @@ export function buildHumanRecipeFromSpec(params: {
     eyebrows: 'eyebrow001',
     eyebrowHeight: spec.eyebrowHeight ?? (isFeminine ? 0.85 : 0.72),
     stubbleAmount,
-    glasses: spec.hasGlasses ? 'spamrakuen_sagerfrogs_glasses_01' : null,
+    glasses: glassesId,
+    hat: hatId,
+    beard: beardId,
+    moustache: moustacheId,
     outfit,
     top,
     bottom,
@@ -2070,6 +2161,9 @@ export function buildHumanVRMArrayBuffer(
       ['shoes', recipe.shoes],
     ];
     if (recipe.glasses) slotIds.push(['glasses', recipe.glasses]);
+    if (recipe.hat) slotIds.push(['hat', recipe.hat]);
+    if (recipe.beard) slotIds.push(['beard', recipe.beard]);
+    if (recipe.moustache) slotIds.push(['moustache', recipe.moustache]);
     if (recipe.outfit) slotIds.push(['outfit', recipe.outfit]);
     if (recipe.top) slotIds.push(['top', recipe.top]);
     if (recipe.bottom) slotIds.push(['bottom', recipe.bottom]);

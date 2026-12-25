@@ -100,6 +100,21 @@ async function main() {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
     assert.equal(overflow, false, 'Mobile viewport should not overflow horizontally');
 
+    // Verify 7-Step Creation Wizard navigation & zero mobile overflow across Steps 1 -> 5
+    await page.type('textarea', 'Smoke test love note for wizard step verification ❤️');
+    await page.type('input[placeholder*="Ananya"], input[placeholder*="அனன்யா"]', 'Priya');
+    for (const stepPrefix of ['2.', '3.', '4.', '5.']) {
+      await page.evaluate((prefix) => {
+        const btns = Array.from(document.querySelectorAll('button'));
+        btns.find((b) => b.textContent?.trim().startsWith(prefix))?.click();
+      }, stepPrefix);
+      await new Promise((r) => setTimeout(r, 150));
+      const stepOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 2
+      );
+      assert.equal(stepOverflow, false, `Wizard step ${stepPrefix} must not overflow at 390px`);
+    }
+
     // Verify the ₹0 Architecture & Hosting navbar button has been removed cleanly
     const hasArchitectureBtn = await page.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('header button'));

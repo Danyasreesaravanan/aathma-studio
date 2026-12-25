@@ -49,9 +49,6 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const active = video.activeVersion;
-  const streamUrl = getHostStreamUrl(video.id, active.id);
-  const thumbUrl = getHostThumbUrl(video.id, active.id);
-  const downloadUrl = getHostDownloadUrl(video.id, active.id);
 
   const handleFullRegen = async () => {
     setError(null);
@@ -69,6 +66,45 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
       setBusy(false);
     }
   };
+
+  if (!active) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-12 text-center">
+        <h2 className="font-display text-2xl font-bold text-[#261642]">
+          {video.title || video.recipientName}
+        </h2>
+        <p className="mt-2 text-sm text-[#6b5392]">
+          {video.latestJobError ||
+            `Status: ${video.latestJobStatus || 'Draft / Processing'} — no completed version rendered yet.`}
+        </p>
+        {error && (
+          <p className="mt-3 text-xs text-rose-700">{error}</p>
+        )}
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleFullRegen()}
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#a855f7] px-5 py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-50"
+          >
+            <RefreshCw className="h-4 w-4" />
+            <span>{t.workspace.fullRegenBtn}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenLibrary}
+            className="rounded-xl border border-violet-300 bg-white px-4 py-2.5 text-sm font-medium text-[#261642]"
+          >
+            {t.workspace.openLibraryBtn}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const streamUrl = getHostStreamUrl(video.id, active.id);
+  const thumbUrl = getHostThumbUrl(video.id, active.id);
+  const downloadUrl = getHostDownloadUrl(video.id, active.id);
 
   const handleSelectiveRegen = async (patch: Partial<SceneVisualSettings>, label?: string) => {
     setError(null);

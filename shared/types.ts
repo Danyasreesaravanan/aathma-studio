@@ -1,7 +1,9 @@
 export type UILanguage = 'en' | 'ta';
 
-export type VideoFormat = '9:16' | '16:9' | '1:1';
+export type VideoFormat = '9:16' | '16:9' | '1:1' | '4:5';
 export type VideoQuality = '720p' | '1080p' | '4k';
+export type PlatformPresetId = 'custom' | 'youtube' | 'instagram_reels' | 'instagram_stories' | 'whatsapp_status' | 'facebook';
+export type DurationPreset = 'auto' | 'short' | 'medium' | 'long' | 'custom';
 
 export type RelationshipType =
   | 'Partner'
@@ -123,7 +125,17 @@ export type AnimationStyle =
   | 'velvet_film_grain'
   | 'dreamy_heart_bokeh'
   | 'royal_filigree_frame'
-  | 'petal_storm_romance';
+  | 'petal_storm_romance'
+  | 'romantic_cinematic'
+  | 'emotional_storytelling'
+  | 'fantasy_animation'
+  | 'dreamy_atmosphere'
+  | 'cartoon_animation'
+  | 'anime_inspired'
+  | 'realistic_3d'
+  | 'watercolor_animation'
+  | 'minimalist_animation'
+  | 'traditional_indian_art';
 
 export type ColorPaletteId =
   | 'rose_amber'
@@ -300,7 +312,14 @@ export interface CharacterAppearanceSpec {
     | 'curly_bob'
     | 'short_tapered'
     | 'side_parted'
-    | 'messy_waves';
+    | 'messy_waves'
+    | 'afro_curls'
+    | 'blunt_bob_bangs'
+    | 'straight_bangs'
+    | 'inverted_bob'
+    | 'sleek_bob'
+    | 'textured_crop'
+    | 'shaggy_layers';
   hairColorHex: string;
   outfitStyle:
     | 'flowing_dress'
@@ -314,7 +333,14 @@ export interface CharacterAppearanceSpec {
     | 'smart_polo_pants'
     | 'festive_kurta'
     | 'hoodie_casual'
-    | 'casual_tee_pants';
+    | 'casual_tee_pants'
+    | 'lace_ruffle_dress'
+    | 'tiered_ethnic_dress'
+    | 'evening_gown'
+    | 'modern_jacket_suit'
+    | 'streetwear_casual'
+    | 'turtleneck_skirt'
+    | 'festive_sherwani';
   outfitPrimaryHex: string;
   outfitAccentHex: string;
   eyeColorHex: string;
@@ -323,6 +349,13 @@ export interface CharacterAppearanceSpec {
   ageYears?: number;
   stubbleAmount?: number;
   eyebrowHeight?: number;
+  eyewearStyle?: 'none' | 'black_frames' | 'red_frames' | 'half_rim' | 'rimless' | 'round_tinted';
+  hatStyle?: 'none' | 'fedora' | 'fedora_tilted' | 'cloche';
+  beardStyle?: 'none' | 'stubble' | 'short_beard' | 'goatee' | 'moustache';
+  defaultExpression?: FacialExpressionType | 'auto';
+  poseStyle?: 'auto' | 'standing_warm' | 'close_affectionate' | 'relaxed_casual' | 'graceful_formal';
+  animationPreference?: 'auto' | 'gentle_subtle' | 'expressive_dynamic' | 'story_focused';
+  presetId?: string;
   faceModifiers?: Record<string, number>;
   facePhotoPatchUrl?: string;
   lockedFromPhoto?: boolean;
@@ -365,11 +398,41 @@ export interface VideoQualityReport {
   validatedAt: string;
 }
 
+export interface VoiceNarrationConfig {
+  enabled: boolean;
+  language: 'en' | 'ta';
+  gender: 'female' | 'male';
+  tone: 'warm' | 'gentle' | 'romantic' | 'inspirational' | 'calm';
+  speed: number;
+  volume: number;
+  narrationSource: 'dialogues_only' | 'custom_script' | 'browser_preview';
+  customScript?: string;
+  enableLipSync: boolean;
+}
+
+export interface VoiceCapabilities {
+  serverSynthesisAvailable: boolean;
+  providerLabel: string;
+  supportedLanguages: Array<'en' | 'ta'>;
+  browserPreviewSupported: boolean;
+  note: string;
+}
+
 export interface OptionalPersonalization {
   recipientAge?: string;
   senderGender?: 'unspecified' | 'female' | 'male' | 'non_binary';
   recipientGender?: 'unspecified' | 'female' | 'male' | 'non_binary';
   appearanceOrCharacter?: string;
+  personalMemories?: string;
+  specialMoments?: string;
+  favouritePlaces?: string;
+  importantDates?: string;
+  personalNicknames?: string;
+  sharedExperiences?: string;
+  recipientSpecialDetails?: string;
+  videoTitle?: string;
+  platformPreset?: PlatformPresetId;
+  durationPreset?: DurationPreset;
   preferredVisualStyle?: AnimationStyle | 'auto';
   preferredEnvironment?: VisualEnvironment | 'auto';
   preferredPalette?: ColorPaletteId | 'auto';
@@ -384,6 +447,7 @@ export interface OptionalPersonalization {
     sender?: CharacterAppearanceSpec;
     recipient?: CharacterAppearanceSpec;
   };
+  voiceNarration?: VoiceNarrationConfig;
   extraPersonalContext?: string;
 }
 
@@ -403,7 +467,10 @@ export interface VideoInputPayload {
   durationSeconds?: number | 'auto';
   musicTrack?: MusicTrackId | 'auto';
   musicVolume?: number; // 0..1
+  musicFadeInSec?: number;
+  musicFadeOutSec?: number;
   includeSfx?: boolean;
+  sfxVolume?: number;
 }
 
 export interface MessageSegment {
@@ -465,7 +532,10 @@ export interface SceneVisualSettings {
   lighting: LightingMood;
   musicTrack: MusicTrackId;
   musicVolume: number;
+  musicFadeInSec?: number;
+  musicFadeOutSec?: number;
   includeSfx: boolean;
+  sfxVolume?: number;
   seed: number;
   animationCategory?: AnimationCategory;
   characterStyle?: CharacterVisualStyle;
@@ -474,6 +544,8 @@ export interface SceneVisualSettings {
   characterDNA?: CharacterIdentityDNA;
   storyboard?: SceneBeat[];
   instructionReport?: InstructionFeasibilityReport;
+  voiceNarration?: VoiceNarrationConfig;
+  lipSyncFrames?: number[];
 }
 
 export interface IntegrityVerification {
@@ -525,9 +597,27 @@ export interface VideoVersionDTO {
   isActive: boolean;
 }
 
+export interface VideoDraftDTO {
+  id: string;
+  title: string;
+  stepIndex: number;
+  input: VideoInputPayload;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShareAccessLogDTO {
+  id: string;
+  eventType: 'unlocked' | 'failed_password' | 'downloaded';
+  ipFingerprint: string;
+  userAgentHint: string;
+  createdAt: string;
+}
+
 export interface VideoRecordDTO {
   id: string;
   shareSlug: string;
+  title?: string;
   recipientName: string;
   relationship: string;
   purpose: string;
@@ -537,10 +627,18 @@ export interface VideoRecordDTO {
   uiLanguage: UILanguage;
   inHostLibrary: boolean;
   shareActive: boolean;
+  shareExpiresAt?: string | null;
+  allowDownload: boolean;
+  includeSenderInShare?: boolean;
+  senderDisplayName?: string | null;
+  shareAccessCount: number;
+  lastAccessedAt?: string | null;
   hasPassword: boolean;
+  latestJobStatus?: RenderJobStatus['status'] | null;
+  latestJobError?: string | null;
   createdAt: string;
   updatedAt: string;
-  activeVersion: VideoVersionDTO;
+  activeVersion: VideoVersionDTO | null;
   versions: VideoVersionDTO[];
 }
 
@@ -548,7 +646,13 @@ export interface RecipientShareMeta {
   shareSlug: string;
   requiresPassword: boolean;
   authenticated: boolean;
+  shareRevoked?: boolean;
+  shareExpired?: boolean;
+  expiresAt?: string | null;
+  allowDownload?: boolean;
   recipientName?: string;
+  senderName?: string | null;
+  originalMessage?: string;
   occasion?: string;
   uiLanguage?: UILanguage;
   welcomeMessage?: string;
@@ -571,5 +675,6 @@ export interface SystemCapabilities {
   browserExecutableFound: boolean;
   serverRenderAvailable?: boolean;
   ollamaAvailable: boolean;
+  voiceTts?: VoiceCapabilities;
   disclosures: string[];
 }

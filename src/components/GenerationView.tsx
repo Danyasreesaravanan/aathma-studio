@@ -232,7 +232,12 @@ export const GenerationView: React.FC<GenerationViewProps> = ({
                 <span className="font-semibold text-violet-700">
                   {job?.stageLabel || t.progress.stages.analyzing}
                 </span>
-                <span className="font-mono text-[#432c68]">{job?.progressPercent ?? 5}%</span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full border border-violet-300 bg-violet-100 px-2 py-0.5 text-[10px] font-bold uppercase text-violet-900">
+                    {job?.status || 'queued'}
+                  </span>
+                  <span className="font-mono text-[#432c68]">{job?.progressPercent ?? 5}%</span>
+                </div>
               </div>
               <div className="h-3 w-full overflow-hidden rounded-full bg-violet-100">
                 <div
@@ -241,11 +246,60 @@ export const GenerationView: React.FC<GenerationViewProps> = ({
                 />
               </div>
               {job?.totalFrames && (
-                <div className="mt-1.5 text-right font-mono text-[11px] text-[#6b5392]">
-                  Frame {job.currentFrame ?? 0} / {job.totalFrames}
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6b5392]">
+                  <span>
+                    {!clientPlan
+                      ? 'Server background render continues even if you browse My Videos.'
+                      : 'Keep tab open while local WebCodecs finishes.'}
+                  </span>
+                  <span className="font-mono">
+                    Frame {job.currentFrame ?? 0} / {job.totalFrames}
+                  </span>
                 </div>
               )}
             </div>
+
+            {(clientPlan?.settings.storyboard?.length || 0) > 0 && (
+              <div className="rounded-2xl border border-violet-200 bg-white/80 p-3.5">
+                <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-violet-900">
+                  <span>Scene-Level Render Progress</span>
+                  <span>{clientPlan!.settings.storyboard!.length} Scenes</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {clientPlan!.settings.storyboard!.map((beat, idx) => {
+                    const frameFrac =
+                      job?.totalFrames && job.totalFrames > 0
+                        ? (job.currentFrame ?? 0) / job.totalFrames
+                        : (job?.progressPercent ?? 0) / 100;
+                    const sceneDone = job?.status === 'completed' || frameFrac >= beat.endFraction - 0.01;
+                    const sceneActive =
+                      !sceneDone &&
+                      frameFrac >= beat.startFraction &&
+                      (job?.status === 'rendering_frames' || job?.status === 'encoding_video');
+                    return (
+                      <div
+                        key={beat.sceneIndex}
+                        className={`rounded-xl border px-2.5 py-1.5 text-[10px] font-medium ${
+                          sceneDone
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                            : sceneActive
+                              ? 'border-violet-500 bg-violet-100 font-bold text-violet-900'
+                              : 'border-violet-200 bg-violet-50/40 text-[#7d67a1]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span>Scene {idx + 1}</span>
+                          <span>{sceneDone ? 'Done' : sceneActive ? 'Active' : 'Queued'}</span>
+                        </div>
+                        <div className="truncate text-[9px] opacity-80">
+                          {beat.characterAction.replace(/_/g, ' ')}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {pollError && (
               <div className="text-xs text-violet-700">Connection hiccup while polling: {pollError}</div>

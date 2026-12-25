@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { Copy, Check, KeyRound, Lock, Globe, AlertTriangle, X, ExternalLink } from 'lucide-react';
-import type { SystemCapabilities, UILanguage, VideoRecordDTO } from '../../shared/types';
+import React, { useEffect, useState } from 'react';
+import { Copy, Check, KeyRound, Lock, Globe, AlertTriangle, X, ExternalLink, ShieldCheck, Activity, Calendar } from 'lucide-react';
+import type { ShareAccessLogDTO, SystemCapabilities, UILanguage, VideoRecordDTO } from '../../shared/types';
 import { getI18n } from '../../shared/i18n';
-import { updateSharePassword } from '../api/client';
+import { getShareStats, updateSharePassword, updateShareSettings } from '../api/client';
 
 interface ShareModalProps {
   open: boolean;
@@ -10,6 +10,7 @@ interface ShareModalProps {
   video: VideoRecordDTO | null;
   knownPlainPassword?: string | null;
   onPasswordUpdated: (newPassword: string) => void;
+  onVideoUpdated?: (updated: VideoRecordDTO) => void;
   uiLanguage: UILanguage;
   capabilities: SystemCapabilities | null;
   onOpenTransparency: () => void;
@@ -21,6 +22,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   video,
   knownPlainPassword,
   onPasswordUpdated,
+  onVideoUpdated,
   uiLanguage,
   capabilities,
   onOpenTransparency,
@@ -32,7 +34,65 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const [pwSuccess, setPwSuccess] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
 
+  const [shareActive, setShareActive] = useState(true);
+  const [allowDownload, setAllowDownload] = useState(true);
+  const [includeSender, setIncludeSender] = useState(false);
+  const [expiresAtInput, setExpiresAtInput] = useState('');
+  const [savingControls, setSavingControls] = useState(false);
+  const [controlsSaved, setControlsSaved] = useState(false);
+  const [shareStats, setShareStats] = useState<{
+    shareAccessCount: number;
+    lastAccessedAt: string | null;
+    logs: ShareAccessLogDTO[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!open || !video) return;
+    setShareActive(video.shareActive !== false);
+    setAllowDownload(video.allowDownload !== false);
+    setIncludeSender(Boolean(video.includeSenderInShare));
+    setExpiresAtInput(video.shareExpiresAt ? video.shareExpiresAt.slice(0, 10) : '');
+    setControlsSaved(false);
+    getShareStats(video.id)
+      .then(setShareStats)
+      .catch(() => setShareStats(null));
+  }, [open, video]);
+
   if (!open || !video) return null;
+
+  const handleSaveControls = async (overrides?: {
+    shareActive?: boolean;
+    allowDownload?: boolean;
+    includeSenderInShare?: boolean;
+    shareExpiresAt?: string | null;
+  }) => {
+    setSavingControls(true);
+    setControlsSaved(false);
+    try {
+      const nextActive = overrides?.shareActive ?? shareActive;
+      const nextDownload = overrides?.allowDownload ?? allowDownload;
+      const nextSender = overrides?.includeSenderInShare ?? includeSender;
+      const expStr =
+        overrides?.shareExpiresAt !== undefined
+          ? overrides.shareExpiresAt
+          : expiresAtInput
+            ? `${expiresAtInput}T23:59:59.000Z`
+            : null;
+      const res = await updateShareSettings(video.id, {
+        shareActive: nextActive,
+        allowDownload: nextDownload,
+        includeSenderInShare: nextSender,
+        shareExpiresAt: expStr,
+      });
+      if (res.video && onVideoUpdated) {
+        onVideoUpdated(res.video);
+      }
+      setControlsSaved(true);
+      setTimeout(() => setControlsSaved(false), 3000);
+    } finally {
+      setSavingControls(false);
+    }
+  };
 
   const base =
     capabilities?.publicBaseUrl ||
@@ -203,6 +263,125 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               </button>
             </div>
           </form>
+
+          {/* Share Security, Revocation, Expiration, Download & Access Logs */}
+          <div className="mt-5 rounded-2xl border border-violet-300 bg-violet-50/75 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#261642]">
+                <ShieldCheck className="h-4 w-4 text-violet-700" />
+                <span>Access Controls & Privacy</span>
+              </div>
+              {controlsSaved && <span className="text-[11px] font-semibold text-emerald-700">Saved</span>}
+            </div>
+
+            <div className="space-y-2.5 text-xs text-[#261642]">
+              <label className="flex items-center justify-between gap-3">
+                <span>Share Link Active (uncheck to revoke immediately)</span>
+                <input
+                  type="checkbox"
+                  checked={shareActive}
+                  disabled={savingControls}
+                  onChange={(e) => {
+                    const val = e.target.checked;
+                    setShareActive(val);
+                    void handleSaveControls({ shareActive: val });
+                  }}
+                  className="h-4 w-4 accent-violet-700"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3">
+                <span>Allow Recipient to Download MP4</span>
+                <input
+                  type="checkbox"
+                  checked={allowDownload}
+                  disabled={savingControls}
+                  onChange={(e) => {
+                    const val = e.target.checked;
+                    setAllowDownload(val);
+                    void handleSaveControls({ allowDownload: val });
+                  }}
+                  className="h-4 w-4 accent-violet-700"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3">
+                <span>Display My Name as Sender on Surprise Page</span>
+                <input
+                  type="checkbox"
+                  checked={includeSender}
+                  disabled={savingControls}
+                  onChange={(e) => {
+                    const val = e.target.checked;
+                    setIncludeSender(val);
+                    void handleSaveControls({ includeSenderInShare: val });
+                  }}
+                  className="h-4 w-4 accent-violet-700"
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="inline-flex items-center gap-1 font-medium text-[#4c3770]">
+                  <Calendar className="h-3.5 w-3.5 text-violet-700" />
+                  <span>Optional Expiry Date</span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={expiresAtInput}
+                    onChange={(e) => {
+                      const d = e.target.value;
+                      setExpiresAtInput(d);
+                      void handleSaveControls({
+                        shareExpiresAt: d ? `${d}T23:59:59.000Z` : null,
+                      });
+                    }}
+                    className="rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-[11px] text-[#261642]"
+                  />
+                  {expiresAtInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExpiresAtInput('');
+                        void handleSaveControls({ shareExpiresAt: null });
+                      }}
+                      className="rounded-lg border border-violet-300 bg-white px-2 py-1 text-[10px] font-medium text-violet-800 hover:bg-violet-100"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {shareStats && (
+              <div className="mt-3 border-t border-violet-200 pt-2.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-violet-900">
+                  <span className="inline-flex items-center gap-1">
+                    <Activity className="h-3.5 w-3.5 text-violet-700" />
+                    <span>Recipient Visits: {shareStats.shareAccessCount}</span>
+                  </span>
+                  {shareStats.lastAccessedAt && (
+                    <span className="font-normal text-[#6b5392]">
+                      Last viewed {new Date(shareStats.lastAccessedAt).toLocaleDateString()}
+                    </span>
+                  )}
+                </div>
+                {shareStats.logs.length > 0 && (
+                  <ul className="mt-1.5 space-y-1 text-[10px] text-[#523c78]">
+                    {shareStats.logs.slice(0, 4).map((l) => (
+                      <li key={l.id} className="flex justify-between rounded bg-white/80 px-2 py-1">
+                        <span className="font-medium capitalize">
+                          {l.eventType.replace(/_/g, ' ')} · {l.ipFingerprint || l.userAgentHint || 'recipient'}
+                        </span>
+                        <span>{new Date(l.createdAt).toLocaleString()}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Local vs Remote Mode Disclosure */}
           <div

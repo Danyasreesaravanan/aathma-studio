@@ -32,6 +32,7 @@ export const RecipientExperience: React.FC<RecipientExperienceProps> = ({ shareS
   const [meta, setMeta] = useState<RecipientShareMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [unavailableReason, setUnavailableReason] = useState<string | null>(null);
 
   const [password, setPassword] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
@@ -63,8 +64,10 @@ export const RecipientExperience: React.FC<RecipientExperienceProps> = ({ shareS
         setStage('gate');
       }
       setNotFound(false);
-    } catch {
+      setUnavailableReason(null);
+    } catch (err) {
       setNotFound(true);
+      setUnavailableReason(err instanceof Error ? err.message : null);
     } finally {
       setLoading(false);
     }
@@ -202,7 +205,7 @@ export const RecipientExperience: React.FC<RecipientExperienceProps> = ({ shareS
         <div className="relative z-10 max-w-md rounded-3xl border border-violet-300 bg-white/85 p-8 text-center shadow-2xl backdrop-blur-xl">
           <AlertCircle className="mx-auto mb-3 h-10 w-10 text-rose-600" />
           <h1 className="font-display text-2xl font-bold text-[#261642]">{t.recipient.notFoundTitle}</h1>
-          <p className="mt-2 text-sm text-[#5d4684]">{t.recipient.notFoundBody}</p>
+          <p className="mt-2 text-sm text-[#5d4684]">{unavailableReason || t.recipient.notFoundBody}</p>
         </div>
       </div>
     );
@@ -327,6 +330,11 @@ export const RecipientExperience: React.FC<RecipientExperienceProps> = ({ shareS
             <h1 className="mt-2 font-display text-4xl font-bold text-[#261642] sm:text-6xl">
               {meta.recipientName}
             </h1>
+            {meta.senderName && (
+              <p className="mt-2 text-xs font-semibold tracking-wide text-violet-800">
+                From {meta.senderName}
+              </p>
+            )}
 
             <p className="mx-auto mt-6 max-w-xl font-display text-xl italic leading-relaxed text-[#4f2885] sm:text-2xl">
               “{meta.welcomeMessage}”
@@ -453,17 +461,38 @@ export const RecipientExperience: React.FC<RecipientExperienceProps> = ({ shareS
                     </span>
                   </button>
 
-                  <a
-                    href={getRecipientDownloadUrl(shareSlug)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/25 px-3.5 py-2 text-xs font-medium text-violet-100 transition hover:bg-violet-500/35"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>{t.recipient.controls.download}</span>
-                  </a>
+                  {meta.allowDownload !== false && (
+                    <a
+                      href={getRecipientDownloadUrl(shareSlug)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/25 px-3.5 py-2 text-xs font-medium text-violet-100 transition hover:bg-violet-500/35"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>{t.recipient.controls.download}</span>
+                    </a>
+                  )}
                 </div>
               </div>
             </div>
           </div>
+
+          {/* Preserved Original Message Card Alongside Playback */}
+          {meta.originalMessage && (
+            <div className="mt-5 w-full rounded-3xl border border-violet-400/25 bg-[#1e1233]/90 p-5 text-violet-50 shadow-xl backdrop-blur-md">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-0.5 text-[11px] font-medium text-emerald-200">
+                  {t.recipient.originalMessageBadge}
+                </span>
+                {meta.senderName && (
+                  <span className="text-xs font-medium text-violet-300">
+                    With love from {meta.senderName}
+                  </span>
+                )}
+              </div>
+              <p className="whitespace-pre-wrap break-words font-serif text-sm leading-relaxed text-white sm:text-base">
+                {meta.originalMessage}
+              </p>
+            </div>
+          )}
         </div>
       )}
     </div>

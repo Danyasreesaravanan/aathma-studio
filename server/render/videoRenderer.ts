@@ -11,6 +11,7 @@ import { buildVideoQualityReport } from '../../shared/qualityValidator';
 import { computeTimeline, getDimensionsForFormatAndQuality } from '../../shared/videoTiming';
 import type { FrameDrawReport, SceneRenderContext } from '../../shared/sceneRenderer';
 import { synthesizeSoundtrackWav } from '../audio/synthesizer';
+import { synthesizeNarrationWav } from '../audio/voiceSynthesizer';
 import { buildHeadlessRenderHtml } from './renderHtml';
 import { serveHumanStagePage } from './humanAssetsRoute';
 import type {
@@ -85,10 +86,40 @@ export async function renderFullAnimatedVideo(params: {
       durationSeconds: settings.durationSeconds,
       volume: settings.musicVolume,
       includeSfx: settings.includeSfx,
+      sfxVolume: settings.sfxVolume,
+      fadeInSec: settings.musicFadeInSec,
+      fadeOutSec: settings.musicFadeOutSec,
       cueTimesSeconds: cueTimes,
       endingStartSeconds: timeline.endingStartSec,
       seed: settings.seed,
     });
+
+    const voiceWavPath = path.join(tempDir, 'narration.wav');
+    let hasVoiceTrack = false;
+    if (settings.voiceNarration?.enabled && settings.voiceNarration.narrationSource !== 'browser_preview') {
+      const spokenScript =
+        settings.voiceNarration.narrationSource === 'custom_script' && settings.voiceNarration.customScript?.trim()
+          ? settings.voiceNarration.customScript.trim()
+          : (settings.storyboard || [])
+              .map((b) => b.dialogueText)
+              .filter((d): d is string => Boolean(d && d.trim()))
+              .join('. ');
+      if (spokenScript) {
+        const ttsRes = await synthesizeNarrationWav({
+          text: spokenScript,
+          config: settings.voiceNarration,
+          outputWavPath: voiceWavPath,
+          fps,
+          totalFrames,
+        });
+        if (ttsRes.ok) {
+          hasVoiceTrack = true;
+          if (ttsRes.lipSyncFrames) {
+            settings.lipSyncFrames = ttsRes.lipSyncFrames;
+          }
+        }
+      }
+    }
 
     // 3. Render animated frames in Headless Chromium and stream straight to FFmpeg
     onProgress({
@@ -251,27 +282,56 @@ export async function renderFullAnimatedVideo(params: {
       stageLabel: 'Muxing H.264 video & AAC stereo soundtrack...',
     });
 
-    await runFfmpegCommand([
-      '-y',
-      '-i',
-      rawMp4Path,
-      '-i',
-      wavPath,
-      '-map',
-      '0:v:0',
-      '-map',
-      '1:a:0',
-      '-c:v',
-      'copy',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '192k',
-      '-shortest',
-      '-movflags',
-      '+faststart',
-      finalMp4Path,
-    ]);
+    if (hasVoiceTrack && fs.existsSync(voiceWavPath)) {
+      const vVol = Math.max(0.2, Math.min(1.5, settings.voiceNarration?.volume ?? 1.0));
+      await runFfmpegCommand([
+        '-y',
+        '-i',
+        rawMp4Path,
+        '-i',
+        wavPath,
+        '-i',
+        voiceWavPath,
+        '-filter_complex',
+        `[1:a]volume=0.45[bg];[2:a]adelay=800|800,volume=${vVol.toFixed(2)}[vo];[bg][vo]amix=inputs=2:duration=first:dropout_transition=2[aout]`,
+        '-map',
+        '0:v:0',
+        '-map',
+        '[aout]',
+        '-c:v',
+        'copy',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '192k',
+        '-shortest',
+        '-movflags',
+        '+faststart',
+        finalMp4Path,
+      ]);
+    } else {
+      await runFfmpegCommand([
+        '-y',
+        '-i',
+        rawMp4Path,
+        '-i',
+        wavPath,
+        '-map',
+        '0:v:0',
+        '-map',
+        '1:a:0',
+        '-c:v',
+        'copy',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '192k',
+        '-shortest',
+        '-movflags',
+        '+faststart',
+        finalMp4Path,
+      ]);
+    }
 
     // 5. Strict Post-Render Original-Text Integrity Verification
     onProgress({
@@ -395,6 +455,9 @@ export async function remuxMusicOnlyVideo(params: {
       durationSeconds: params.settings.durationSeconds,
       volume: params.settings.musicVolume,
       includeSfx: params.settings.includeSfx,
+      sfxVolume: params.settings.sfxVolume,
+      fadeInSec: params.settings.musicFadeInSec,
+      fadeOutSec: params.settings.musicFadeOutSec,
       cueTimesSeconds: timeline.segmentTimings.map((s) => s.startSec),
       endingStartSeconds: timeline.endingStartSec,
       seed: params.settings.seed,
@@ -522,32 +585,87 @@ export async function muxClientVideoWithAudio(params: {
       durationSeconds: params.settings.durationSeconds,
       volume: params.settings.musicVolume,
       includeSfx: params.settings.includeSfx,
+      sfxVolume: params.settings.sfxVolume,
+      fadeInSec: params.settings.musicFadeInSec,
+      fadeOutSec: params.settings.musicFadeOutSec,
       cueTimesSeconds: timeline.segmentTimings.map((s) => s.startSec),
       endingStartSeconds: timeline.endingStartSec,
       seed: params.settings.seed,
     });
 
-    await runFfmpegCommand([
-      '-y',
-      '-i',
-      inputVideoPath,
-      '-i',
-      wavPath,
-      '-map',
-      '0:v:0',
-      '-map',
-      '1:a:0',
-      '-c:v',
-      'copy',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '192k',
-      '-shortest',
-      '-movflags',
-      '+faststart',
-      finalMp4Path,
-    ]);
+    const voiceWavPath = path.join(tempDir, 'narration.wav');
+    let hasVoiceTrack = false;
+    if (params.settings.voiceNarration?.enabled && params.settings.voiceNarration.narrationSource !== 'browser_preview') {
+      const spokenScript =
+        params.settings.voiceNarration.narrationSource === 'custom_script' &&
+        params.settings.voiceNarration.customScript?.trim()
+          ? params.settings.voiceNarration.customScript.trim()
+          : (params.settings.storyboard || [])
+              .map((b) => b.dialogueText)
+              .filter((d): d is string => Boolean(d && d.trim()))
+              .join('. ');
+      if (spokenScript) {
+        const ttsRes = await synthesizeNarrationWav({
+          text: spokenScript,
+          config: params.settings.voiceNarration,
+          outputWavPath: voiceWavPath,
+          fps: params.settings.fps || 30,
+          totalFrames: Math.max(1, Math.round(params.settings.durationSeconds * (params.settings.fps || 30))),
+        });
+        if (ttsRes.ok) hasVoiceTrack = true;
+      }
+    }
+
+    if (hasVoiceTrack && fs.existsSync(voiceWavPath)) {
+      const vVol = Math.max(0.2, Math.min(1.5, params.settings.voiceNarration?.volume ?? 1.0));
+      await runFfmpegCommand([
+        '-y',
+        '-i',
+        inputVideoPath,
+        '-i',
+        wavPath,
+        '-i',
+        voiceWavPath,
+        '-filter_complex',
+        `[1:a]volume=0.45[bg];[2:a]adelay=800|800,volume=${vVol.toFixed(2)}[vo];[bg][vo]amix=inputs=2:duration=first:dropout_transition=2[aout]`,
+        '-map',
+        '0:v:0',
+        '-map',
+        '[aout]',
+        '-c:v',
+        'copy',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '192k',
+        '-shortest',
+        '-movflags',
+        '+faststart',
+        finalMp4Path,
+      ]);
+    } else {
+      await runFfmpegCommand([
+        '-y',
+        '-i',
+        inputVideoPath,
+        '-i',
+        wavPath,
+        '-map',
+        '0:v:0',
+        '-map',
+        '1:a:0',
+        '-c:v',
+        'copy',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '192k',
+        '-shortest',
+        '-movflags',
+        '+faststart',
+        finalMp4Path,
+      ]);
+    }
 
     const stat = fs.statSync(finalMp4Path);
     const headerBuf = Buffer.alloc(12);

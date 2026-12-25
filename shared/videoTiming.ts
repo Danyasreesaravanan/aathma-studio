@@ -23,6 +23,10 @@ export function getDimensionsForFormatAndQuality(
     const h = Math.round((shortSide * 16) / 9);
     return { width: shortSide, height: h % 2 === 0 ? h : h + 1 };
   }
+  if (format === '4:5') {
+    const h = Math.round((shortSide * 5) / 4);
+    return { width: shortSide, height: h % 2 === 0 ? h : h + 1 };
+  }
   if (format === '16:9') {
     const w = Math.round((shortSide * 16) / 9);
     return { width: w % 2 === 0 ? w : w + 1, height: shortSide };

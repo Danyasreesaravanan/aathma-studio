@@ -7,7 +7,9 @@ import type {
   IntegrityVerification,
   RenderJobStatus,
   SceneVisualSettings,
+  ShareAccessLogDTO,
   UILanguage,
+  VideoDraftDTO,
   VideoInputPayload,
   VideoRecordDTO,
   VideoVersionDTO,
@@ -25,6 +27,7 @@ export interface DbVideoRow {
   id: string;
   host_user_id: string;
   share_slug: string;
+  title?: string | null;
   recipient_name: string;
   relationship: string;
   purpose: string;
@@ -37,6 +40,22 @@ export interface DbVideoRow {
   password_version: number;
   in_host_library: number;
   share_active: number;
+  share_expires_at?: string | null;
+  allow_download?: number | null;
+  include_sender_in_share?: number | null;
+  sender_display_name?: string | null;
+  share_access_count?: number | null;
+  last_accessed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DbDraftRow {
+  id: string;
+  host_user_id: string;
+  title: string;
+  step_index: number;
+  input_json: string;
   created_at: string;
   updated_at: string;
 }
@@ -174,10 +193,51 @@ class AppDatabase {
         updated_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS video_drafts (
+        id TEXT PRIMARY KEY,
+        host_user_id TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        step_index INTEGER NOT NULL DEFAULT 0,
+        input_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (host_user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS share_access_logs (
+        id TEXT PRIMARY KEY,
+        video_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        ip_fingerprint TEXT NOT NULL,
+        user_agent_hint TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE
+      );
+
       CREATE INDEX IF NOT EXISTS idx_videos_host_library ON videos(host_user_id, in_host_library, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_videos_slug ON videos(share_slug);
       CREATE INDEX IF NOT EXISTS idx_versions_video ON video_versions(video_id, version_number DESC);
+      CREATE INDEX IF NOT EXISTS idx_drafts_host ON video_drafts(host_user_id, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_access_logs_video ON share_access_logs(video_id, created_at DESC);
     `);
+
+    const cols = (this.sqlite!.prepare('PRAGMA table_info(videos)').all() as Array<{ name: string }>).map(
+      (c) => c.name
+    );
+    const additions: Array<[string, string]> = [
+      ['title', 'TEXT'],
+      ['share_expires_at', 'TEXT'],
+      ['allow_download', 'INTEGER NOT NULL DEFAULT 1'],
+      ['include_sender_in_share', 'INTEGER NOT NULL DEFAULT 0'],
+      ['sender_display_name', 'TEXT'],
+      ['share_access_count', 'INTEGER NOT NULL DEFAULT 0'],
+      ['last_accessed_at', 'TEXT'],
+    ];
+    for (const [col, def] of additions) {
+      if (!cols.includes(col)) {
+        this.sqlite!.exec(`ALTER TABLE videos ADD COLUMN ${col} ${def};`);
+      }
+    }
   }
 
   private async migratePostgres(): Promise<void> {
@@ -244,9 +304,38 @@ class AppDatabase {
         updated_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS video_drafts (
+        id TEXT PRIMARY KEY,
+        host_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title TEXT NOT NULL DEFAULT '',
+        step_index INTEGER NOT NULL DEFAULT 0,
+        input_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS share_access_logs (
+        id TEXT PRIMARY KEY,
+        video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+        event_type TEXT NOT NULL,
+        ip_fingerprint TEXT NOT NULL,
+        user_agent_hint TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
+      ALTER TABLE videos ADD COLUMN IF NOT EXISTS title TEXT;
+      ALTER TABLE videos ADD COLUMN IF NOT EXISTS share_expires_at TEXT;
+      ALTER TABLE videos ADD COLUMN IF NOT EXISTS allow_download INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE videos ADD COLUMN IF NOT EXISTS include_sender_in_share INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE videos ADD COLUMN IF NOT EXISTS sender_display_name TEXT;
+      ALTER TABLE videos ADD COLUMN IF NOT EXISTS share_access_count INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE videos ADD COLUMN IF NOT EXISTS last_accessed_at TEXT;
+
       CREATE INDEX IF NOT EXISTS idx_videos_host_library ON videos(host_user_id, in_host_library, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_videos_slug ON videos(share_slug);
       CREATE INDEX IF NOT EXISTS idx_versions_video ON video_versions(video_id, version_number DESC);
+      CREATE INDEX IF NOT EXISTS idx_drafts_host ON video_drafts(host_user_id, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_access_logs_video ON share_access_logs(video_id, created_at DESC);
     `;
     let lastErr: unknown;
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -331,21 +420,30 @@ class AppDatabase {
     id: string;
     hostUserId: string;
     shareSlug: string;
+    title?: string;
+    senderDisplayName?: string;
     input: VideoInputPayload;
     originalMessageSha256: string;
     sharePasswordHash: string;
   }): Promise<DbVideoRow> {
     const now = new Date().toISOString();
+    const resolvedTitle =
+      params.title?.trim() ||
+      params.input.optional?.videoTitle?.trim() ||
+      `${params.input.recipientName.trim()} — ${params.input.occasion.trim()}`;
     await this.execute(
       `INSERT INTO videos (
-        id, host_user_id, share_slug, recipient_name, relationship, purpose, occasion,
+        id, host_user_id, share_slug, title, recipient_name, relationship, purpose, occasion,
         original_message, original_message_sha256, input_json, ui_language,
-        share_password_hash, password_version, in_host_library, share_active, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, ?, ?)`,
+        share_password_hash, password_version, in_host_library, share_active,
+        allow_download, include_sender_in_share, sender_display_name, share_access_count,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 1, 0, ?, 0, ?, ?)`,
       [
         params.id,
         params.hostUserId,
         params.shareSlug,
+        resolvedTitle,
         params.input.recipientName,
         params.input.relationship,
         params.input.purpose,
@@ -355,6 +453,7 @@ class AppDatabase {
         JSON.stringify(params.input),
         params.input.uiLanguage,
         params.sharePasswordHash,
+        params.senderDisplayName ?? null,
         now,
         now,
       ]
@@ -445,20 +544,212 @@ class AppDatabase {
     );
   }
 
-  public async listHostLibraryVideos(hostUserId: string): Promise<VideoRecordDTO[]> {
-    const rows = await this.queryAll<DbVideoRow>(
-      `SELECT v.* FROM videos v
-       WHERE v.host_user_id = ? AND v.in_host_library = 1
-         AND EXISTS (SELECT 1 FROM video_versions vv WHERE vv.video_id = v.id)
-       ORDER BY v.created_at DESC`,
-      [hostUserId]
-    );
+  public async listHostLibraryVideos(hostUserId: string, includeUnfinished = false): Promise<VideoRecordDTO[]> {
+    const sql = includeUnfinished
+      ? `SELECT v.* FROM videos v WHERE v.host_user_id = ? AND v.in_host_library = 1 ORDER BY v.created_at DESC`
+      : `SELECT v.* FROM videos v
+         WHERE v.host_user_id = ? AND v.in_host_library = 1
+           AND EXISTS (SELECT 1 FROM video_versions vv WHERE vv.video_id = v.id)
+         ORDER BY v.created_at DESC`;
+    const rows = await this.queryAll<DbVideoRow>(sql, [hostUserId]);
     const out: VideoRecordDTO[] = [];
     for (const r of rows) {
-      const dto = await this.toVideoDTO(r);
+      const dto = await this.toVideoDTO(r, includeUnfinished);
       if (dto) out.push(dto);
     }
     return out;
+  }
+
+  public async deleteVideoPermanently(videoId: string, hostUserId: string): Promise<boolean> {
+    const changes = await this.execute(
+      'DELETE FROM videos WHERE id = ? AND host_user_id = ?',
+      [videoId, hostUserId]
+    );
+    await this.execute('DELETE FROM render_jobs WHERE video_id = ? AND host_user_id = ?', [videoId, hostUserId]);
+    return changes > 0;
+  }
+
+  public async updateVideoTitle(videoId: string, hostUserId: string, title: string): Promise<boolean> {
+    const changes = await this.execute(
+      'UPDATE videos SET title = ?, updated_at = ? WHERE id = ? AND host_user_id = ?',
+      [title.trim().slice(0, 120), new Date().toISOString(), videoId, hostUserId]
+    );
+    return changes > 0;
+  }
+
+  public async updateShareSettings(
+    videoId: string,
+    hostUserId: string,
+    patch: {
+      shareActive?: boolean;
+      shareExpiresAt?: string | null;
+      allowDownload?: boolean;
+      includeSenderInShare?: boolean;
+    }
+  ): Promise<boolean> {
+    const video = await this.getVideoById(videoId);
+    if (!video || video.host_user_id !== hostUserId) return false;
+    const shareActive = patch.shareActive !== undefined ? (patch.shareActive ? 1 : 0) : Number(video.share_active);
+    const shareExpiresAt =
+      patch.shareExpiresAt !== undefined ? patch.shareExpiresAt : (video.share_expires_at ?? null);
+    const allowDownload =
+      patch.allowDownload !== undefined
+        ? patch.allowDownload
+          ? 1
+          : 0
+        : Number(video.allow_download ?? 1);
+    const includeSender =
+      patch.includeSenderInShare !== undefined
+        ? patch.includeSenderInShare
+          ? 1
+          : 0
+        : Number(video.include_sender_in_share ?? 0);
+
+    const changes = await this.execute(
+      `UPDATE videos SET
+        share_active = ?, share_expires_at = ?, allow_download = ?,
+        include_sender_in_share = ?, updated_at = ?
+       WHERE id = ? AND host_user_id = ?`,
+      [shareActive, shareExpiresAt, allowDownload, includeSender, new Date().toISOString(), videoId, hostUserId]
+    );
+    return changes > 0;
+  }
+
+  public async recordShareAccess(
+    videoId: string,
+    eventType: 'unlocked' | 'failed_password' | 'downloaded',
+    ipFingerprint: string,
+    userAgentHint: string
+  ): Promise<void> {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await this.execute(
+      `INSERT INTO share_access_logs (id, video_id, event_type, ip_fingerprint, user_agent_hint, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, videoId, eventType, ipFingerprint.slice(0, 32), userAgentHint.slice(0, 80), now]
+    );
+    if (eventType === 'unlocked') {
+      await this.execute(
+        'UPDATE videos SET share_access_count = COALESCE(share_access_count, 0) + 1, last_accessed_at = ? WHERE id = ?',
+        [now, videoId]
+      );
+    }
+  }
+
+  public async listShareAccessLogs(videoId: string, limit = 25): Promise<ShareAccessLogDTO[]> {
+    const rows = await this.queryAll<{
+      id: string;
+      event_type: ShareAccessLogDTO['eventType'];
+      ip_fingerprint: string;
+      user_agent_hint: string;
+      created_at: string;
+    }>(
+      'SELECT id, event_type, ip_fingerprint, user_agent_hint, created_at FROM share_access_logs WHERE video_id = ? ORDER BY created_at DESC LIMIT ?',
+      [videoId, limit]
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      eventType: r.event_type,
+      ipFingerprint: r.ip_fingerprint,
+      userAgentHint: r.user_agent_hint,
+      createdAt: r.created_at,
+    }));
+  }
+
+  public async listDrafts(hostUserId: string): Promise<VideoDraftDTO[]> {
+    const rows = await this.queryAll<DbDraftRow>(
+      'SELECT * FROM video_drafts WHERE host_user_id = ? ORDER BY updated_at DESC LIMIT 30',
+      [hostUserId]
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      stepIndex: Number(r.step_index),
+      input: JSON.parse(r.input_json) as VideoInputPayload,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  public async upsertDraft(params: {
+    id?: string;
+    hostUserId: string;
+    title: string;
+    stepIndex: number;
+    input: VideoInputPayload;
+  }): Promise<VideoDraftDTO> {
+    const now = new Date().toISOString();
+    const id = params.id || crypto.randomUUID();
+    const existing = params.id
+      ? await this.queryOne<DbDraftRow>('SELECT * FROM video_drafts WHERE id = ? AND host_user_id = ?', [
+          params.id,
+          params.hostUserId,
+        ])
+      : null;
+    if (existing) {
+      await this.execute(
+        'UPDATE video_drafts SET title = ?, step_index = ?, input_json = ?, updated_at = ? WHERE id = ? AND host_user_id = ?',
+        [params.title, params.stepIndex, JSON.stringify(params.input), now, id, params.hostUserId]
+      );
+      return {
+        id,
+        title: params.title,
+        stepIndex: params.stepIndex,
+        input: params.input,
+        createdAt: existing.created_at,
+        updatedAt: now,
+      };
+    }
+    await this.execute(
+      `INSERT INTO video_drafts (id, host_user_id, title, step_index, input_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, params.hostUserId, params.title, params.stepIndex, JSON.stringify(params.input), now, now]
+    );
+    return {
+      id,
+      title: params.title,
+      stepIndex: params.stepIndex,
+      input: params.input,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  public async deleteDraft(id: string, hostUserId: string): Promise<boolean> {
+    const changes = await this.execute('DELETE FROM video_drafts WHERE id = ? AND host_user_id = ?', [id, hostUserId]);
+    return changes > 0;
+  }
+
+  public async listActiveJobs(hostUserId: string): Promise<Array<RenderJobStatus & { hostUserId: string }>> {
+    const rows = await this.queryAll<{
+      id: string;
+      video_id: string;
+      host_user_id: string;
+      status: RenderJobStatus['status'];
+      progress_percent: number;
+      stage_label: string;
+      current_frame: number | null;
+      total_frames: number | null;
+      error: string | null;
+      retryable: number;
+      version_id: string | null;
+    }>(
+      `SELECT * FROM render_jobs WHERE host_user_id = ? AND status NOT IN ('completed', 'failed') ORDER BY updated_at DESC LIMIT 10`,
+      [hostUserId]
+    );
+    return rows.map((row) => ({
+      jobId: row.id,
+      videoId: row.video_id,
+      hostUserId: row.host_user_id,
+      status: row.status,
+      progressPercent: Number(row.progress_percent),
+      stageLabel: row.stage_label,
+      currentFrame: row.current_frame !== null ? Number(row.current_frame) : undefined,
+      totalFrames: row.total_frames !== null ? Number(row.total_frames) : undefined,
+      error: row.error ?? undefined,
+      retryable: Number(row.retryable) === 1,
+      versionId: row.version_id ?? undefined,
+    }));
   }
 
   public async removeFromHostLibrary(videoId: string, hostUserId: string): Promise<boolean> {
@@ -507,13 +798,18 @@ class AppDatabase {
     };
   }
 
-  public async toVideoDTO(row: DbVideoRow): Promise<VideoRecordDTO | null> {
+  public async toVideoDTO(row: DbVideoRow, allowWithoutVersions = false): Promise<VideoRecordDTO | null> {
     const versions = (await this.getVersionsForVideo(row.id)).map((v) => this.toVersionDTO(v));
-    if (versions.length === 0) return null;
-    const activeVersion = versions.find((v) => v.isActive) || versions[0];
+    if (versions.length === 0 && !allowWithoutVersions) return null;
+    const activeVersion = versions.find((v) => v.isActive) || versions[0] || null;
+    const latestJob = await this.queryOne<{
+      status: RenderJobStatus['status'];
+      error: string | null;
+    }>('SELECT status, error FROM render_jobs WHERE video_id = ? ORDER BY updated_at DESC LIMIT 1', [row.id]);
     return {
       id: row.id,
       shareSlug: row.share_slug,
+      title: row.title || `${row.recipient_name} — ${row.occasion}`,
       recipientName: row.recipient_name,
       relationship: row.relationship,
       purpose: row.purpose,
@@ -523,7 +819,15 @@ class AppDatabase {
       uiLanguage: row.ui_language,
       inHostLibrary: Number(row.in_host_library) === 1,
       shareActive: Number(row.share_active) === 1,
+      shareExpiresAt: row.share_expires_at ?? null,
+      allowDownload: Number(row.allow_download ?? 1) === 1,
+      includeSenderInShare: Number(row.include_sender_in_share ?? 0) === 1,
+      senderDisplayName: row.sender_display_name ?? null,
+      shareAccessCount: Number(row.share_access_count ?? 0),
+      lastAccessedAt: row.last_accessed_at ?? null,
       hasPassword: Boolean(row.share_password_hash),
+      latestJobStatus: latestJob?.status ?? (activeVersion ? 'completed' : null),
+      latestJobError: latestJob?.error ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       activeVersion,

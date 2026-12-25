@@ -1944,7 +1944,8 @@ function applyVRMExpression(
   tSec: number,
   seedOffset: number,
   isSpeaking: boolean,
-  forceEyesClosed = false
+  forceEyesClosed = false,
+  lipAmplitude: number | null = null,
 ): void {
   const em = vrm.expressionManager;
   if (!em) return;
@@ -1984,7 +1985,15 @@ function applyVRMExpression(
       break;
   }
 
-  if (isSpeaking) {
+  if (lipAmplitude !== null && lipAmplitude > 0.03) {
+    // Real audio-envelope driven lip sync from synthesized WAV amplitude
+    const amp = clamp01(lipAmplitude);
+    const vowelCycle = Math.sin(tSec * 14.5 + seedOffset);
+    em.setValue('aa', amp * (0.55 + 0.35 * Math.max(0, vowelCycle)));
+    em.setValue('oh', amp * (0.38 + 0.25 * Math.max(0, -vowelCycle)));
+    em.setValue('ee', amp * 0.26 * (0.5 + 0.5 * Math.cos(tSec * 11.2)));
+    em.setValue('ou', amp * 0.22);
+  } else if (isSpeaking) {
     const waveA = Math.max(0, Math.sin(tSec * 12.5)) * 0.62;
     const waveO = Math.max(0, Math.sin(tSec * 7.8 + 1.1)) * 0.42;
     const waveE = Math.max(0, Math.cos(tSec * 9.3 + 0.5)) * 0.34;
@@ -2000,7 +2009,9 @@ function choreographPairVRM(
   expression: FacialExpressionType,
   tSec: number,
   localProgress: number,
-  beat?: SceneBeat
+  beat?: SceneBeat,
+  settings?: SceneVisualSettings,
+  dna?: CharacterIdentityDNA,
 ): void {
   const s = state.senderVRM!;
   const r = state.recipientVRM!;
@@ -2345,26 +2356,56 @@ function choreographPairVRM(
     }
   }
 
+  // Apply user-chosen poseSpacing overrides cleanly before camera & lookAt sync
+  if (dna?.sender.poseStyle === 'close_affectionate' || dna?.recipient.poseStyle === 'close_affectionate') {
+    s.scene.position.x *= 0.86;
+    r.scene.position.x *= 0.86;
+  } else if (dna?.sender.poseStyle === 'relaxed_casual') {
+    if (sHead) sHead.rotation.y += 0.05 * Math.sin(tSec * 1.1);
+  }
+
   const speakingSide: 'sender' | 'recipient' =
     beat?.dialogueSpeaker ||
     (beat?.actorRole === 'recipient_to_sender' || beat?.actorRole === 'recipient' ? 'recipient' : 'sender');
   const hasSpoken = Boolean(beat?.dialogueText || action === 'talking_dialogue');
 
+  let lipAmplitude: number | null = null;
+  if (settings?.lipSyncFrames && settings.lipSyncFrames.length > 0 && settings.voiceNarration?.enableLipSync !== false) {
+    const lipFps = Math.max(12, settings.lipSyncFrames.length / Math.max(1, settings.durationSeconds));
+    const frameIdx = Math.min(settings.lipSyncFrames.length - 1, Math.max(0, Math.round(tSec * lipFps)));
+    lipAmplitude = settings.lipSyncFrames[frameIdx] ?? 0;
+  }
+
+  const senderExpression =
+    dna?.sender.defaultExpression && dna.sender.defaultExpression !== 'auto'
+      ? dna.sender.defaultExpression
+      : expression;
+  const recipientExpression =
+    action === 'kneeling_proposal'
+      ? 'touched_amazed'
+      : action === 'crying_comfort'
+        ? 'teary_sad'
+        : dna?.recipient.defaultExpression && dna.recipient.defaultExpression !== 'auto'
+          ? dna.recipient.defaultExpression
+          : expression;
+
   applyVRMExpression(
     s,
-    expression,
+    senderExpression,
     tSec,
     0.3,
     hasSpoken && speakingSide === 'sender',
-    eyesClosedOnClose
+    eyesClosedOnClose,
+    speakingSide === 'sender' || (lipAmplitude !== null && lipAmplitude > 0.03) ? lipAmplitude : null,
   );
   applyVRMExpression(
     r,
-    action === 'kneeling_proposal' ? 'touched_amazed' : action === 'crying_comfort' ? 'teary_sad' : expression,
+    recipientExpression,
     tSec,
     1.9,
     hasSpoken && speakingSide === 'recipient',
-    eyesClosedOnClose
+    eyesClosedOnClose,
+    speakingSide === 'recipient' ? lipAmplitude : null,
   );
 
   // Sync eye gaze targets to partner head centers when facing each other
@@ -2609,7 +2650,7 @@ export function renderScene3DToCanvas(
   }
 
   if (state.senderVRM && state.recipientVRM) {
-    choreographPairVRM(state, beat.characterAction, beat.expression, tSec, localProgress, beat);
+    choreographPairVRM(state, beat.characterAction, beat.expression, tSec, localProgress, beat, settings, dna);
   } else {
     choreographPair3D(state, beat.characterAction, beat.expression, tSec, localProgress, beat);
   }

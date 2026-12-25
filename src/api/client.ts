@@ -4,9 +4,12 @@ import type {
   MusicTrackId,
   RecipientShareMeta,
   RenderJobStatus,
+  SceneBeat,
   SceneVisualSettings,
+  ShareAccessLogDTO,
   SystemCapabilities,
   UILanguage,
+  VideoDraftDTO,
   VideoInputPayload,
   VideoRecordDTO,
 } from '../../shared/types';
@@ -248,6 +251,101 @@ export function getRecipientDownloadUrl(slug: string): string {
   return `/api/share/${encodeURIComponent(slug)}/download`;
 }
 
-export function getAudioPreviewUrl(track: MusicTrackId, volume: number): string {
-  return `/api/audio-preview?track=${encodeURIComponent(track)}&volume=${encodeURIComponent(String(volume))}`;
+export function getAudioPreviewUrl(
+  track: MusicTrackId,
+  volume: number,
+  options?: { fadeInSec?: number; fadeOutSec?: number; sfxVolume?: number },
+): string {
+  const params = new URLSearchParams({
+    track,
+    volume: String(volume),
+  });
+  if (options?.fadeInSec !== undefined) params.set('fadeInSec', String(options.fadeInSec));
+  if (options?.fadeOutSec !== undefined) params.set('fadeOutSec', String(options.fadeOutSec));
+  if (options?.sfxVolume !== undefined) params.set('sfxVolume', String(options.sfxVolume));
+  return `/api/audio-preview?${params.toString()}`;
+}
+
+export async function listDrafts(): Promise<{ drafts: VideoDraftDTO[] }> {
+  return apiFetch('/api/drafts');
+}
+
+export async function saveDraft(payload: {
+  id?: string;
+  title?: string;
+  stepIndex?: number;
+  input: VideoInputPayload;
+}): Promise<{ draft: VideoDraftDTO }> {
+  return apiFetch('/api/drafts', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteDraft(draftId: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/drafts/${encodeURIComponent(draftId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getActiveJobs(): Promise<{ jobs: RenderJobStatus[] }> {
+  return apiFetch('/api/jobs/active');
+}
+
+export async function regenerateSingleScene(payload: {
+  input: VideoInputPayload;
+  existingBeat?: SceneBeat;
+  sceneIndex: number;
+  instructionHint?: string;
+}): Promise<{ beat: SceneBeat }> {
+  return apiFetch('/api/analyze/scene', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listHostLibraryAll(): Promise<{ videos: VideoRecordDTO[] }> {
+  return apiFetch('/api/library?includeAll=true');
+}
+
+export async function renameVideoTitle(videoId: string, title: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/videos/${encodeURIComponent(videoId)}/meta`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  });
+}
+
+export async function duplicateVideoToDraft(videoId: string): Promise<{ draft: VideoDraftDTO }> {
+  return apiFetch(`/api/videos/${encodeURIComponent(videoId)}/duplicate`, {
+    method: 'POST',
+  });
+}
+
+export async function deleteVideoPermanently(videoId: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/videos/${encodeURIComponent(videoId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function updateShareSettings(
+  videoId: string,
+  payload: {
+    shareActive?: boolean;
+    shareExpiresAt?: string | null;
+    allowDownload?: boolean;
+    includeSenderInShare?: boolean;
+  },
+): Promise<{ video: VideoRecordDTO | null }> {
+  return apiFetch(`/api/videos/${encodeURIComponent(videoId)}/share-settings`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getShareStats(videoId: string): Promise<{
+  shareAccessCount: number;
+  lastAccessedAt: string | null;
+  logs: ShareAccessLogDTO[];
+}> {
+  return apiFetch(`/api/videos/${encodeURIComponent(videoId)}/share-stats`);
 }

@@ -24,8 +24,15 @@ export const HAIR_STYLE_OPTIONS: Array<{
   { value: 'braided_waves', label: 'Classic Braid' },
   { value: 'ponytail_chic', label: 'High Ponytail' },
   { value: 'curly_bob', label: 'Curled Under Bob' },
+  { value: 'blunt_bob_bangs', label: 'Blunt Bob + Bangs' },
+  { value: 'straight_bangs', label: 'Soft Straight Bangs' },
+  { value: 'inverted_bob', label: 'Inverted Sleek Bob' },
+  { value: 'sleek_bob', label: 'Classic Chin Bob' },
+  { value: 'afro_curls', label: 'Voluminous Afro Curls' },
   { value: 'short_tapered', label: 'Short Side Part' },
   { value: 'side_parted', label: 'Short Cropped' },
+  { value: 'textured_crop', label: 'Textured Taper Crop' },
+  { value: 'shaggy_layers', label: 'Soft Shaggy Layers' },
   { value: 'messy_waves', label: 'Tousled / Messy' },
 ];
 
@@ -35,16 +42,88 @@ export const OUTFIT_STYLE_OPTIONS: Array<{
 }> = [
   { value: 'flowing_dress', label: 'Romantic Long Dress' },
   { value: 'midi_halter_dress', label: 'Halter Midi Dress' },
+  { value: 'lace_ruffle_dress', label: 'Lace Ruffle Celebration Dress' },
+  { value: 'tiered_ethnic_dress', label: 'Tiered Festive Dress' },
+  { value: 'evening_gown', label: 'Evening Keyhole Gown' },
   { value: 'bodice_skirt', label: 'Fitted Top & Long Skirt' },
+  { value: 'turtleneck_skirt', label: 'Turtleneck Top & Flowing Skirt' },
   { value: 'traditional_saree', label: 'Traditional Festive Drape' },
+  { value: 'festive_kurta', label: 'Festive Kurta & Trousers' },
+  { value: 'festive_sherwani', label: 'Festive Sherwani Tunic' },
   { value: 'female_business_suit', label: 'Women’s Tailored Suit' },
   { value: 'tailored_coat', label: 'Classic Formal Suit' },
+  { value: 'modern_jacket_suit', label: 'Modern Smart Jacket Suit' },
   { value: 'casual_suit', label: 'Smart Casual Blazer Suit' },
   { value: 'smart_polo_pants', label: 'Polo Shirt & Trousers' },
   { value: 'casual_knit', label: 'Cozy Knit Sweater' },
-  { value: 'festive_kurta', label: 'Festive Tunic & Trousers' },
+  { value: 'streetwear_casual', label: 'Relaxed Knit & Cargo Pants' },
   { value: 'casual_tee_pants', label: 'Casual T-Shirt & Pants' },
   { value: 'hoodie_casual', label: 'Relaxed Casual Top' },
+];
+
+interface CharacterPresetTemplate {
+  id: string;
+  label: string;
+  patch: Partial<CharacterAppearanceSpec>;
+}
+
+const CHARACTER_PRESETS: CharacterPresetTemplate[] = [
+  {
+    id: 'indian_festive',
+    label: 'Indian Festive Grace',
+    patch: {
+      outfitStyle: 'traditional_saree',
+      outfitPrimaryHex: '#7e22ce',
+      outfitAccentHex: '#f59e0b',
+      hairColorHex: '#181414',
+      defaultExpression: 'smiling',
+    },
+  },
+  {
+    id: 'royal_sherwani_formal',
+    label: 'Festive Kurta / Sherwani',
+    patch: {
+      outfitStyle: 'festive_sherwani',
+      outfitPrimaryHex: '#581c87',
+      outfitAccentHex: '#fde68a',
+      beardStyle: 'short_beard',
+      defaultExpression: 'tender_gaze',
+    },
+  },
+  {
+    id: 'modern_cinema',
+    label: 'Modern Cinema Look',
+    patch: {
+      outfitStyle: 'modern_jacket_suit',
+      outfitPrimaryHex: '#1e293b',
+      outfitAccentHex: '#cbd5e1',
+      eyewearStyle: 'black_frames',
+      hasGlasses: true,
+    },
+  },
+  {
+    id: 'warm_casual',
+    label: 'Cozy Everyday Warmth',
+    patch: {
+      outfitStyle: 'casual_knit',
+      outfitPrimaryHex: '#9d174d',
+      outfitAccentHex: '#334155',
+      hasGlasses: false,
+      eyewearStyle: 'none',
+      hatStyle: 'none',
+    },
+  },
+  {
+    id: 'evening_romance',
+    label: 'Evening Gown / Suit',
+    patch: {
+      outfitStyle: 'evening_gown',
+      outfitPrimaryHex: '#881337',
+      outfitAccentHex: '#f59e0b',
+      defaultExpression: 'blissful_closed',
+      poseStyle: 'close_affectionate',
+    },
+  },
 ];
 
 const SKIN_SWATCHES: Array<{ label: string; tone: string; shadow: string }> = [
@@ -579,6 +658,27 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
           </div>
         </div>
 
+        {/* Quick Curated Look Presets */}
+        <div>
+          <span className="mb-1.5 block text-[10px] font-medium text-[#543d78]">Quick Character Look Presets</span>
+          <div className="flex flex-wrap gap-1.5">
+            {CHARACTER_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => patch({ ...preset.patch, presetId: preset.id })}
+                className={`rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
+                  spec.presetId === preset.id
+                    ? 'border-violet-600 bg-violet-700 text-white'
+                    : 'border-violet-200 bg-violet-50/70 text-[#3c2463] hover:border-violet-400'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Hair Style & Color */}
         <div className="grid gap-2 sm:grid-cols-2">
           <div>
@@ -703,11 +803,128 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
             <input
               type="checkbox"
               checked={spec.hasGlasses}
-              onChange={(e) => patch({ hasGlasses: e.target.checked })}
+              onChange={(e) =>
+                patch({
+                  hasGlasses: e.target.checked,
+                  eyewearStyle: e.target.checked
+                    ? spec.eyewearStyle && spec.eyewearStyle !== 'none'
+                      ? spec.eyewearStyle
+                      : 'red_frames'
+                    : 'none',
+                })
+              }
               className="h-3.5 w-3.5 accent-violet-600"
             />
             <span>Glasses</span>
           </label>
+        </div>
+
+        {/* Accessories: Eyewear Frame, Hat, Beard Style */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div>
+            <label className="mb-0.5 block text-[10px] font-medium text-[#543d78]">Eyewear Frame</label>
+            <select
+              value={spec.eyewearStyle || (spec.hasGlasses ? 'red_frames' : 'none')}
+              onChange={(e) => {
+                const ew = e.target.value as NonNullable<CharacterAppearanceSpec['eyewearStyle']>;
+                patch({ eyewearStyle: ew, hasGlasses: ew !== 'none' });
+              }}
+              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642]"
+            >
+              <option value="none">No Glasses</option>
+              <option value="black_frames">Classic Black Frames</option>
+              <option value="red_frames">Warm Statement Frames</option>
+              <option value="half_rim">Half-Rim Scholar</option>
+              <option value="rimless">Minimal Rimless</option>
+              <option value="round_tinted">Round Retro</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-0.5 block text-[10px] font-medium text-[#543d78]">Hat / Headwear</label>
+            <select
+              value={spec.hatStyle || 'none'}
+              onChange={(e) =>
+                patch({ hatStyle: e.target.value as NonNullable<CharacterAppearanceSpec['hatStyle']> })
+              }
+              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642]"
+            >
+              <option value="none">No Hat</option>
+              <option value="fedora">Classic Fedora</option>
+              <option value="fedora_tilted">Tilted Fedora</option>
+              <option value="cloche">Vintage Cloche Hat</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-0.5 block text-[10px] font-medium text-[#543d78]">Facial Hair</label>
+            <select
+              value={spec.beardStyle || 'none'}
+              onChange={(e) =>
+                patch({ beardStyle: e.target.value as NonNullable<CharacterAppearanceSpec['beardStyle']> })
+              }
+              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642]"
+            >
+              <option value="none">Clean / Auto</option>
+              <option value="stubble">Light Stubble</option>
+              <option value="short_beard">Short Neat Beard</option>
+              <option value="goatee">Trimmed Goatee</option>
+              <option value="moustache">Classic Moustache</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Expression, Posture & Animation Preference */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div>
+            <label className="mb-0.5 block text-[10px] font-medium text-[#543d78]">Expression Mood</label>
+            <select
+              value={spec.defaultExpression || 'auto'}
+              onChange={(e) =>
+                patch({ defaultExpression: e.target.value as CharacterAppearanceSpec['defaultExpression'] })
+              }
+              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642]"
+            >
+              <option value="auto">AI Scene Auto</option>
+              <option value="smiling">Warm Smile</option>
+              <option value="tender_gaze">Tender Loving Gaze</option>
+              <option value="laughing">Joyful Laugh</option>
+              <option value="touched_amazed">Deeply Touched</option>
+              <option value="teary_sad">Mist-Eyed Longing</option>
+              <option value="blissful_closed">Blissful Peace</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-0.5 block text-[10px] font-medium text-[#543d78]">Posture / Pose</label>
+            <select
+              value={spec.poseStyle || 'auto'}
+              onChange={(e) =>
+                patch({ poseStyle: e.target.value as NonNullable<CharacterAppearanceSpec['poseStyle']> })
+              }
+              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642]"
+            >
+              <option value="auto">Story Auto</option>
+              <option value="standing_warm">Standing Warm</option>
+              <option value="close_affectionate">Closer Affectionate</option>
+              <option value="relaxed_casual">Relaxed Casual</option>
+              <option value="graceful_formal">Graceful Formal</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-0.5 block text-[10px] font-medium text-[#543d78]">Animation Energy</label>
+            <select
+              value={spec.animationPreference || 'auto'}
+              onChange={(e) =>
+                patch({
+                  animationPreference: e.target.value as NonNullable<CharacterAppearanceSpec['animationPreference']>,
+                })
+              }
+              className="w-full rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] text-[#261642]"
+            >
+              <option value="auto">Balanced Natural</option>
+              <option value="gentle_subtle">Gentle & Subtle</option>
+              <option value="expressive_dynamic">Expressive & Dynamic</option>
+              <option value="story_focused">Dialogue & Story Focus</option>
+            </select>
+          </div>
         </div>
 
         {/* Stubble Slider + Expandable 3D Face Proportions */}

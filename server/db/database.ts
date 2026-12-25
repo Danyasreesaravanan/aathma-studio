@@ -82,7 +82,11 @@ class AppDatabase {
           : { rejectUnauthorized: false },
         max: 10,
         connectionTimeoutMillis: 15000,
-        idleTimeoutMillis: 30000,
+        idleTimeoutMillis: 10000,
+        keepAlive: true,
+      });
+      this.pgPool.on('error', (err) => {
+        console.warn('[Vidan Studio DB Pool] Idle connection closed/recycled:', err.message);
       });
       this.readyPromise = this.migratePostgres();
     } else {
@@ -262,10 +266,23 @@ class AppDatabase {
     throw lastErr;
   }
 
+  private async pgQuery(sql: string, params: Array<string | number | null>) {
+    const pgSql = toPgPlaceholders(sql);
+    try {
+      return await this.pgPool!.query(pgSql, params);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/ECONNRESET|EPIPE|ETIMEDOUT|Connection terminated|terminating connection/i.test(msg)) {
+        return await this.pgPool!.query(pgSql, params);
+      }
+      throw err;
+    }
+  }
+
   private async queryOne<T>(sql: string, params: Array<string | number | null>): Promise<T | null> {
     await this.ready();
     if (this.pgPool) {
-      const res = await this.pgPool.query(toPgPlaceholders(sql), params);
+      const res = await this.pgQuery(sql, params);
       return (res.rows[0] as T | undefined) || null;
     }
     const row = this.sqlite!.prepare(sql).get(...params) as T | undefined;
@@ -275,7 +292,7 @@ class AppDatabase {
   private async queryAll<T>(sql: string, params: Array<string | number | null>): Promise<T[]> {
     await this.ready();
     if (this.pgPool) {
-      const res = await this.pgPool.query(toPgPlaceholders(sql), params);
+      const res = await this.pgQuery(sql, params);
       return res.rows as T[];
     }
     return this.sqlite!.prepare(sql).all(...params) as unknown as T[];
@@ -284,7 +301,7 @@ class AppDatabase {
   private async execute(sql: string, params: Array<string | number | null>): Promise<number> {
     await this.ready();
     if (this.pgPool) {
-      const res = await this.pgPool.query(toPgPlaceholders(sql), params);
+      const res = await this.pgQuery(sql, params);
       return res.rowCount ?? 0;
     }
     const res = this.sqlite!.prepare(sql).run(...params);

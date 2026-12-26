@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
-import { detectChromiumExecutable } from '../server/config';
+import { config as srvConfig, detectChromiumExecutable } from '../server/config';
 import { segmentOriginalMessage, verifySegmentsLossless } from '../shared/messageIntegrity';
 import { analyzeEmotionalContext, buildDefaultVisualSettings, regenerateSingleSceneBeat } from '../server/ai/emotionAnalyzer';
 import { synthesizeSoundtrackWav } from '../server/audio/synthesizer';
@@ -1293,6 +1293,61 @@ async function testFullEndToEndServerWorkflow() {
         const v = document.querySelector('video');
         return Boolean(v && v.readyState >= 1 && v.duration > 8);
       });
+
+      // Verify Update Music Only preserves Tamil voice narration even when soundtrack = 'none', & keeps stable player frame height
+      for (const selHandle of await studioPage.$$('select')) {
+        const isMusicSelect = await selHandle.evaluate((el) => {
+          const vals = Array.from((el as HTMLSelectElement).options).map((o) => o.value);
+          return vals.includes('velvet_romance') && vals.includes('none');
+        });
+        if (isMusicSelect) {
+          await selHandle.select('none');
+          break;
+        }
+      }
+      await studioPage.evaluate(() => {
+        const b = Array.from(document.querySelectorAll('button')).find((el) =>
+          el.textContent?.includes('Update Music Only')
+        );
+        (b as HTMLButtonElement | undefined)?.click();
+      });
+      await studioPage.waitForFunction(() => document.body.innerText.includes('Music Updated ('), {
+        timeout: 90_000,
+        polling: 500,
+      });
+      const playerBoxHeight = await studioPage.evaluate(() => {
+        const frame = document.querySelector('[data-testid="workspace-player-frame"]');
+        return frame ? frame.getBoundingClientRect().height : 0;
+      });
+      assert.ok(playerBoxHeight >= 220, `Player container must not collapse on version switch (got ${playerBoxHeight}px)`);
+
+      const wcCookie = (await studioPage.cookies(baseUrl)).map((c) => `${c.name}=${c.value}`).join('; ');
+      const wcLibRes = await fetch(`${baseUrl}/api/library`, { headers: { Cookie: wcCookie } });
+      const wcLibJson = (await wcLibRes.json()) as {
+        videos: Array<{ id: string; activeVersion: { id: string; settings: { musicTrack: string; voiceNarration?: { enabled: boolean } } } }>;
+      };
+      const wcVid = wcLibJson.videos[0];
+      assert.equal(wcVid.activeVersion.settings.musicTrack, 'none');
+      assert.equal(wcVid.activeVersion.settings.voiceNarration?.enabled, true);
+
+      // Even with music='none', FFmpeg must detect non-silent voice narration inside the remuxed MP4
+      const v2Dl = await fetch(`${baseUrl}/api/videos/${wcVid.id}/versions/${wcVid.activeVersion.id}/download`, {
+        headers: { Cookie: wcCookie },
+      });
+      assert.equal(v2Dl.status, 200);
+      const tmpV2Path = path.join(testDataDir, 'music-none-voice-check.mp4');
+      fs.writeFileSync(tmpV2Path, Buffer.from(await v2Dl.arrayBuffer()));
+      const { spawnSync: _ignored } = { spawnSync };
+      void _ignored;
+      if (srvConfig.ffmpegPath) {
+        const vd = spawnSync(srvConfig.ffmpegPath, ['-i', tmpV2Path, '-af', 'volumedetect', '-vn', '-f', 'null', '-'], {
+          encoding: 'utf8',
+        });
+        const maxVolMatch = /max_volume:\s*([-\d.]+)\s*dB/.exec(vd.stderr || '');
+        const maxVolDb = maxVolMatch ? Number.parseFloat(maxVolMatch[1]) : -91;
+        assert.ok(maxVolDb > -45, `Preserved Tamil narration audio expected > -45 dB even with music=none, got ${maxVolDb} dB`);
+      }
+
       await studioPage.close();
     } finally {
       await browser.close().catch(() => undefined);

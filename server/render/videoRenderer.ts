@@ -417,33 +417,36 @@ export async function remuxMusicOnlyVideo(params: {
       seed: params.settings.seed,
     });
 
+    const voiceWavPath = path.join(tempDir, 'narration.wav');
+    let hasVoiceTrack = false;
+    const spokenScript = resolveNarrationScript(params.input, params.settings);
+    if (spokenScript) {
+      const ttsRes = await synthesizeNarrationWav({
+        text: spokenScript,
+        config: params.settings.voiceNarration!,
+        outputWavPath: voiceWavPath,
+        fps: params.settings.fps || 30,
+        totalFrames: Math.max(1, Math.round(params.settings.durationSeconds * (params.settings.fps || 30))),
+        delaySeconds: NARRATION_MUX_DELAY_SECONDS,
+      });
+      if (ttsRes.ok) hasVoiceTrack = true;
+    }
+
     params.onProgress({
       status: 'encoding_video',
       progressPercent: 78,
-      stageLabel: 'Muxing updated soundtrack into existing MP4 video stream...',
+      stageLabel: hasVoiceTrack
+        ? 'Remixing updated soundtrack & preserved voice narration...'
+        : 'Muxing updated soundtrack into existing MP4 video stream...',
     });
 
-    await runFfmpegCommand([
-      '-y',
-      '-i',
-      inputMp4Path,
-      '-i',
-      wavPath,
-      '-map',
-      '0:v:0',
-      '-map',
-      '1:a:0',
-      '-c:v',
-      'copy',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '192k',
-      '-shortest',
-      '-movflags',
-      '+faststart',
-      finalMp4Path,
-    ]);
+    await muxAudioWithVideo({
+      videoInputPath: inputMp4Path,
+      musicWavPath: wavPath,
+      voiceWavPath: hasVoiceTrack ? voiceWavPath : undefined,
+      voiceVolume: params.settings.voiceNarration?.volume ?? 1.0,
+      outputMp4Path: finalMp4Path,
+    });
 
     const stat = fs.statSync(finalMp4Path);
     return {

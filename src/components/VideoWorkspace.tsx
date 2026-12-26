@@ -212,14 +212,23 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
         {/* Left: Video Player & Original Message Integrity Proof */}
         <div className="space-y-6 lg:col-span-7">
           <div className="overflow-hidden rounded-3xl border border-violet-300 bg-[#1a102b] shadow-2xl">
-            <video
-              key={active.id}
-              src={streamUrl}
-              poster={thumbUrl}
-              controls
-              playsInline
-              className="mx-auto max-h-[72vh] w-full bg-[#120a21] object-contain"
-            />
+            <div
+              data-testid="workspace-player-frame"
+              className="relative flex w-full items-center justify-center bg-[#120a21]"
+              style={{
+                aspectRatio: `${active.width || 16} / ${active.height || 9}`,
+                maxHeight: '72vh',
+              }}
+            >
+              <video
+                key={active.id}
+                src={streamUrl}
+                poster={thumbUrl}
+                controls
+                playsInline
+                className="h-full w-full object-contain"
+              />
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-violet-200 bg-white/95 px-4 py-2.5 text-[11px] text-[#4c3770]">
               <span>
                 {active.versionLabel} · {active.width}×{active.height} · {active.durationSeconds}s ·{' '}

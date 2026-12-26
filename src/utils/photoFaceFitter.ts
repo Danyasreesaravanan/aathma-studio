@@ -262,21 +262,40 @@ function samplePhotoAttributes(
     return [x + (x - cx) * f, y + (y - cy) * f];
   };
   const isNaturalHairTone = (c: [number, number, number]) => {
-    // Reject obvious sky-blue, cyan, or foliage-green backgrounds
+    // Reject obvious sky-blue, cyan, foliage-green, or near-white studio walls
     if (c[1] > c[0] + 6 || c[2] > c[0] + 18) return false;
+    const spread = Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]);
+    if (luminance(c) > 0.7 && spread < 20) return false;
     return true;
   };
-  const unlikeSkin = (c: [number, number, number]) =>
-    Boolean(
-      skin &&
-        isNaturalHairTone(c) &&
-        (Math.abs(luminance(c) - luminance(skin)) / Math.max(0.01, luminance(skin)) > 0.25 ||
-          Math.hypot(c[0] - skin[0], c[1] - skin[1], c[2] - skin[2]) > 42)
+  const unlikeSkin = (c: [number, number, number]) => {
+    if (!skin || !isNaturalHairTone(c)) return false;
+    const refSkin = forehead || skin;
+    const distSkin = Math.hypot(c[0] - skin[0], c[1] - skin[1], c[2] - skin[2]);
+    const distForehead = Math.hypot(c[0] - refSkin[0], c[1] - refSkin[1], c[2] - refSkin[2]);
+    if (distSkin < 56 || distForehead < 56) return false;
+    const lumC = luminance(c);
+    const lumForehead = luminance(refSkin);
+    const lumBrow = brow ? luminance(brow) : lumForehead * 0.5;
+    // Reject bright forehead highlights or pale backdrops when eyebrows are noticeably darker than skin
+    if (lumC >= lumForehead * 0.85 && lumBrow < lumForehead * 0.72) return false;
+    // Reject warm peach skin/shadow tones when eyebrows clearly indicate dark brown/black hair
+    const isWarmSkinTone = c[0] > c[1] + 14 && c[1] > c[2] + 8 && c[0] - c[2] > 28;
+    if (isWarmSkinTone && lumBrow < 0.16 && lumC > lumBrow * 1.35) return false;
+    return (
+      Math.abs(lumC - lumForehead) / Math.max(0.01, lumForehead) > 0.3 ||
+      distForehead > 56
     );
+  };
   let hair: [number, number, number] | null = null;
-  for (const f of [0.055, 0.085, 0.12, 0.17]) {
+  for (const f of [0.18, 0.23, 0.28, 0.34]) {
+    const [cxTop, cyTop] = up(10, f);
     const c = medianColor(
-      [up(10, f), up(109, f * 0.72), up(338, f * 0.72)].flatMap(([x, y]) => disc(x, y, faceH * 0.028))
+      [
+        [cxTop, cyTop],
+        [cxTop - faceH * 0.11, cyTop + faceH * 0.02],
+        [cxTop + faceH * 0.11, cyTop + faceH * 0.02],
+      ].flatMap(([x, y]) => disc(x, y, faceH * 0.028))
     );
     if (c && unlikeSkin(c)) {
       hair = c;
@@ -285,9 +304,9 @@ function samplePhotoAttributes(
   }
   if (!hair && brow && isNaturalHairTone(brow)) {
     hair = [
-      Math.max(16, Math.round(brow[0] * 0.85)),
-      Math.max(14, Math.round(brow[1] * 0.85)),
-      Math.max(12, Math.round(brow[2] * 0.85)),
+      Math.max(16, Math.round(brow[0] * 0.78)),
+      Math.max(14, Math.round(brow[1] * 0.78)),
+      Math.max(12, Math.round(brow[2] * 0.78)),
     ];
   }
 

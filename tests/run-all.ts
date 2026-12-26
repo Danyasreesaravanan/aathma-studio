@@ -8,7 +8,7 @@ import { detectChromiumExecutable } from '../server/config';
 import { segmentOriginalMessage, verifySegmentsLossless } from '../shared/messageIntegrity';
 import { analyzeEmotionalContext, buildDefaultVisualSettings, regenerateSingleSceneBeat } from '../server/ai/emotionAnalyzer';
 import { synthesizeSoundtrackWav } from '../server/audio/synthesizer';
-import { detectVoiceCapabilities } from '../server/audio/voiceSynthesizer';
+import { detectVoiceCapabilities, extractLipSyncEnvelopeFromWav, synthesizeNarrationWav } from '../server/audio/voiceSynthesizer';
 import { sha256Text } from '../server/auth/security';
 import { buildVideoQualityReport, hasValidMp4Header, measureFrameMotionDelta } from '../shared/qualityValidator';
 import { buildHumanRecipeFromSpec } from '../shared/humanAvatarBuilder';
@@ -1259,6 +1259,22 @@ async function testFullEndToEndServerWorkflow() {
           break;
         }
       }
+      // Enable real server-side Tamil voice narration + lip-sync inside WebCodecs MP4 test
+      await studioPage.evaluate(() => {
+        const cb = Array.from(document.querySelectorAll('label'))
+          .find((l) => l.textContent?.includes('Enable Narration') || l.textContent?.includes('Narration Enabled'))
+          ?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+        if (cb && !cb.checked) cb.click();
+      });
+      for (const selHandle of await studioPage.$$('select')) {
+        const hasTa = await selHandle.evaluate((el) =>
+          Array.from((el as HTMLSelectElement).options).some((o) => o.value === 'ta')
+        );
+        if (hasTa) {
+          await selHandle.select('ta');
+          break;
+        }
+      }
       await studioPage.click('button[data-step-index="5"]');
       await new Promise((r) => setTimeout(r, 150));
       await studioPage.click('button[data-step-index="6"]');
@@ -1282,7 +1298,15 @@ async function testFullEndToEndServerWorkflow() {
       await browser.close().catch(() => undefined);
     }
 
-    // Verify permanent deletion permanently removes video & revokes share link
+    // Verify /api/health exposes deployment telemetry without secrets
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = (await healthRes.json()) as { ok: boolean; gitCommit?: string | null };
+    assert.equal(healthJson.ok, true);
+    assert.ok('gitCommit' in healthJson, '/api/health must include gitCommit telemetry');
+
+    // Verify permanent deletion permanently removes video, revokes share link & deletes stored blobs
+    const objectsRoot = path.join(testDataDir, 'objects');
     const permDelRes = await fetch(`${baseUrl}/api/videos/${videoId}`, {
       method: 'DELETE',
       headers: { Cookie: hostCookie },
@@ -1290,6 +1314,10 @@ async function testFullEndToEndServerWorkflow() {
     assert.equal(permDelRes.status, 200);
     const postDelMeta = await fetch(`${baseUrl}/api/share/${shareSlug}/meta`);
     assert.equal(postDelMeta.status, 404, 'Permanent delete must invalidate share URL too');
+    const leftoverVideoFiles = fs.existsSync(path.join(objectsRoot, 'videos', videoId))
+      ? fs.readdirSync(path.join(objectsRoot, 'videos', videoId))
+      : [];
+    assert.equal(leftoverVideoFiles.length, 0, 'Permanent delete must remove stored MP4 files from storage');
 
     console.log('   ✓ Passed E2E render, MP4/JPEG checks, audio preview, password reset, Range stream, independent library removal & full recipient browser flow!');
   } finally {
@@ -1313,6 +1341,62 @@ async function testUpgradePrimitives() {
   assert.equal(typeof voiceCaps.serverSynthesisAvailable, 'boolean');
   assert.equal(voiceCaps.browserPreviewSupported, true);
   assert.ok(voiceCaps.note.length > 10);
+
+  if (voiceCaps.serverSynthesisAvailable) {
+    const ttsTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vidan-tts-test-'));
+    try {
+      const enWav = path.join(ttsTmpDir, 'en.wav');
+      const enRes = await synthesizeNarrationWav({
+        text: 'You always light up every room you enter.',
+        config: {
+          enabled: true,
+          language: 'en',
+          gender: 'female',
+          tone: 'warm',
+          speed: 1.0,
+          volume: 0.9,
+          narrationSource: 'custom_script',
+          customScript: 'You always light up every room you enter.',
+          enableLipSync: true,
+        },
+        outputWavPath: enWav,
+        fps: 24,
+        totalFrames: 120,
+        delaySeconds: 0.8,
+      });
+      assert.equal(enRes.ok, true, `English server TTS failed: ${enRes.reason}`);
+      assert.ok(fs.statSync(enWav).size > 20_000, 'English WAV should contain real speech frames');
+      assert.equal(enRes.lipSyncFrames?.[0], 0, 'Lip-sync frame 0 must respect 0.8s adelay offset');
+      assert.ok(enRes.lipSyncFrames?.slice(19).some((v) => v > 0.05), 'Spoken EN frames must drive non-zero lip openness');
+
+      const taWav = path.join(ttsTmpDir, 'ta.wav');
+      const taRes = await synthesizeNarrationWav({
+        text: 'வணக்கம் அன்பே. என்றும் உன் நினைவுகளுடன் நான் இருக்கிறேன்.',
+        config: {
+          enabled: true,
+          language: 'ta',
+          gender: 'male',
+          tone: 'warm',
+          speed: 1.0,
+          volume: 0.9,
+          narrationSource: 'custom_script',
+          customScript: 'வணக்கம் அன்பே.',
+          enableLipSync: true,
+        },
+        outputWavPath: taWav,
+        fps: 24,
+        totalFrames: 120,
+        delaySeconds: 0.8,
+      });
+      assert.equal(taRes.ok, true, `Tamil server TTS failed: ${taRes.reason}`);
+      assert.ok(fs.statSync(taWav).size > 20_000, 'Tamil WAV should contain real speech frames');
+      assert.ok(taRes.lipSyncFrames?.slice(19).some((v) => v > 0.05), 'Spoken Tamil frames must drive non-zero lip openness');
+      const directEnv = extractLipSyncEnvelopeFromWav(taWav, 120, 24, 0);
+      assert.ok(directEnv.length === 120);
+    } finally {
+      fs.rmSync(ttsTmpDir, { recursive: true, force: true });
+    }
+  }
 
   const orig = 'Appa, thank you for standing behind every step I took 🙏';
   const memInput: VideoInputPayload = {

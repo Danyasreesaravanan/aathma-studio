@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -24,6 +25,7 @@ export interface StorageProvider {
   getBuffer(key: string): Promise<Buffer>;
   getStream(key: string, rangeHeader?: string): Promise<StoredObjectStream>;
   exists(key: string): Promise<boolean>;
+  deleteFile(key: string): Promise<void>;
 }
 
 class LocalPersistentStorage implements StorageProvider {
@@ -63,6 +65,14 @@ class LocalPersistentStorage implements StorageProvider {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  public async deleteFile(key: string): Promise<void> {
+    try {
+      await fs.promises.rm(this.resolveKey(key), { force: true });
+    } catch {
+      // ignore missing file cleanup
     }
   }
 
@@ -146,6 +156,10 @@ class S3RemoteStorage implements StorageProvider {
     } catch {
       return false;
     }
+  }
+
+  public async deleteFile(key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 
   public async getBuffer(key: string): Promise<Buffer> {

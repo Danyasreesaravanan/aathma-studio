@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import express, { type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import { config } from './config';
@@ -22,7 +23,12 @@ import {
 } from './auth/security';
 import { analyzeEmotionalContext, buildDefaultVisualSettings, regenerateSingleSceneBeat } from './ai/emotionAnalyzer';
 import { synthesizeSoundtrackWav } from './audio/synthesizer';
-import { detectVoiceCapabilities } from './audio/voiceSynthesizer';
+import {
+  detectVoiceCapabilities,
+  NARRATION_MUX_DELAY_SECONDS,
+  resolveNarrationScript,
+  synthesizeNarrationWav,
+} from './audio/voiceSynthesizer';
 import {
   generateSafeStorageKeys,
   muxClientVideoWithAudio,
@@ -170,6 +176,16 @@ async function streamStoredMp4(
 
 // ---------------- HEALTH & CAPABILITIES ----------------
 
+const BUILD_COMMIT_SHORT = (() => {
+  const fromEnv = (process.env.RENDER_GIT_COMMIT || process.env.BUILD_GIT_COMMIT || '').trim();
+  if (fromEnv) return fromEnv.slice(0, 12);
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
+})();
+
 app.get('/api/health', async (_req, res) => {
   res.json({
     ok: true,
@@ -178,6 +194,7 @@ app.get('/api/health', async (_req, res) => {
     databaseMode: db.mode,
     ffmpegAvailable: Boolean(config.ffmpegPath),
     chromiumAvailable: Boolean(config.chromiumPath),
+    gitCommit: BUILD_COMMIT_SHORT,
   });
 });
 
@@ -595,6 +612,8 @@ interface StagedClientRender {
   settings: SceneVisualSettings;
   expectedSha256: string;
   thumbBuffer?: Buffer;
+  voiceWavTempDir?: string;
+  preRenderedVoiceWavPath?: string;
   expiresAt: number;
 }
 
@@ -603,8 +622,50 @@ const stagedClientRenders = new Map<string, StagedClientRender>();
 function sweepExpiredStagedRenders() {
   const now = Date.now();
   for (const [k, v] of stagedClientRenders.entries()) {
-    if (v.expiresAt < now) stagedClientRenders.delete(k);
+    if (v.expiresAt < now) {
+      if (v.voiceWavTempDir) {
+        try {
+          fs.rmSync(v.voiceWavTempDir, { recursive: true, force: true });
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+      stagedClientRenders.delete(k);
+    }
   }
+}
+
+async function prepareClientVoiceNarration(
+  input: VideoInputPayload,
+  settings: SceneVisualSettings
+): Promise<{ voiceWavTempDir?: string; preRenderedVoiceWavPath?: string }> {
+  const spokenScript = resolveNarrationScript(input, settings);
+  if (!spokenScript || !settings.voiceNarration) return {};
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vidan-voice-'));
+  const wavPath = path.join(dir, 'narration.wav');
+  const fps = settings.fps || 30;
+  const totalFrames = Math.max(1, Math.round(settings.durationSeconds * fps));
+  try {
+    const ttsRes = await synthesizeNarrationWav({
+      text: spokenScript,
+      config: settings.voiceNarration,
+      outputWavPath: wavPath,
+      fps,
+      totalFrames,
+      delaySeconds: NARRATION_MUX_DELAY_SECONDS,
+    });
+    if (ttsRes.ok && fs.existsSync(wavPath)) {
+      if (ttsRes.lipSyncFrames) {
+        settings.lipSyncFrames = ttsRes.lipSyncFrames;
+      }
+      return { voiceWavTempDir: dir, preRenderedVoiceWavPath: wavPath };
+    }
+  } catch {
+    // Graceful fallback: music still renders without failing video creation
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+  return {};
 }
 
 app.post('/api/videos/prepare-client', requireHostAuth, async (req: AuthenticatedRequest, res) => {
@@ -661,6 +722,7 @@ app.post('/api/videos/prepare-client', requireHostAuth, async (req: Authenticate
   if (settings.quality === '4k' && os.totalmem() < 7.5 * 1024 ** 3) {
     settings.quality = '1080p';
   }
+  const voicePrep = await prepareClientVoiceNarration(input, settings);
   const segments = segmentOriginalMessage(input.originalMessage);
 
   stagedClientRenders.set(renderToken, {
@@ -672,6 +734,7 @@ app.post('/api/videos/prepare-client', requireHostAuth, async (req: Authenticate
     analysis,
     settings,
     expectedSha256: exactOriginalSha,
+    ...voicePrep,
     expiresAt: Date.now() + 30 * 60 * 1000,
   });
 
@@ -782,6 +845,7 @@ app.post('/api/videos/:videoId/prepare-client-regen', requireHostAuth, async (re
       : baseAnalysis;
 
   const { newSettings } = mergeRegeneratedSettings(baseSettings, settingsPatch, mode, freshAnalysis);
+  const voicePrep = await prepareClientVoiceNarration(input, newSettings);
   const segments = segmentOriginalMessage(video.original_message);
   const renderToken = crypto.randomUUID();
   const label =
@@ -799,6 +863,7 @@ app.post('/api/videos/:videoId/prepare-client-regen', requireHostAuth, async (re
     analysis: freshAnalysis,
     settings: newSettings,
     expectedSha256: video.original_message_sha256,
+    ...voicePrep,
     expiresAt: Date.now() + 30 * 60 * 1000,
   });
 
@@ -873,6 +938,7 @@ app.post(
         observedSegments: proof.observedSegments,
         observedEndingMessage: proof.observedEndingMessage,
         qualityReport: proof.qualityReport,
+        preRenderedVoiceWavPath: staged.preRenderedVoiceWavPath,
         width,
         height,
       });
@@ -897,6 +963,13 @@ app.post(
         height: rendered.height,
       });
 
+      if (staged.voiceWavTempDir) {
+        try {
+          fs.rmSync(staged.voiceWavTempDir, { recursive: true, force: true });
+        } catch {
+          // ignore cleanup failure
+        }
+      }
       stagedClientRenders.delete(token);
       const updated = await db.getVideoById(staged.videoId);
       res.json({ video: updated ? await db.toVideoDTO(updated) : null });
@@ -1138,15 +1211,24 @@ app.delete('/api/videos/:videoId/library', requireHostAuth, async (req: Authenti
 });
 
 /**
- * Permanent delete with confirmation: removes DB record & share link.
+ * Permanent delete with confirmation: removes DB record, share link, and stored media objects.
  */
 app.delete('/api/videos/:videoId', requireHostAuth, async (req: AuthenticatedRequest, res) => {
   const videoId = String(req.params.videoId);
+  const existingVideo = await db.getVideoById(videoId);
+  if (!existingVideo || existingVideo.host_user_id !== req.hostUserId) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+  const versions = await db.getVersionsForVideo(videoId);
+  const keysToDelete = versions.flatMap((v) => [v.video_storage_key, v.thumb_storage_key]).filter(Boolean);
+
   const ok = await db.deleteVideoPermanently(videoId, req.hostUserId!);
   if (!ok) {
     res.status(404).json({ error: 'Video not found' });
     return;
   }
+  await Promise.allSettled(keysToDelete.map((key) => storageProvider.deleteFile(key)));
   res.json({ ok: true });
 });
 

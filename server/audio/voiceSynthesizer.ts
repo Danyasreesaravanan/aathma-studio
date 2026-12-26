@@ -1,6 +1,9 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
-import type { VoiceCapabilities, VoiceNarrationConfig } from '../../shared/types';
+import type { SceneBeat, VoiceCapabilities, VoiceNarrationConfig } from '../../shared/types';
+
+export const NARRATION_MUX_DELAY_SECONDS = 0.8;
 
 function escapeXml(str: string): string {
   return str
@@ -9,6 +12,93 @@ function escapeXml(str: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
+}
+
+interface ResolvedPiperSetup {
+  bin: string | null;
+  enFemale: string | null;
+  enMale: string | null;
+  taModel: string | null;
+  taMaleModel: string | null;
+}
+
+function firstExistingFile(candidates: Array<string | undefined>): string | null {
+  for (const c of candidates) {
+    const trimmed = c?.trim();
+    if (!trimmed) continue;
+    try {
+      if (fs.existsSync(trimmed) && fs.statSync(trimmed).isFile()) {
+        return trimmed;
+      }
+    } catch {
+      // ignore inaccessible candidate paths
+    }
+  }
+  return null;
+}
+
+function resolvePiperSetup(): ResolvedPiperSetup {
+  if (process.env.PIPER_BIN?.trim().toLowerCase() === 'none') {
+    return { bin: null, enFemale: null, enMale: null, taModel: null, taMaleModel: null };
+  }
+  const cwd = process.cwd();
+  const exeName = process.platform === 'win32' ? 'piper.exe' : 'piper';
+  const bin = firstExistingFile([
+    process.env.PIPER_BIN,
+    path.join(cwd, 'tools', 'piper', exeName),
+    '/opt/piper/piper',
+    '/usr/local/bin/piper',
+  ]);
+  if (!bin) {
+    return { bin: null, enFemale: null, enMale: null, taModel: null, taMaleModel: null };
+  }
+  const binDir = path.dirname(bin);
+  const enFemale = firstExistingFile([
+    process.env.PIPER_MODEL_EN,
+    path.join(binDir, 'models', 'en_US-amy-low.onnx'),
+    path.join(cwd, 'tools', 'piper', 'models', 'en_US-amy-low.onnx'),
+    '/opt/piper/models/en_US-amy-low.onnx',
+  ]);
+  const enMale = firstExistingFile([
+    process.env.PIPER_MODEL_EN_MALE,
+    path.join(binDir, 'models', 'en_US-ryan-low.onnx'),
+    path.join(cwd, 'tools', 'piper', 'models', 'en_US-ryan-low.onnx'),
+    '/opt/piper/models/en_US-ryan-low.onnx',
+  ]);
+  const taModel = firstExistingFile([
+    process.env.PIPER_MODEL_TA,
+    path.join(binDir, 'models', 'ta_IN-google-medium.onnx'),
+    path.join(cwd, 'tools', 'piper', 'models', 'ta_IN-google-medium.onnx'),
+    '/opt/piper/models/ta_IN-google-medium.onnx',
+  ]);
+  const taMaleModel = firstExistingFile([
+    process.env.PIPER_MODEL_TA_MALE,
+    taModel || undefined,
+  ]);
+
+  return { bin, enFemale, enMale, taModel, taMaleModel };
+}
+
+/**
+ * Resolves the spoken narration script from UI config without altering stored originalMessage.
+ */
+export function resolveNarrationScript(
+  input: { originalMessage: string },
+  settings: { voiceNarration?: VoiceNarrationConfig; storyboard?: SceneBeat[] }
+): string {
+  const vn = settings.voiceNarration;
+  if (!vn?.enabled || vn.narrationSource === 'browser_preview') {
+    return '';
+  }
+  if (vn.narrationSource === 'custom_script' && vn.customScript?.trim()) {
+    return vn.customScript.trim();
+  }
+  const dialogues = (settings.storyboard || [])
+    .map((b) => b.dialogueText)
+    .filter((d): d is string => Boolean(d && d.trim()))
+    .join('. ');
+  if (dialogues) return dialogues;
+  return input.originalMessage.trim();
 }
 
 export function detectVoiceCapabilities(): VoiceCapabilities {
@@ -24,19 +114,17 @@ export function detectVoiceCapabilities(): VoiceCapabilities {
     };
   }
 
-  const piperBin = process.env.PIPER_BIN?.trim();
-  const piperEn = process.env.PIPER_MODEL_EN?.trim();
-  const piperTa = process.env.PIPER_MODEL_TA?.trim();
-  if (piperBin && fs.existsSync(piperBin) && (piperEn || piperTa)) {
+  const piper = resolvePiperSetup();
+  if (piper.bin && (piper.enFemale || piper.enMale || piper.taModel)) {
     const langs: Array<'en' | 'ta'> = [];
-    if (piperEn) langs.push('en');
-    if (piperTa) langs.push('ta');
+    if (piper.enFemale || piper.enMale) langs.push('en');
+    if (piper.taModel) langs.push('ta');
     return {
       serverSynthesisAvailable: true,
-      providerLabel: 'Local Piper Neural TTS',
+      providerLabel: 'Offline Piper Neural TTS (₹0 Free Open-Source)',
       supportedLanguages: langs,
       browserPreviewSupported: true,
-      note: `Local Piper offline TTS enabled for: ${langs.join(', ').toUpperCase()}.`,
+      note: `Server MP4 narration enabled with zero-cost offline Piper neural voices (${langs.join(' & ').toUpperCase()}) + frame-accurate 3D VRM lip-sync.`,
     };
   }
 
@@ -45,14 +133,20 @@ export function detectVoiceCapabilities(): VoiceCapabilities {
     providerLabel: 'Not configured on server (Browser Live Preview only)',
     supportedLanguages: ['en', 'ta'],
     browserPreviewSupported: true,
-    note: 'Baked MP4 voice narration requires a free-tier TTS configuration (e.g., AZURE_SPEECH_KEY + AZURE_SPEECH_REGION for 500K free chars/month in English & Tamil, or local PIPER_BIN). You can still preview voices live in your browser and drive silent 3D VRM dialogue lip-sync cleanly.',
+    note: 'Baked MP4 voice narration requires a free-tier TTS configuration (offline Piper binary + ONNX models or AZURE_SPEECH_KEY). You can still preview voices live in your browser and drive silent 3D VRM dialogue lip-sync cleanly.',
   };
 }
 
 /**
- * Extracts per-frame lip-sync openness curve [0..1] from a PCM 16-bit WAV file.
+ * Extracts per-frame lip-sync openness curve [0..1] from a PCM 16-bit WAV file,
+ * shifted by delaySeconds to align cleanly with FFmpeg adelay muxing.
  */
-export function extractLipSyncEnvelopeFromWav(wavPath: string, totalFrames: number, fps: number): number[] {
+export function extractLipSyncEnvelopeFromWav(
+  wavPath: string,
+  totalFrames: number,
+  fps: number,
+  delaySeconds = 0
+): number[] {
   const frames = Math.max(1, totalFrames);
   const out = new Array<number>(frames).fill(0);
   if (!fs.existsSync(wavPath)) return out;
@@ -78,9 +172,10 @@ export function extractLipSyncEnvelopeFromWav(wavPath: string, totalFrames: numb
 
   const samplesPerFrame = Math.max(1, Math.floor(sampleRate / Math.max(1, fps)));
   const bytesPerSample = 2 * channels;
+  const leadFrames = Math.max(0, Math.round(delaySeconds * Math.max(1, fps)));
 
-  for (let f = 0; f < frames; f++) {
-    const startSample = f * samplesPerFrame;
+  for (let f = leadFrames; f < frames; f++) {
+    const startSample = (f - leadFrames) * samplesPerFrame;
     let sumSq = 0;
     let count = 0;
     for (let s = 0; s < samplesPerFrame; s += 4) {
@@ -102,6 +197,7 @@ export async function synthesizeNarrationWav(params: {
   outputWavPath: string;
   fps: number;
   totalFrames: number;
+  delaySeconds?: number;
 }): Promise<{ ok: boolean; reason?: string; lipSyncFrames?: number[] }> {
   const cleanText = params.text.trim();
   if (!cleanText) {
@@ -112,6 +208,8 @@ export async function synthesizeNarrationWav(params: {
   if (!caps.serverSynthesisAvailable) {
     return { ok: false, reason: caps.note };
   }
+
+  const delaySeconds = params.delaySeconds ?? 0;
 
   const azureKey = process.env.AZURE_SPEECH_KEY?.trim();
   const azureRegion = process.env.AZURE_SPEECH_REGION?.trim();
@@ -144,36 +242,79 @@ export async function synthesizeNarrationWav(params: {
     }
     const arr = Buffer.from(await resp.arrayBuffer());
     fs.writeFileSync(params.outputWavPath, arr);
-    const lipSyncFrames = extractLipSyncEnvelopeFromWav(params.outputWavPath, params.totalFrames, params.fps);
+    const lipSyncFrames = extractLipSyncEnvelopeFromWav(
+      params.outputWavPath,
+      params.totalFrames,
+      params.fps,
+      delaySeconds
+    );
     return { ok: true, lipSyncFrames };
   }
 
-  const piperBin = process.env.PIPER_BIN?.trim();
+  const piper = resolvePiperSetup();
   const modelPath =
-    params.config.language === 'ta' ? process.env.PIPER_MODEL_TA?.trim() : process.env.PIPER_MODEL_EN?.trim();
-  if (piperBin && modelPath && fs.existsSync(piperBin) && fs.existsSync(modelPath)) {
-    await new Promise<void>((resolve, reject) => {
-      const child = spawn(piperBin, ['--model', modelPath, '--output_file', params.outputWavPath], {
-        stdio: ['pipe', 'ignore', 'pipe'],
+    params.config.language === 'ta'
+      ? params.config.gender === 'male'
+        ? piper.taMaleModel || piper.taModel
+        : piper.taModel
+      : params.config.gender === 'male'
+        ? piper.enMale || piper.enFemale
+        : piper.enFemale || piper.enMale;
+
+  if (piper.bin && modelPath && fs.existsSync(piper.bin) && fs.existsSync(modelPath)) {
+    const lengthScale = (1 / Math.max(0.75, Math.min(1.3, params.config.speed || 1))).toFixed(3);
+    const args = ['--model', modelPath, '--length_scale', lengthScale, '--output_file', params.outputWavPath];
+
+    // Multi-speaker Tamil model maps 0..22 (taf_ female) and 23..39 (tag_ male)
+    if (params.config.language === 'ta' && path.basename(modelPath).includes('ta_IN-google')) {
+      args.push('--speaker', params.config.gender === 'male' ? '23' : '0');
+    }
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(piper.bin!, args, {
+          cwd: path.dirname(piper.bin!),
+          stdio: ['pipe', 'ignore', 'pipe'],
+        });
+        let stderr = '';
+        child.stderr.on('data', (chunk: Buffer) => {
+          stderr += chunk.toString('utf8');
+          if (stderr.length > 2000) stderr = stderr.slice(-2000);
+        });
+        const timer = setTimeout(() => {
+          child.kill('SIGKILL');
+          reject(new Error('Piper TTS timed out'));
+        }, 45_000);
+        child.on('error', (err) => {
+          clearTimeout(timer);
+          reject(err);
+        });
+        child.on('close', (code) => {
+          clearTimeout(timer);
+          if (code === 0) resolve();
+          else reject(new Error(`Piper TTS exited with code ${code}: ${stderr.slice(-300)}`));
+        });
+        child.stdin.write(Buffer.from(`${cleanText}\n`, 'utf8'));
+        child.stdin.end();
       });
-      const timer = setTimeout(() => {
-        child.kill('SIGKILL');
-        reject(new Error('Piper TTS timed out'));
-      }, 30_000);
-      child.on('error', (err) => {
-        clearTimeout(timer);
-        reject(err);
-      });
-      child.on('close', (code) => {
-        clearTimeout(timer);
-        if (code === 0) resolve();
-        else reject(new Error(`Piper TTS exited with code ${code}`));
-      });
-      child.stdin.write(cleanText);
-      child.stdin.end();
-    });
-    const lipSyncFrames = extractLipSyncEnvelopeFromWav(params.outputWavPath, params.totalFrames, params.fps);
-    return { ok: true, lipSyncFrames };
+
+      if (!fs.existsSync(params.outputWavPath) || fs.statSync(params.outputWavPath).size <= 44) {
+        return { ok: false, reason: 'Piper produced an empty audio file.' };
+      }
+
+      const lipSyncFrames = extractLipSyncEnvelopeFromWav(
+        params.outputWavPath,
+        params.totalFrames,
+        params.fps,
+        delaySeconds
+      );
+      return { ok: true, lipSyncFrames };
+    } catch (err) {
+      return {
+        ok: false,
+        reason: err instanceof Error ? err.message : 'Piper synthesis failed.',
+      };
+    }
   }
 
   return { ok: false, reason: 'Requested language/voice is not configured on the server TTS engine.' };

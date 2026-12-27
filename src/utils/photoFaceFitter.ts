@@ -27,12 +27,16 @@ const SOLVER_MODIFIERS = [
   'noseLength',
   'noseSize',
   'noseDepth',
+  'noseHump',
   'noseTip',
   'noseNostrils',
   'lips',
   'mouthWidth',
   'eyeSize',
 ] as const;
+
+// Cache completed MediaPipe + 15-morph fits by file fingerprint so re-selecting avoids repeating heavy fitting
+const photoFitCache = new Map<string, PhotoFitResult>();
 
 const LEFT_EYE_LOOP = [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7];
 const RIGHT_EYE_LOOP = [362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382];
@@ -796,6 +800,14 @@ export async function fitCharacterFromPhoto(params: {
   onStatus?: (stage: string) => void;
 }): Promise<PhotoFitResult> {
   const { file, baseSpec, assetBaseUrl = '/human-assets/', onStatus } = params;
+  const cacheKey = `${file.name}:${file.size}:${file.lastModified}:${baseSpec.genderPresentation}:${assetBaseUrl}`;
+  const cached = photoFitCache.get(cacheKey);
+  if (cached) {
+    photoFitCache.delete(cacheKey);
+    photoFitCache.set(cacheKey, cached);
+    onStatus?.('Loaded cached face identity match...');
+    return cached;
+  }
 
   onStatus?.('Reading uploaded portrait...');
   const bitmap = await createImageBitmap(file);
@@ -1101,20 +1113,45 @@ export async function fitCharacterFromPhoto(params: {
           );
         }
 
-        // Feather face patch edges smoothly into base UV skin using inner oval mask avoiding scalp/forehead harsh rings
+        // Feather face patch edges smoothly into base UV skin while keeping eyebrows/cheeks/jaw crisp
         const ovalPts = FACE_OVAL_LOOP.map((i) => mhUvPts[i]).filter(([u]) => u > 0);
         if (ovalPts.length >= 16) {
+          // Gentle edge-preserving unsharp pass restores fine brow/lash/lip texture crispness after triangle warp
+          try {
+            const srcImg = patchCtx.getImageData(0, 0, PATCH, PATCH);
+            const srcData = srcImg.data;
+            const copy = new Uint8ClampedArray(srcData);
+            const stride = PATCH * 4;
+            for (let y = 1; y < PATCH - 1; y++) {
+              for (let x = 1; x < PATCH - 1; x++) {
+                const i = y * stride + x * 4;
+                if (copy[i + 3] < 200) continue;
+                for (let c = 0; c < 3; c++) {
+                  const avg =
+                    (copy[i - 4 + c] + copy[i + 4 + c] + copy[i - stride + c] + copy[i + stride + c]) * 0.25;
+                  const diff = copy[i + c] - avg;
+                  if (Math.abs(diff) > 3 && Math.abs(diff) < 38) {
+                    srcData[i + c] = Math.max(0, Math.min(255, Math.round(copy[i + c] + diff * 0.26)));
+                  }
+                }
+              }
+            }
+            patchCtx.putImageData(srcImg, 0, 0);
+          } catch {
+            // proceed without sharpening if canvas memory is constrained
+          }
+
           const ocx = ovalPts.reduce((s, [u]) => s + u, 0) / ovalPts.length;
           const ocy = ovalPts.reduce((s, [, v]) => s + v, 0) / ovalPts.length;
           const maskC = document.createElement('canvas');
           maskC.width = maskC.height = PATCH;
           const mCtx = maskC.getContext('2d')!;
-          mCtx.filter = 'blur(20px)';
+          mCtx.filter = 'blur(16px)';
           mCtx.fillStyle = '#ffffff';
           mCtx.beginPath();
           ovalPts.forEach(([u, v], idx) => {
-            const su = ocx + (u - ocx) * 0.86;
-            const sv = ocy + (v - ocy) * 0.84;
+            const su = ocx + (u - ocx) * 0.89;
+            const sv = ocy + (v - ocy) * 0.86;
             if (idx === 0) mCtx.moveTo(su, sv);
             else mCtx.lineTo(su, sv);
           });
@@ -1179,7 +1216,7 @@ export async function fitCharacterFromPhoto(params: {
     lockedFromPhoto: true,
   };
 
-  return {
+  const result: PhotoFitResult = {
     specPatch,
     detectedYawDeg: Math.round(theirs.yawDeg),
     usedFacePatch: Boolean(facePhotoPatchUrl),
@@ -1187,4 +1224,10 @@ export async function fitCharacterFromPhoto(params: {
       facePhotoPatchUrl ? ' + facial skin texture projection' : ''
     }.`,
   };
+  if (photoFitCache.size >= 6) {
+    const oldest = photoFitCache.keys().next().value;
+    if (oldest) photoFitCache.delete(oldest);
+  }
+  photoFitCache.set(cacheKey, result);
+  return result;
 }

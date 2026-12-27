@@ -191,7 +191,7 @@ export function createDefaultCharacterSpec(
     genderPresentation,
     skinToneHex: '#e0ab89',
     skinShadowHex: '#b87d5b',
-    hairStyle: fem ? (role === 'sender' ? 'long_flowing' : 'ponytail_chic') : role === 'sender' ? 'short_tapered' : 'messy_waves',
+    hairStyle: fem ? (role === 'sender' ? 'long_flowing' : 'ponytail_chic') : 'short_tapered',
     hairColorHex: fem ? '#2c1915' : '#181414',
     outfitStyle: fem ? (role === 'sender' ? 'midi_halter_dress' : 'flowing_dress') : 'tailored_coat',
     outfitPrimaryHex: fem ? '#881337' : '#1e293b',
@@ -228,6 +228,7 @@ const LiveHumanPreviewCanvas: React.FC<{
     let cancelled = false;
     let rafId = 0;
     let renderer: THREE.WebGLRenderer | null = null;
+    let envRT: THREE.WebGLRenderTarget | null = null;
     let builtVrm: Awaited<ReturnType<typeof loadBuiltHumanVRM>>['vrm'] | null = null;
 
     const timer = window.setTimeout(async () => {
@@ -274,7 +275,6 @@ const LiveHumanPreviewCanvas: React.FC<{
 
         const scene = new THREE.Scene();
         scene.background = new THREE.Color('#3b2260');
-        let envRT: THREE.WebGLRenderTarget | null = null;
         // Soft procedural studio environment reflection for realistic eye catchlights in live preview
         try {
           const pmrem = new THREE.PMREMGenerator(renderer);
@@ -300,12 +300,12 @@ const LiveHumanPreviewCanvas: React.FC<{
         } catch {
           // ignore PMREM fallback
         }
-        scene.add(new THREE.HemisphereLight('#fff0f7', '#2b1b47', 1.32));
-        const key = new THREE.DirectionalLight('#fff7f2', 2.25);
-        key.position.set(1.8, 3.2, 3.0);
+        scene.add(new THREE.HemisphereLight('#fff5f7', '#402f58', 1.48));
+        const key = new THREE.DirectionalLight('#fff8f3', 2.15);
+        key.position.set(1.5, 1.9, 3.6);
         scene.add(key);
-        const rim = new THREE.DirectionalLight('#e879f9', 0.85);
-        rim.position.set(-2.2, 2.4, -2.5);
+        const rim = new THREE.DirectionalLight('#d8b4fe', 0.62);
+        rim.position.set(-2.2, 2.2, -2.5);
         scene.add(rim);
 
         const camera = new THREE.PerspectiveCamera(28, w / h, 0.05, 20);
@@ -355,6 +355,7 @@ const LiveHumanPreviewCanvas: React.FC<{
       cancelled = true;
       clearTimeout(timer);
       if (rafId) cancelAnimationFrame(rafId);
+      envRT?.dispose();
       renderer?.dispose();
     };
   }, [

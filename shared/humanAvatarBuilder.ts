@@ -2162,7 +2162,12 @@ export function buildHumanVRMArrayBuffer(
 ): Promise<ArrayBuffer> {
   const cacheKey = `${assetBaseUrl}::${recipe.signature}`;
   const existing = glbBufferCache.get(cacheKey);
-  if (existing) return existing;
+  if (existing) {
+    // Refresh LRU order on cache hit so active characters stay resident
+    glbBufferCache.delete(cacheKey);
+    glbBufferCache.set(cacheKey, existing);
+    return existing;
+  }
   if (glbBufferCache.size >= 8) {
     const oldestKey = glbBufferCache.keys().next().value;
     if (oldestKey) glbBufferCache.delete(oldestKey);
@@ -2454,14 +2459,14 @@ function upgradePbrMaterialForRealism(
   if (lightweightShader) {
     if (mat.map) mat.map.anisotropy = 1;
     if (isEye) {
-      mat.roughness = 0.08;
+      mat.roughness = 0.06;
       mat.metalness = 0.0;
     } else if (isBody) {
-      mat.roughness = 0.56;
+      mat.roughness = 0.49;
     } else if (isMouth) {
-      mat.roughness = 0.28;
+      mat.roughness = 0.26;
     } else if (isHairOrBrow) {
-      mat.roughness = 0.48;
+      mat.roughness = 0.56;
     } else {
       mat.roughness = 0.72;
     }
@@ -2513,13 +2518,14 @@ function upgradePbrMaterialForRealism(
     phys.clearcoatRoughness = 0.14;
     phys.envMapIntensity = 0.9;
   } else if (isHairOrBrow) {
-    phys.roughness = 0.44;
-    phys.sheen = 0.48;
-    phys.sheenRoughness = 0.46;
-    phys.sheenColor = new THREE.Color('#e2e8f0');
-    phys.clearcoat = 0.14;
-    phys.clearcoatRoughness = 0.38;
-    phys.envMapIntensity = 0.72;
+    // Warm dark sheen avoids silver/ashy dust cast over black and dark brown hair textures
+    phys.roughness = 0.54;
+    phys.sheen = 0.16;
+    phys.sheenRoughness = 0.66;
+    phys.sheenColor = new THREE.Color('#4f3c33');
+    phys.clearcoat = 0.06;
+    phys.clearcoatRoughness = 0.48;
+    phys.envMapIntensity = 0.36;
   } else {
     phys.roughness = 0.72;
     phys.sheen = 0.25;

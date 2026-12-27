@@ -23,7 +23,7 @@ import type {
   WeatherEffectType,
 } from './types';
 import { PALETTES, type PaletteColors } from './palettes';
-import { renderScene3DToCanvas, preloadHumanScene3D } from './scene3dRenderer';
+import { getLastScene3DSafeArea, renderScene3DToCanvas, preloadHumanScene3D } from './scene3dRenderer';
 import {
   computeTimeline,
   getDimensionsForFormatAndQuality,
@@ -2592,9 +2592,17 @@ function drawDialogueSpeechBubble(
   const boxW = Math.min(maxBoxW, measuredW + padX * 2);
   const boxH = padY * 2 + labelSize * 1.45 + lines.length * lineH;
 
+  const isCloseupShot =
+    beat.cameraShot === 'emotional_closeup' || beat.cameraShot === 'extreme_closeup';
+  const bubbleSafe = getLastScene3DSafeArea();
   let centerX = width * 0.5;
   let centerY = height * (isPortrait ? 0.555 : 0.53);
-  if (isPortrait) {
+  if (isCloseupShot) {
+    // Keep dialogue bubble cleanly below faces/shoulders during close-ups
+    const lowerTarget = bubbleSafe ? Math.min(0.84, Math.max(0.76, bubbleSafe.maxChinY + 0.24)) : 0.80;
+    centerY = height * lowerTarget;
+    centerX = speaker === 'recipient' ? width * (isPortrait ? 0.54 : 0.62) : width * (isPortrait ? 0.46 : 0.38);
+  } else if (isPortrait) {
     centerX = speaker === 'recipient' ? width * 0.57 : speaker === 'sender' ? width * 0.43 : width * 0.5;
   } else {
     centerX =
@@ -2605,7 +2613,8 @@ function drawDialogueSpeechBubble(
   }
 
   const left = Math.max(16 * scaleUnit, Math.min(width - boxW - 16 * scaleUnit, centerX - boxW / 2));
-  const top = Math.max(height * 0.36, centerY - boxH / 2);
+  const minSafeBubbleTop = bubbleSafe ? height * Math.min(0.78, bubbleSafe.maxChinY + 0.05) : height * 0.36;
+  const top = Math.max(isCloseupShot ? minSafeBubbleTop : height * 0.36, Math.min(height - boxH - 16 * scaleUnit, centerY - boxH / 2));
   const radius = 18 * scaleUnit;
 
   // Translucent dark-glass cinema caption bubble
@@ -2728,6 +2737,7 @@ export function renderSceneFrame(
       dynamic: analysis.relationshipDynamic,
       palette: basePalette,
       transparentBg: Boolean(customBg),
+      endingActive: tSec >= timeline.endingStartSec,
     });
     if (canvas3d) {
       ctx.save();
@@ -4447,7 +4457,7 @@ function drawKineticMessageLayer(
     }
   }
 
-  // ACT 3: Dedicated Emotional Ending positioned cleanly above foreground characters!
+  // ACT 3: Dedicated Cinematic Lower-Third Ending Card — dynamically positioned below projected faces!
   const endLocalT = Math.max(0, tSec - timeline.endingStartSec);
   const fadeIn = smoothstep(0, 0.9, endLocalT);
   const closingLine = uiLanguage === 'ta' ? analysis.closingLineTa : analysis.closingLineEn;
@@ -4458,76 +4468,106 @@ function drawKineticMessageLayer(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  const panelW = width * 0.89;
-  const panelTop = height * 0.05;
-  const panelH = height * (isPortrait ? 0.50 : 0.52);
+  const safeArea = getLastScene3DSafeArea();
+  const minSafeTopFrac = safeArea
+    ? Math.min(0.76, Math.max(isPortrait ? 0.56 : 0.54, safeArea.maxChinY + 0.045))
+    : isPortrait
+      ? 0.62
+      : 0.61;
+  const panelBottom = height * 0.962;
+  const maxCardH = Math.max(height * 0.21, panelBottom - height * minSafeTopFrac);
+  const panelW = width * (isPortrait ? 0.92 : 0.90);
   const panelLeft = (width - panelW) / 2;
+  const msgAreaW = panelW * 0.90;
+
+  const headerSize = Math.round((isPortrait ? 28 : 30) * scaleUnit);
+  const closingSize = Math.round((isPortrait ? 18 : 20) * scaleUnit);
+  const headerBandH = Math.max(30 * scaleUnit, headerSize * 1.45);
+  const closingLinesAll = wrapTextLossless(ctx, closingLine, msgAreaW).slice(0, 2);
+  ctx.font = `italic 600 ${closingSize}px ${displayFont}`;
+  const closingLineH = closingSize * 1.28;
+  const closingBandH = closingLinesAll.length * closingLineH;
+  const gapHeaderToMsg = 10 * scaleUnit;
+  const gapMsgToDivider = 16 * scaleUnit;
+  const gapDividerToClosing = 14 * scaleUnit;
+  const chromePadding = 40 * scaleUnit + gapHeaderToMsg + gapMsgToDivider + gapDividerToClosing;
+  const availMsgH = Math.max(36 * scaleUnit, maxCardH - headerBandH - closingBandH - chromePadding);
+
+  let msgFontSize = Math.round((isPortrait ? 22 : 24) * scaleUnit);
+  const minFontSize = Math.max(10, Math.round(11 * scaleUnit));
+  let msgLines: string[] = [];
+  while (msgFontSize >= minFontSize) {
+    ctx.font = `500 ${msgFontSize}px ${FONT_STACK_SANS}`;
+    msgLines = wrapTextLossless(ctx, fullOriginalMessage, msgAreaW);
+    if (msgLines.length * msgFontSize * 1.32 <= availMsgH) {
+      break;
+    }
+    msgFontSize -= 1;
+  }
+
+  const msgLineH = msgFontSize * 1.32;
+  const msgBlockH = msgLines.length * msgLineH;
+  const contentTotalH = headerBandH + gapHeaderToMsg + msgBlockH + gapMsgToDivider + gapDividerToClosing + closingBandH;
+  const panelH = Math.min(maxCardH, Math.max(height * 0.17, contentTotalH + 34 * scaleUnit));
+  const panelTop = Math.max(height * minSafeTopFrac, panelBottom - panelH);
+  const blockStartY = panelTop + Math.max(14 * scaleUnit, (panelH - contentTotalH) * 0.5);
+
+  // Subtle lower-third ambient gradient scrim helps legibility without darkening faces above
+  const lowerScrim = ctx.createLinearGradient(0, Math.max(0, panelTop - height * 0.1), 0, height);
+  lowerScrim.addColorStop(0, 'rgba(6, 3, 14, 0)');
+  lowerScrim.addColorStop(1, 'rgba(6, 3, 14, 0.54)');
+  ctx.fillStyle = lowerScrim;
+  ctx.fillRect(0, Math.max(0, panelTop - height * 0.1), width, height - Math.max(0, panelTop - height * 0.1));
 
   const panelGrad = ctx.createLinearGradient(0, panelTop, 0, panelTop + panelH);
-  panelGrad.addColorStop(0, 'rgba(9, 5, 18, 0.78)');
-  panelGrad.addColorStop(1, 'rgba(6, 4, 14, 0.66)');
+  panelGrad.addColorStop(0, 'rgba(10, 6, 22, 0.86)');
+  panelGrad.addColorStop(1, 'rgba(7, 4, 16, 0.90)');
   ctx.fillStyle = panelGrad;
   ctx.strokeStyle = palette.accentPrimary;
-  ctx.lineWidth = 1.5 * scaleUnit;
+  ctx.lineWidth = 1.4 * scaleUnit;
   ctx.beginPath();
-  ctx.roundRect(panelLeft, panelTop, panelW, panelH, 26 * scaleUnit);
+  ctx.roundRect(panelLeft, panelTop, panelW, panelH, 22 * scaleUnit);
   ctx.fill();
   ctx.save();
-  ctx.globalAlpha = fadeIn * 0.4;
+  ctx.globalAlpha = fadeIn * 0.45;
   ctx.stroke();
   ctx.restore();
 
-  ctx.font = `700 ${Math.round(42 * scaleUnit)}px ${displayFont}`;
+  const headerY = blockStartY + headerBandH * 0.5;
+  ctx.font = `700 ${headerSize}px ${displayFont}`;
   ctx.fillStyle = palette.accentPrimary;
   ctx.shadowColor = 'rgba(0,0,0,0.88)';
-  ctx.shadowBlur = 18 * scaleUnit;
-  ctx.fillText(input.recipientName, width / 2, panelTop + 42 * scaleUnit, panelW * 0.9);
+  ctx.shadowBlur = 14 * scaleUnit;
+  ctx.fillText(input.recipientName, width / 2, headerY, panelW * 0.9);
 
-  const msgAreaW = panelW * 0.88;
-  const msgAreaH = panelH * 0.52;
-  let msgFontSize = Math.round(32 * scaleUnit);
-  let msgLines: string[] = [];
-  while (msgFontSize >= Math.round(14 * scaleUnit)) {
-    ctx.font = `500 ${msgFontSize}px ${FONT_STACK_SANS}`;
-    msgLines = wrapTextLossless(ctx, fullOriginalMessage, msgAreaW);
-    if (msgLines.length * msgFontSize * 1.4 <= msgAreaH) {
-      break;
-    }
-    msgFontSize -= 2;
-  }
-
-  const msgLineH = msgFontSize * 1.38;
-  const msgBlockH = msgLines.length * msgLineH;
-  const msgCenterY = panelTop + panelH * 0.47;
+  const msgStartTop = blockStartY + headerBandH + gapHeaderToMsg;
   ctx.font = `500 ${msgFontSize}px ${FONT_STACK_SANS}`;
   ctx.fillStyle = palette.textPrimary;
   msgLines.forEach((line, idx) => {
-    const y = msgCenterY - msgBlockH / 2 + msgLineH * (idx + 0.5);
+    const y = msgStartTop + msgLineH * (idx + 0.5);
     ctx.fillText(line, width / 2, y);
   });
 
-  const dividerY = panelTop + panelH * 0.78;
+  const dividerY = msgStartTop + msgBlockH + gapMsgToDivider;
   ctx.save();
   ctx.strokeStyle = palette.accentPrimary;
   ctx.globalAlpha = fadeIn * 0.45;
-  ctx.lineWidth = 1.2 * scaleUnit;
+  ctx.lineWidth = 1.1 * scaleUnit;
   ctx.beginPath();
-  ctx.moveTo(width / 2 - 96 * scaleUnit, dividerY);
-  ctx.lineTo(width / 2 + 96 * scaleUnit, dividerY);
+  ctx.moveTo(width / 2 - 84 * scaleUnit, dividerY);
+  ctx.lineTo(width / 2 + 84 * scaleUnit, dividerY);
   ctx.stroke();
   ctx.restore();
 
   const closingFade = smoothstep(0.25, 0.95, endLocalT);
   ctx.save();
   ctx.globalAlpha = fadeIn * closingFade;
-  ctx.font = `italic 600 ${Math.round(24 * scaleUnit)}px ${displayFont}`;
+  ctx.font = `italic 600 ${closingSize}px ${displayFont}`;
   ctx.fillStyle = '#f3e8ff';
   ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
-  ctx.shadowBlur = 12 * scaleUnit;
-  const closingLines = wrapTextLossless(ctx, closingLine, msgAreaW);
-  const cLineH = 29 * scaleUnit;
-  closingLines.slice(0, 2).forEach((cl, i) => {
-    ctx.fillText(cl, width / 2, dividerY + 30 * scaleUnit + i * cLineH);
+  ctx.shadowBlur = 10 * scaleUnit;
+  closingLinesAll.forEach((cl, i) => {
+    ctx.fillText(cl, width / 2, dividerY + gapDividerToClosing + (i + 0.5) * closingLineH);
   });
   ctx.restore();
 

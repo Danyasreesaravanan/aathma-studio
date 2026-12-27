@@ -27,6 +27,18 @@ export interface RenderScene3DParams {
   dynamic: string;
   palette: PaletteColors;
   transparentBg?: boolean;
+  endingActive?: boolean;
+}
+
+export interface Scene3DSafeArea {
+  minHeadTopY: number;
+  maxChinY: number;
+}
+
+let lastScene3DSafeArea: Scene3DSafeArea | null = null;
+
+export function getLastScene3DSafeArea(): Scene3DSafeArea | null {
+  return lastScene3DSafeArea;
 }
 
 interface CharacterRig3D {
@@ -280,11 +292,12 @@ function ensureStudio(width: number, height: number): WebGLStudioState | null {
       }
     }
 
-    const fillLight = new THREE.HemisphereLight('#ffeef2', '#1e1b2e', isSoftwareGL ? 1.48 : 1.24);
+    const fillLight = new THREE.HemisphereLight('#fff4f6', '#4a3856', isSoftwareGL ? 1.56 : 1.38);
     scene.add(fillLight);
 
-    const keyLight = new THREE.DirectionalLight('#fff6ec', 2.25);
-    keyLight.position.set(3.2, 6.4, 5.2);
+    // Flattering ~30deg portrait key elevation prevents crushed brow shadows over eyes
+    const keyLight = new THREE.DirectionalLight('#fff8f0', 2.25);
+    keyLight.position.set(2.5, 3.5, 5.6);
     keyLight.castShadow = !isSoftwareGL;
     keyLight.shadow.mapSize.width = isSoftwareGL ? 512 : 1024;
     keyLight.shadow.mapSize.height = isSoftwareGL ? 512 : 1024;
@@ -1860,7 +1873,8 @@ function positionCamera3D(
   localProgress: number,
   tSec: number,
   action: CharacterActionType,
-  camBlend = 1
+  camBlend = 1,
+  endingActive = false
 ) {
   const { camera } = state;
   const portraitBoost = aspect < 0.8 ? 1.48 : aspect < 1.15 ? 1.18 : 1.0;
@@ -1878,14 +1892,16 @@ function positionCamera3D(
     }
     case 'emotional_closeup': {
       camera.fov = 30;
-      const closeZ = (2.42 - ease * 0.2) * (aspect < 0.8 ? 1.35 : 1.0);
+      const endingPull = endingActive ? (aspect < 0.8 ? 1.22 : 1.34) : 1.0;
+      const closeZ = (2.42 - ease * 0.2) * (aspect < 0.8 ? 1.35 : 1.0) * endingPull;
       camera.position.set(Math.sin(tSec * 0.3) * 0.1, focusY + 0.18, closeZ);
       targetLook.set(0, focusY + 0.15, 0);
       break;
     }
     case 'extreme_closeup': {
       camera.fov = 22;
-      const extZ = (1.92 - ease * 0.16) * (aspect < 0.8 ? 1.35 : 1.0);
+      const endingPull = endingActive ? (aspect < 0.8 ? 1.25 : 1.42) : 1.0;
+      const extZ = (1.92 - ease * 0.16) * (aspect < 0.8 ? 1.35 : 1.0) * endingPull;
       camera.position.set(Math.sin(tSec * 0.25) * 0.06, focusY + 0.2, extZ);
       targetLook.set(0, focusY + 0.18, 0);
       break;
@@ -1936,6 +1952,18 @@ function positionCamera3D(
       targetLook.set(0, focusY + 0.05, 0);
       break;
     }
+  }
+
+  if (endingActive) {
+    // Shift camera target downward to frame faces cleanly inside the upper safe zone above the lower-third ending card
+    const shiftDown =
+      shot === 'emotional_closeup' || shot === 'extreme_closeup'
+        ? (aspect < 0.8 ? 0.34 : 0.24)
+        : shot === 'wide_establishing'
+          ? 0.42
+          : 0.30;
+    targetLook.y -= shiftDown;
+    camera.position.y -= shiftDown * 0.35;
   }
 
   if (state.prevCamSnapshot && camBlend < 0.999) {
@@ -2666,16 +2694,30 @@ function choreographPairVRM(
     recipientHasAudioLip ? lipAmplitude : null,
   );
 
-  // Sync eye gaze targets to partner head centers when facing each other
+  // Subtle natural chest breathing + speaking/listening head micro-life prevents frozen mannequins
+  if (sChest) sChest.rotation.x += Math.sin(tSec * 1.9 + 0.2) * 0.014;
+  if (rChest) rChest.rotation.x += Math.sin(tSec * 1.9 + 1.5) * 0.014;
+  if (sHead) {
+    sHead.rotation.x += Math.sin(tSec * (hasSpoken && speakingSide === 'sender' ? 4.2 : 1.3) + 0.4) * (hasSpoken && speakingSide === 'sender' ? 0.036 : 0.016);
+    sHead.rotation.z += Math.sin(tSec * 0.85 + 0.7) * 0.018;
+  }
+  if (rHead) {
+    rHead.rotation.x += Math.sin(tSec * (hasSpoken && speakingSide === 'recipient' ? 4.2 : 1.2) + 1.6) * (hasSpoken && speakingSide === 'recipient' ? 0.036 : 0.016);
+    rHead.rotation.z += Math.cos(tSec * 0.82 + 1.1) * 0.018;
+  }
+
+  // Sync eye gaze targets with subtle organic saccades so eyes stay alive across scenes
   s.scene.updateMatrixWorld(true);
   r.scene.updateMatrixWorld(true);
   if (state.senderLookTarget && rHead) {
     rHead.getWorldPosition(state.senderLookTarget.position);
-    state.senderLookTarget.position.y += 0.06;
+    state.senderLookTarget.position.x += Math.sin(tSec * 0.7 + 0.3) * 0.035;
+    state.senderLookTarget.position.y += 0.06 + Math.cos(tSec * 0.9) * 0.02;
   }
   if (state.recipientLookTarget && sHead) {
     sHead.getWorldPosition(state.recipientLookTarget.position);
-    state.recipientLookTarget.position.y += 0.06;
+    state.recipientLookTarget.position.x += Math.cos(tSec * 0.65 + 1.2) * 0.035;
+    state.recipientLookTarget.position.y += 0.06 + Math.sin(tSec * 0.85) * 0.02;
   }
 
   const rawDt = state.lastPoseTime !== undefined ? tSec - state.lastPoseTime : 1 / 30;
@@ -2810,39 +2852,41 @@ export async function preloadHumanScene3D(params: {
   }
 }
 
-function updateLighting3D(state: WebGLStudioState, lighting: LightingMood, palette: PaletteColors, tSec: number) {
+function updateLighting3D(state: WebGLStudioState, lighting: LightingMood, palette: PaletteColors, tSec: number, isCloseup = false) {
   state.rimLight.color.copy(parseColor(palette.characterRim));
-  state.accentLight.color.set('#fff5ea').lerp(parseColor(palette.accentPrimary), 0.24);
-  state.accentLight.intensity = 1.65;
+  state.accentLight.color.set('#fff7ee').lerp(parseColor(palette.accentPrimary), 0.16);
+  state.accentLight.intensity = isCloseup ? 2.45 : 2.05;
 
   switch (lighting) {
     case 'candlelight_warm':
     case 'golden_hour':
-      state.keyLight.color.set('#ffeacc').lerp(parseColor('#fde68a'), 0.35);
-      state.keyLight.intensity = 2.2 + Math.sin(tSec * 5.2) * 0.08;
-      state.fillLight.color.set('#ffd8df');
-      state.fillLight.groundColor.set('#2a1520');
-      state.fillLight.intensity = 1.15;
+      state.keyLight.color.set('#fff0d9').lerp(parseColor('#fde68a'), 0.28);
+      state.keyLight.intensity = 2.35 + Math.sin(tSec * 5.2) * 0.06;
+      state.fillLight.color.set('#ffe4ea');
+      state.fillLight.groundColor.set('#533f4d');
+      state.fillLight.intensity = 1.44;
       break;
     case 'moonlit_silver':
     case 'soft_rain_overcast':
-      state.keyLight.color.set('#e0f0ff');
-      state.keyLight.intensity = 1.85;
-      state.fillLight.color.set('#c4dcfb');
-      state.fillLight.groundColor.set('#141c2f');
-      state.fillLight.intensity = 1.05;
+      state.keyLight.color.set('#eaf4ff');
+      state.keyLight.intensity = 2.05;
+      state.fillLight.color.set('#d8e8ff');
+      state.fillLight.groundColor.set('#374662');
+      state.fillLight.intensity = 1.38;
       break;
     case 'dramatic_spotlight':
       state.keyLight.color.set('#fff8eb');
       state.keyLight.intensity = 2.55;
-      state.fillLight.color.set('#e2e8f0');
-      state.fillLight.intensity = 0.72;
+      state.fillLight.color.set('#f1f5f9');
+      state.fillLight.groundColor.set('#3d3848');
+      state.fillLight.intensity = 1.08;
       break;
     default:
-      state.keyLight.color.set('#fff6ec').lerp(parseColor(palette.accentPrimary), 0.18);
-      state.keyLight.intensity = 2.15;
-      state.fillLight.color.set('#f8e8e0').lerp(parseColor(palette.accentSecondary), 0.22);
-      state.fillLight.intensity = 1.12;
+      state.keyLight.color.set('#fff8f0').lerp(parseColor(palette.accentPrimary), 0.14);
+      state.keyLight.intensity = 2.28;
+      state.fillLight.color.set('#fceee9').lerp(parseColor(palette.accentSecondary), 0.18);
+      state.fillLight.groundColor.set('#4a3a58');
+      state.fillLight.intensity = 1.42;
       break;
   }
 }
@@ -2856,7 +2900,7 @@ export function renderScene3DToCanvas(
   const state = ensureStudio(width, height);
   if (!state) return null;
 
-  const { beat, localProgress, settings, dna, palette, transparentBg } = params;
+  const { beat, localProgress, settings, dna, palette, transparentBg, endingActive } = params;
   const charStyle = settings.characterStyle || 'realistic_cinematic';
   const sceneKey = [
     dna.consistencySeed,
@@ -2916,7 +2960,8 @@ export function renderScene3DToCanvas(
     state.sceneKey = sceneKey;
   }
 
-  updateLighting3D(state, beat.lighting, palette, tSec);
+  const isCloseupShot = beat.cameraShot === 'emotional_closeup' || beat.cameraShot === 'extreme_closeup';
+  updateLighting3D(state, beat.lighting, palette, tSec, isCloseupShot);
 
   // Animate 3D weather particles
   for (const p of state.particles) {
@@ -2972,7 +3017,41 @@ export function renderScene3DToCanvas(
       state.contactShadowRecipient.position.set(state.recipientRig.root.position.x, 0.006, state.recipientRig.root.position.z);
     }
   }
-  positionCamera3D(state, beat.cameraShot, width / Math.max(1, height), localProgress, tSec, beat.characterAction, beatBlend);
+  positionCamera3D(state, beat.cameraShot, width / Math.max(1, height), localProgress, tSec, beat.characterAction, beatBlend, Boolean(endingActive));
+
+  // Compute exact screen-space vertical bounds of both actors' heads/chins for overlap-free ending card placement
+  state.scene.updateMatrixWorld(true);
+  state.camera.updateMatrixWorld(true);
+  let minHeadTopY = 1;
+  let maxChinY = 0;
+  const projVec = new THREE.Vector3();
+  const sampleHeadPoints = (obj: THREE.Object3D | null | undefined, topOff: number, chinOff: number) => {
+    if (!obj) return;
+    obj.getWorldPosition(projVec);
+    projVec.y += topOff;
+    projVec.project(state.camera);
+    const topScreen = (1 - projVec.y) * 0.5;
+    obj.getWorldPosition(projVec);
+    projVec.y -= chinOff;
+    projVec.project(state.camera);
+    const chinScreen = (1 - projVec.y) * 0.5;
+    if (Number.isFinite(topScreen)) minHeadTopY = Math.min(minHeadTopY, topScreen);
+    if (Number.isFinite(chinScreen)) maxChinY = Math.max(maxChinY, chinScreen);
+  };
+  if (state.senderVRM && state.recipientVRM) {
+    sampleHeadPoints(state.senderVRM.humanoid.getNormalizedBoneNode('head'), 0.24, 0.08);
+    sampleHeadPoints(state.recipientVRM.humanoid.getNormalizedBoneNode('head'), 0.24, 0.08);
+  } else if (state.senderRig && state.recipientRig) {
+    sampleHeadPoints(state.senderRig.headGroup, 0.22, 0.14);
+    sampleHeadPoints(state.recipientRig.headGroup, 0.22, 0.14);
+  }
+  lastScene3DSafeArea =
+    minHeadTopY < maxChinY
+      ? {
+          minHeadTopY: clamp01(minHeadTopY),
+          maxChinY: clamp01(maxChinY),
+        }
+      : null;
 
   state.renderer.render(state.scene, state.camera);
   return state.canvas;

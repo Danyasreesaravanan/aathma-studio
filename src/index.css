@@ -55,10 +55,72 @@
 
 @keyframes floatSlow {
   0%, 100% {
-    transform: translateY(0px) scale(1);
+    transform: translate3d(0px, 0px, 0px) scale(1);
   }
   50% {
-    transform: translateY(-11px) scale(1.025);
+    transform: translate3d(0px, -11px, 0px) scale(1.025);
+  }
+}
+
+@keyframes vidanDriftA {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) rotate(0deg) scale(1);
+  }
+  33% {
+    transform: translate3d(5px, -12px, 0px) rotate(2.6deg) scale(1.03);
+  }
+  66% {
+    transform: translate3d(-4px, -5px, 0px) rotate(-1.8deg) scale(0.99);
+  }
+}
+
+@keyframes vidanDriftB {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) rotate(0deg) scale(1);
+  }
+  35% {
+    transform: translate3d(-6px, 10px, 0px) rotate(-3deg) scale(1.028);
+  }
+  70% {
+    transform: translate3d(4px, -9px, 0px) rotate(2deg) scale(0.985);
+  }
+}
+
+@keyframes vidanDriftC {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) rotate(0deg) scale(0.99);
+  }
+  50% {
+    transform: translate3d(6px, -14px, 0px) rotate(3.6deg) scale(1.045);
+  }
+}
+
+@keyframes vidanPetalSway {
+  0%, 100% {
+    transform: rotate(-1.8deg) scale(0.99);
+  }
+  50% {
+    transform: rotate(2.2deg) scale(1.022);
+  }
+}
+
+@keyframes vidanSprigSway {
+  0%, 100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.8deg);
+  }
+}
+
+@keyframes vidanLightMote {
+  0%, 100% {
+    opacity: 0.25;
+    transform: translate3d(0px, 4px, 0px) scale(0.82);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translate3d(4px, -14px, 0px) scale(1.18);
   }
 }
 
@@ -74,9 +136,79 @@
 }
 
 .animate-float-slow {
-  animation: floatSlow 6s ease-in-out infinite;
+  animation: floatSlow 6.5s ease-in-out infinite;
+  will-change: transform;
 }
 
 .animate-shimmer-pulse {
-  animation: shimmerPulse 4s ease-in-out infinite;
+  animation: shimmerPulse 5s ease-in-out infinite;
+}
+
+.vidan-flower-drift-a {
+  animation: vidanDriftA 11s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vidan-flower-drift-b {
+  animation: vidanDriftB 13.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vidan-flower-drift-c {
+  animation: vidanDriftC 9.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vidan-petal-sway {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vidanPetalSway 6.8s ease-in-out infinite;
+}
+
+.vidan-sprig-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  animation: vidanSprigSway 7.5s ease-in-out infinite;
+}
+
+.vidan-light-mote {
+  animation: vidanLightMote 6.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.vidan-parallax-layer {
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@media (max-width: 639px) {
+  .vidan-flower-drift-a {
+    animation-duration: 13s;
+  }
+  .vidan-flower-drift-b {
+    animation-duration: 15s;
+  }
+  .vidan-flower-drift-c,
+  .vidan-petal-sway,
+  .vidan-sprig-sway,
+  .vidan-light-mote {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow,
+  .animate-shimmer-pulse,
+  .vidan-flower-drift-a,
+  .vidan-flower-drift-b,
+  .vidan-flower-drift-c,
+  .vidan-petal-sway,
+  .vidan-sprig-sway,
+  .vidan-light-mote {
+    animation: none !important;
+  }
+  .vidan-parallax-layer {
+    transform: none !important;
+    transition: none !important;
+  }
 }

@@ -228,8 +228,37 @@
   will-change: transform;
 }
 
+@keyframes vidanTwinkle {
+  0%, 62%, 100% {
+    opacity: 0;
+    transform: scale(0.45) rotate(0deg);
+  }
+  74% {
+    opacity: 0.92;
+    transform: scale(1.12) rotate(18deg);
+  }
+  84% {
+    opacity: 0.55;
+    transform: scale(0.85) rotate(32deg);
+  }
+  92% {
+    opacity: 0.15;
+    transform: scale(0.5) rotate(45deg);
+  }
+}
+
+.vidan-twinkle {
+  animation: vidanTwinkle 9.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.vidan-twinkle-slow {
+  animation: vidanTwinkle 12.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 .vidan-light-mote {
-  animation: vidanLightMote 6.2s ease-in-out infinite;
+  animation: vidanLightMote 6.8s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
@@ -252,7 +281,9 @@
   .vidan-flower-drift-c,
   .vidan-petal-sway,
   .vidan-sprig-sway,
-  .vidan-light-mote {
+  .vidan-light-mote,
+  .vidan-twinkle,
+  .vidan-twinkle-slow {
     animation: none;
   }
 }
@@ -267,7 +298,9 @@
   .vidan-flower-drift-c,
   .vidan-petal-sway,
   .vidan-sprig-sway,
-  .vidan-light-mote {
+  .vidan-light-mote,
+  .vidan-twinkle,
+  .vidan-twinkle-slow {
     animation: none !important;
   }
   .vidan-parallax-layer {

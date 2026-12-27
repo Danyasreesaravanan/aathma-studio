@@ -1415,8 +1415,28 @@ async function testFullEndToEndServerWorkflow() {
       });
       await studioPage.waitForFunction(() => document.body.innerText.includes('WebCodecsTester'));
 
+      const initialBlankStep1 = await studioPage.evaluate(() => {
+        const ta = document.querySelector('textarea') as HTMLTextAreaElement | null;
+        const rec = document.querySelector('input[placeholder*="Ananya"]') as HTMLInputElement | null;
+        const sels = Array.from(document.querySelectorAll('select')).map((s) => (s as HTMLSelectElement).value);
+        return {
+          msgEmpty: ta?.value === '',
+          recEmpty: rec?.value === '',
+          bondSelectsEmpty: sels.slice(0, 3).every((v) => v === ''),
+        };
+      });
+      assert.equal(initialBlankStep1.msgEmpty, true, 'Step 1 message must open blank on page load');
+      assert.equal(initialBlankStep1.recEmpty, true, 'Step 1 recipient name must open blank on page load');
+      assert.equal(initialBlankStep1.bondSelectsEmpty, true, 'Step 1 relationship/purpose/occasion must open blank without pre-filled answers');
+
       await studioPage.type('textarea', 'Happy Birthday Ananya! 🎂\nஉன் கனவுகள் அனைத்தும் நனவாகட்டும் ❤️');
       await studioPage.type('input[placeholder*="Ananya"]', 'Ananya');
+      for (const selHandle of await studioPage.$$('select')) {
+        const opts = await selHandle.evaluate((el) => Array.from((el as HTMLSelectElement).options).map((o) => o.value));
+        if (opts.includes('Best friend')) await selHandle.select('Best friend');
+        else if (opts.includes('Birthday wish')) await selHandle.select('Birthday wish');
+        else if (opts.includes('Birthday')) await selHandle.select('Birthday');
+      }
       // Navigate 7-step Creation Wizard -> Step 5 (Media & Audio) -> choose 720p -> Step 6 (Preview) -> Step 7 (Generate)
       await studioPage.click('button[data-step-index="4"]');
       await studioPage.waitForFunction(() =>

@@ -409,11 +409,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const [originalMessage, setOriginalMessage] = useState('');
   const [messageSha256, setMessageSha256] = useState('');
   const [recipientName, setRecipientName] = useState('');
-  const [relationshipCategory, setRelationshipCategory] = useState<RelationshipType | ''>('Partner');
+  const [relationshipCategory, setRelationshipCategory] = useState<RelationshipType | ''>('');
   const [customRelationship, setCustomRelationship] = useState('');
-  const [purposeCategory, setPurposeCategory] = useState<PurposeType | ''>('Expressing feelings');
+  const [purposeCategory, setPurposeCategory] = useState<PurposeType | ''>('');
   const [customPurpose, setCustomPurpose] = useState('');
-  const [occasionCategory, setOccasionCategory] = useState<OccasionType | ''>('Just Because');
+  const [occasionCategory, setOccasionCategory] = useState<OccasionType | ''>('');
   const [customOccasion, setCustomOccasion] = useState('');
 
   // Step 2 — Optional Personalization & Memories
@@ -549,11 +549,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setVideoTitle('');
     setOriginalMessage('');
     setRecipientName('');
-    setRelationshipCategory('Partner');
+    setRelationshipCategory('');
     setCustomRelationship('');
-    setPurposeCategory('Expressing feelings');
+    setPurposeCategory('');
     setCustomPurpose('');
-    setOccasionCategory('Just Because');
+    setOccasionCategory('');
     setCustomOccasion('');
     resetPersonalizationSection();
     setSenderSpec(createDefaultCharacterSpec('sender', 'feminine'));
@@ -589,11 +589,11 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setVideoTitle(options?.title || input.optional?.videoTitle || '');
     setOriginalMessage(input.originalMessage || '');
     setRecipientName(input.recipientName || '');
-    setRelationshipCategory(input.relationshipCategory || 'Partner');
+    setRelationshipCategory(input.relationshipCategory || '');
     setCustomRelationship(input.relationshipCategory === 'Custom' ? input.relationship || '' : '');
-    setPurposeCategory(input.purposeCategory || 'Expressing feelings');
+    setPurposeCategory(input.purposeCategory || '');
     setCustomPurpose(input.purposeCategory === 'Custom' ? input.purpose || '' : '');
-    setOccasionCategory(input.occasionCategory || 'Just Because');
+    setOccasionCategory(input.occasionCategory || '');
     setCustomOccasion(input.occasionCategory === 'Custom' ? input.occasion || '' : '');
 
     const opt = input.optional || {};
@@ -700,28 +700,13 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     onInitialEditConsumed?.();
   }, [initialEditDraft]);
 
-  // Restore unsaved browser draft if page reloaded mid-edit
+  // Keep Step 1 clean and blank on initial page open (never auto-fill stale local drafts)
   useEffect(() => {
     if (initialEditDraft) return;
     try {
-      const raw = localStorage.getItem(LOCAL_AUTOSAVE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as {
-        stepIndex?: number;
-        title?: string;
-        draftId?: string | null;
-        input?: VideoInputPayload;
-      };
-      if (parsed?.input && (parsed.input.originalMessage || parsed.input.recipientName)) {
-        hydrateFromPayload(parsed.input, {
-          draftId: parsed.draftId || null,
-          title: parsed.title,
-          stepIndex: parsed.stepIndex ?? 0,
-        });
-        setDraftSavedLabel('Restored Local Draft');
-      }
+      localStorage.removeItem(LOCAL_AUTOSAVE_KEY);
     } catch {
-      // ignore corrupted local storage
+      // ignore storage errors
     }
   }, []);
 

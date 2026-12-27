@@ -144,18 +144,74 @@
   animation: shimmerPulse 5s ease-in-out infinite;
 }
 
+@keyframes vidanWisteriaSway {
+  0%, 100% {
+    transform: rotate(-2.2deg) translate3d(0px, 0px, 0px);
+  }
+  50% {
+    transform: rotate(2.4deg) translate3d(3px, 2px, 0px);
+  }
+}
+
+@keyframes vidanDaisyFloatA {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) rotate(0deg) scale(1);
+  }
+  40% {
+    transform: translate3d(5px, -10px, 0px) rotate(2.2deg) scale(1.028);
+  }
+  75% {
+    transform: translate3d(-4px, -4px, 0px) rotate(-1.5deg) scale(0.992);
+  }
+}
+
+@keyframes vidanDaisyFloatB {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) rotate(0deg) scale(1);
+  }
+  45% {
+    transform: translate3d(-6px, 8px, 0px) rotate(-2.4deg) scale(1.024);
+  }
+  80% {
+    transform: translate3d(3px, -7px, 0px) rotate(1.6deg) scale(0.99);
+  }
+}
+
+@keyframes vidanLavenderSway {
+  0%, 100% {
+    transform: rotate(-2.6deg);
+  }
+  50% {
+    transform: rotate(2.8deg);
+  }
+}
+
+.vidan-wisteria-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 4%;
+  animation: vidanWisteriaSway 10.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vidan-wisteria-sway-alt {
+  transform-box: fill-box;
+  transform-origin: 50% 4%;
+  animation: vidanWisteriaSway 12.8s ease-in-out infinite;
+  will-change: transform;
+}
+
 .vidan-flower-drift-a {
-  animation: vidanDriftA 11s ease-in-out infinite;
+  animation: vidanDaisyFloatA 11.5s ease-in-out infinite;
   will-change: transform;
 }
 
 .vidan-flower-drift-b {
-  animation: vidanDriftB 13.5s ease-in-out infinite;
+  animation: vidanDaisyFloatB 13.8s ease-in-out infinite;
   will-change: transform;
 }
 
 .vidan-flower-drift-c {
-  animation: vidanDriftC 9.5s ease-in-out infinite;
+  animation: vidanDaisyFloatA 9.8s ease-in-out infinite;
   will-change: transform;
 }
 
@@ -167,8 +223,9 @@
 
 .vidan-sprig-sway {
   transform-box: fill-box;
-  transform-origin: 50% 92%;
-  animation: vidanSprigSway 7.5s ease-in-out infinite;
+  transform-origin: 50% 94%;
+  animation: vidanLavenderSway 8.4s ease-in-out infinite;
+  will-change: transform;
 }
 
 .vidan-light-mote {
@@ -182,11 +239,15 @@
 }
 
 @media (max-width: 639px) {
+  .vidan-wisteria-sway,
+  .vidan-wisteria-sway-alt {
+    animation-duration: 14s;
+  }
   .vidan-flower-drift-a {
-    animation-duration: 13s;
+    animation-duration: 14s;
   }
   .vidan-flower-drift-b {
-    animation-duration: 15s;
+    animation-duration: 16s;
   }
   .vidan-flower-drift-c,
   .vidan-petal-sway,
@@ -199,6 +260,8 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
   .animate-shimmer-pulse,
+  .vidan-wisteria-sway,
+  .vidan-wisteria-sway-alt,
   .vidan-flower-drift-a,
   .vidan-flower-drift-b,
   .vidan-flower-drift-c,

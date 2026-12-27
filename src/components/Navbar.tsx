@@ -30,14 +30,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   const t = getI18n(uiLanguage);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-violet-300/60 bg-[#f5efff]/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-violet-300/70 bg-gradient-to-r from-[#f7f2ff]/90 via-[#efe4fe]/90 to-[#f7f2ff]/90 shadow-sm shadow-violet-900/10 backdrop-blur-2xl">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <button
           type="button"
           onClick={() => onTabChange('create')}
-          className="flex items-center gap-3 text-left transition hover:opacity-90"
+          className="group flex items-center gap-3 text-left transition hover:opacity-95"
         >
-          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-violet-300/70 bg-[#efe7fb] shadow-md shadow-violet-500/25">
+          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-violet-400/70 bg-[#efe7fb] shadow-lg shadow-violet-600/25 ring-2 ring-purple-300/40 transition group-hover:scale-105">
             <img
               src="/icon-192.png"
               alt={t.appName}
@@ -45,10 +45,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             />
           </div>
           <div>
-            <div className="font-display text-xl font-bold tracking-wide text-[#24133e]">
+            <div className="bg-gradient-to-r from-[#2e1065] via-[#6d28d9] to-[#7e22ce] bg-clip-text font-display text-xl font-bold tracking-wide text-transparent sm:text-2xl">
               {t.appName}
             </div>
-            <div className="text-[11px] tracking-wide text-[#6b5392]">{t.appTagline}</div>
+            <div className="text-[11px] font-medium tracking-wide text-[#5e4488]">{t.appTagline}</div>
           </div>
         </button>
 
@@ -56,10 +56,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('create')}
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+            className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
               activeTab === 'create'
-                ? 'bg-violet-600 text-white shadow-sm shadow-violet-500/25'
-                : 'text-[#4c3770] hover:bg-violet-200/60 hover:text-[#24133e]'
+                ? 'bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#9333ea] text-white shadow-md shadow-violet-500/30'
+                : 'text-[#4c3770] hover:bg-violet-200/70 hover:text-[#24133e]'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -69,10 +69,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('library')}
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+            className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
               activeTab === 'library'
-                ? 'bg-violet-600 text-white shadow-sm shadow-violet-500/25'
-                : 'text-[#4c3770] hover:bg-violet-200/60 hover:text-[#24133e]'
+                ? 'bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#9333ea] text-white shadow-md shadow-violet-500/30'
+                : 'text-[#4c3770] hover:bg-violet-200/70 hover:text-[#24133e]'
             }`}
           >
             <Film className="h-3.5 w-3.5" />

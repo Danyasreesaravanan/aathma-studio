@@ -90,7 +90,7 @@ export const Step1MessageBond: React.FC<Step1MessageBondProps> = ({
     : 0;
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-violet-300/70 bg-white/85 p-5 shadow-xl shadow-violet-900/10 backdrop-blur-xl sm:p-7">
+    <section className="vidan-glass relative overflow-hidden rounded-3xl p-5 sm:p-7">
       {savedDrafts.length > 0 && (
         <div className="mb-5 rounded-2xl border border-violet-300/80 bg-violet-50/80 p-3.5">
           <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-violet-900">

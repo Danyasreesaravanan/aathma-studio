@@ -9,13 +9,14 @@ import {
   Sliders,
   Sparkles,
   Square,
-  Volume2,
 } from 'lucide-react';
 import type {
   AnimationCategory,
   AnimationStyle,
   CharacterVisualStyle,
   ColorPaletteId,
+  CustomBackgroundConfig,
+  CustomMusicConfig,
   DurationPreset,
   EmotionAnalysis,
   LightingMood,
@@ -36,12 +37,11 @@ import type {
 import type { getI18n } from '../../../shared/i18n';
 import {
   estimateRenderSeconds,
-  MUSIC_CATEGORIES,
   PLATFORM_PRESETS,
   STYLE_VISUAL_META,
-  TRACK_CATEGORY_MAP,
-  type MusicCategoryFilter,
 } from './wizardConstants';
+import { BackgroundStudioPanel } from './BackgroundStudioPanel';
+import { MusicStudioPanel } from './MusicStudioPanel';
 
 interface Step5MediaAudioSettingsProps {
   t: ReturnType<typeof getI18n>;
@@ -112,6 +112,12 @@ interface Step5MediaAudioSettingsProps {
   onToggleAudioPreview: () => void;
   voiceNarration: VoiceNarrationConfig;
   onChangeVoiceNarration: (v: VoiceNarrationConfig) => void;
+  backgroundConfig: CustomBackgroundConfig;
+  onChangeBackgroundConfig: (v: CustomBackgroundConfig) => void;
+  musicConfig: CustomMusicConfig;
+  onChangeMusicConfig: (v: CustomMusicConfig) => void;
+  isAuthenticated?: boolean;
+  onRequireAuth?: () => void;
   onResetMediaSection: () => void;
 }
 
@@ -184,9 +190,14 @@ export const Step5MediaAudioSettings: React.FC<Step5MediaAudioSettingsProps> = (
   onToggleAudioPreview,
   voiceNarration,
   onChangeVoiceNarration,
+  backgroundConfig,
+  onChangeBackgroundConfig,
+  musicConfig,
+  onChangeMusicConfig,
+  isAuthenticated,
+  onRequireAuth,
   onResetMediaSection,
 }) => {
-  const [musicCategory, setMusicCategory] = useState<MusicCategoryFilter>('all');
   const [speakingBrowserPreview, setSpeakingBrowserPreview] = useState(false);
 
   const effectiveDuration =
@@ -200,12 +211,6 @@ export const Step5MediaAudioSettings: React.FC<Step5MediaAudioSettingsProps> = (
     ?.filter((q) => q.available)
     .map((q) => q.quality)
     .join(', ') || '720p, 1080p';
-
-  const filteredMusic = musicOptions.filter((m) => {
-    if (m === 'auto' || m === 'none') return true;
-    if (musicCategory === 'all') return true;
-    return (TRACK_CATEGORY_MAP[m] || []).includes(musicCategory);
-  });
 
   useEffect(() => {
     return () => {
@@ -364,19 +369,19 @@ export const Step5MediaAudioSettings: React.FC<Step5MediaAudioSettingsProps> = (
             </select>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[#4c3770]">Environment World</label>
-            <select
-              value={preferredEnvironment}
-              onChange={(e) => onChangePreferredEnvironment(e.target.value as VisualEnvironment | 'auto')}
-              className="w-full rounded-xl border border-violet-300/80 bg-white px-3.5 py-2 text-xs text-[#261642]"
-            >
-              {environmentOptions.map((env) => (
-                <option key={env} value={env}>
-                  {env === 'auto' ? t.create.autoRecommended : t.environments[env]}
-                </option>
-              ))}
-            </select>
+          <div className="sm:col-span-2 lg:col-span-2">
+            <BackgroundStudioPanel
+              uiLanguage={uiLanguage}
+              backgroundConfig={backgroundConfig}
+              onChangeBackgroundConfig={onChangeBackgroundConfig}
+              preferredEnvironment={preferredEnvironment}
+              onChangePreferredEnvironment={onChangePreferredEnvironment}
+              environmentOptions={environmentOptions}
+              environmentLabels={t.environments}
+              autoRecommendedLabel={t.create.autoRecommended}
+              isAuthenticated={isAuthenticated}
+              onRequireAuth={onRequireAuth}
+            />
           </div>
 
           <div>
@@ -627,133 +632,42 @@ export const Step5MediaAudioSettings: React.FC<Step5MediaAudioSettingsProps> = (
         </div>
       </section>
 
-      {/* BLOCK C: Background Music & SFX */}
+      {/* BLOCK C: Background Music Studio (AI & Custom Upload) */}
       <section className="rounded-3xl border border-violet-300/70 bg-white/85 p-5 shadow-xl shadow-violet-900/10 backdrop-blur-xl sm:p-7">
         <div className="mb-4 flex items-center gap-2">
           <Music className="h-4 w-4 text-violet-700" />
           <h2 className="text-base font-semibold text-[#261642]">
-            {uiLanguage === 'ta' ? 'பின்னணி இசை & ஒலி அமைப்பு' : 'Background Music, Fade & Sound Effects'}
+            {uiLanguage === 'ta' ? 'பின்னணி இசை & ஒலி அமைப்பு' : 'Background Music Studio & Mixing'}
           </h2>
         </div>
 
-        {/* Category Filter Tabs */}
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          {MUSIC_CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setMusicCategory(cat.id)}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                musicCategory === cat.id
-                  ? 'border-violet-600 bg-violet-700 text-white'
-                  : 'border-violet-200 bg-white text-[#4c3770] hover:border-violet-400'
-              }`}
-            >
-              {uiLanguage === 'ta' ? cat.ta : cat.en}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="sm:col-span-2 lg:col-span-1">
-            <label className="mb-1.5 block text-xs font-medium text-[#4c3770]">
-              {t.create.musicLabel}
-            </label>
-            <div className="flex gap-2">
-              <select
-                value={musicTrack}
-                onChange={(e) => onChangeMusicTrack(e.target.value as MusicTrackId | 'auto')}
-                className="w-full rounded-xl border border-violet-300/80 bg-white px-3 py-2 text-sm text-[#261642]"
-              >
-                {filteredMusic.map((m) => (
-                  <option key={m} value={m}>
-                    {m === 'auto' ? t.create.autoRecommended : t.musicTracks[m]}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                disabled={musicTrack === 'none'}
-                onClick={onToggleAudioPreview}
-                title={t.workspace.testAudioBtn}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-violet-400 bg-violet-100 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-200 disabled:opacity-40"
-              >
-                {playingAudio ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                <span>{playingAudio ? t.workspace.stopAudioBtn : t.workspace.testAudioBtn}</span>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1.5 flex items-center justify-between text-xs font-medium text-[#4c3770]">
-              <span className="inline-flex items-center gap-1">
-                <Volume2 className="h-3.5 w-3.5" /> {t.create.volumeLabel}
-              </span>
-              <span className="font-mono text-violet-800">{Math.round(musicVolume * 100)}%</span>
-            </label>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              disabled={musicTrack === 'none'}
-              value={musicVolume}
-              onChange={(e) => onChangeMusicVolume(Number(e.target.value))}
-              className="mt-2 w-full accent-violet-600"
-            />
-          </div>
-
-          <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#4c3770]">
-              <span>Fade In / Fade Out</span>
-              <span className="font-mono text-violet-800">{musicFadeInSec.toFixed(1)}s / {musicFadeOutSec.toFixed(1)}s</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="range"
-                min={0}
-                max={3}
-                step={0.2}
-                value={musicFadeInSec}
-                onChange={(e) => onChangeMusicFadeInSec(Number(e.target.value))}
-                aria-label="Music Fade In Seconds"
-                className="w-full accent-violet-600"
-              />
-              <input
-                type="range"
-                min={0}
-                max={4}
-                step={0.2}
-                value={musicFadeOutSec}
-                onChange={(e) => onChangeMusicFadeOutSec(Number(e.target.value))}
-                aria-label="Music Fade Out Seconds"
-                className="w-full accent-violet-600"
-              />
-            </div>
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 text-xs text-[#261642]">
-                <input
-                  type="checkbox"
-                  checked={includeSfx}
-                  onChange={(e) => onChangeIncludeSfx(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-violet-600"
-                />
-                <span>Ambient SFX ({Math.round(sfxVolume * 100)}%)</span>
-              </label>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                disabled={!includeSfx}
-                value={sfxVolume}
-                onChange={(e) => onChangeSfxVolume(Number(e.target.value))}
-                aria-label="SFX Volume"
-                className="w-24 accent-violet-600"
-              />
-            </div>
-          </div>
-        </div>
+        <MusicStudioPanel
+          uiLanguage={uiLanguage}
+          musicConfig={musicConfig}
+          onChangeMusicConfig={onChangeMusicConfig}
+          musicTrack={musicTrack}
+          onChangeMusicTrack={onChangeMusicTrack}
+          musicOptions={musicOptions}
+          trackLabels={t.musicTracks}
+          autoLabel={t.create.autoRecommended}
+          previewAnalysis={previewAnalysis}
+          musicVolume={musicVolume}
+          onChangeMusicVolume={onChangeMusicVolume}
+          musicFadeInSec={musicFadeInSec}
+          onChangeMusicFadeInSec={onChangeMusicFadeInSec}
+          musicFadeOutSec={musicFadeOutSec}
+          onChangeMusicFadeOutSec={onChangeMusicFadeOutSec}
+          includeSfx={includeSfx}
+          onChangeIncludeSfx={onChangeIncludeSfx}
+          sfxVolume={sfxVolume}
+          onChangeSfxVolume={onChangeSfxVolume}
+          playingAiPreview={playingAudio}
+          onToggleAiPreview={onToggleAudioPreview}
+          videoDurationSec={effectiveDuration}
+          narrationEnabled={voiceNarration.enabled}
+          isAuthenticated={isAuthenticated}
+          onRequireAuth={onRequireAuth}
+        />
       </section>
 
       {/* BLOCK D: Voice Narration & Honest Server TTS Status */}

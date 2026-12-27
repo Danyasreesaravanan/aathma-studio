@@ -190,11 +190,66 @@ export function synthesizeSoundtrackWav(params: {
   const right = new Float32Array(totalSamples);
 
   if (params.trackId === 'none' || params.volume <= 0.001) {
-    // Write clean silent stereo WAV (44.1kHz 16-bit PCM)
     writeStereoWav(params.outputPath, left, right);
     return;
   }
 
+  const gen = synthesizeStages({ ...params, trackId: params.trackId }, left, right, totalSamples);
+  while (!gen.next().done) {
+    // synchronous drain
+  }
+  writeStereoWav(params.outputPath, left, right);
+}
+
+/**
+ * Non-blocking async soundtrack synthesis: yields back to the Node event loop cleanly
+ * between chord blocks and post-FX passes so Render Free Tier stays responsive under HTTP load.
+ */
+export async function synthesizeSoundtrackWavAsync(params: {
+  outputPath: string;
+  trackId: MusicTrackId;
+  durationSeconds: number;
+  volume: number;
+  includeSfx: boolean;
+  sfxVolume?: number;
+  fadeInSec?: number;
+  fadeOutSec?: number;
+  cueTimesSeconds: number[];
+  endingStartSeconds: number;
+  seed: number;
+}): Promise<void> {
+  const totalSamples = Math.max(SAMPLE_RATE, Math.floor(params.durationSeconds * SAMPLE_RATE));
+  const left = new Float32Array(totalSamples);
+  const right = new Float32Array(totalSamples);
+
+  if (params.trackId === 'none' || params.volume <= 0.001) {
+    writeStereoWav(params.outputPath, left, right);
+    return;
+  }
+
+  for (const _ of synthesizeStages({ ...params, trackId: params.trackId }, left, right, totalSamples)) {
+    await new Promise<void>((r) => setImmediate(r));
+  }
+  writeStereoWav(params.outputPath, left, right);
+}
+
+function* synthesizeStages(
+  params: {
+    trackId: Exclude<MusicTrackId, 'none'>;
+    durationSeconds: number;
+    volume: number;
+    includeSfx: boolean;
+    sfxVolume?: number;
+    fadeInSec?: number;
+    fadeOutSec?: number;
+    cueTimesSeconds: number[];
+    endingStartSeconds: number;
+    seed: number;
+  },
+  left: Float32Array,
+  right: Float32Array,
+  totalSamples: number
+): Generator<void, void, unknown> {
   const cfg = TRACK_CONFIGS[params.trackId] || TRACK_CONFIGS.moonlit_piano;
   const masterGain = Math.max(0.05, Math.min(1, params.volume)) * 0.72;
 
@@ -244,6 +299,7 @@ export function synthesizeSoundtrackWav(params: {
         right[i] += sample * (0.6 + pan * 0.4);
       }
     }
+    if (c % 2 === 1) yield;
   }
 
   // 2. Add expressive melodic / felt-piano / acoustic / celesta notes
@@ -296,7 +352,9 @@ export function synthesizeSoundtrackWav(params: {
       left[i] += wave * amp * (1 - pan * 0.45);
       right[i] += wave * amp * (0.55 + pan * 0.45);
     }
+    if (step % 24 === 23) yield;
   }
+  yield;
 
   // 3. Rain & Ocean ambient soundscape if enabled for track
   if (cfg.rainLevel > 0 || cfg.oceanLevel > 0) {
@@ -322,6 +380,7 @@ export function synthesizeSoundtrackWav(params: {
       left[i] += pink * cfg.rainLevel + lpL * cfg.oceanLevel * oceanSwell * 2.2;
       right[i] += (pink * 0.85 + whiteR * 0.03) * cfg.rainLevel + lpR * cfg.oceanLevel * oceanSwell * 2.2;
     }
+    yield;
   }
 
   // 4. Optional subtle emotional SFX (soft chime shimmer at scene transitions & ending reveal)
@@ -363,6 +422,7 @@ export function synthesizeSoundtrackWav(params: {
     left[i] = left[i] * 0.86 + wetL;
     right[i] = right[i] * 0.86 + wetR;
   }
+  yield;
 
   // 6. Configurable smooth fade-in / fade-out, peak normalization & soft limiter
   const fadeInSec = Math.max(0, Math.min(5, params.fadeInSec ?? 1.0));
@@ -385,8 +445,6 @@ export function synthesizeSoundtrackWav(params: {
     left[i] = Math.tanh(left[i] * normScale);
     right[i] = Math.tanh(right[i] * normScale);
   }
-
-  writeStereoWav(params.outputPath, left, right);
 }
 
 function writeStereoWav(outputPath: string, left: Float32Array, right: Float32Array): void {

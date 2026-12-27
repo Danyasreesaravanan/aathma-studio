@@ -124,7 +124,8 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
         (patch.storyStructure !== undefined && patch.storyStructure !== base.storyStructure) ||
         (patch.characterDNA !== undefined && JSON.stringify(patch.characterDNA) !== JSON.stringify(base.characterDNA)) ||
         (patch.typography !== undefined && JSON.stringify(patch.typography) !== JSON.stringify(base.typography)) ||
-        (patch.storyboard !== undefined && JSON.stringify(patch.storyboard) !== JSON.stringify(base.storyboard));
+        (patch.storyboard !== undefined && JSON.stringify(patch.storyboard) !== JSON.stringify(base.storyboard)) ||
+        (patch.backgroundConfig !== undefined && JSON.stringify(patch.backgroundConfig || null) !== JSON.stringify(base.backgroundConfig || null));
 
       if (visualsChanged && isBrowserWebCodecsAvailable()) {
         const plan = await prepareClientRegen(video.id, {
@@ -211,7 +212,7 @@ export const VideoWorkspace: React.FC<VideoWorkspaceProps> = ({
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Video Player & Original Message Integrity Proof */}
         <div className="space-y-6 lg:col-span-7">
-          <div className="overflow-hidden rounded-3xl border border-violet-300 bg-[#1a102b] shadow-2xl">
+          <div className="overflow-hidden rounded-3xl border border-violet-400/60 bg-[#1a102b] shadow-2xl shadow-violet-900/25">
             <div
               data-testid="workspace-player-frame"
               className="relative flex w-full items-center justify-center bg-[#120a21]"

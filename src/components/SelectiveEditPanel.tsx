@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sliders, Music, Play, Square, Sparkles, Volume2, Users } from 'lucide-react';
+import { Sliders, Music, Sparkles, Users } from 'lucide-react';
 import type {
   AnimationCategory,
   AnimationStyle,
@@ -9,6 +9,8 @@ import type {
   CharacterIdentityDNA,
   CharacterVisualStyle,
   ColorPaletteId,
+  CustomBackgroundConfig,
+  CustomMusicConfig,
   FacialExpressionType,
   LightingMood,
   MusicTrackId,
@@ -31,6 +33,8 @@ import { getI18n } from '../../shared/i18n';
 import { getAudioPreviewUrl } from '../api/client';
 import { CharacterCustomizerSection } from './CharacterCustomizerCard';
 import { Step4SceneTimeline } from './wizard/Step4SceneTimeline';
+import { BackgroundStudioPanel, DEFAULT_CUSTOM_BACKGROUND } from './wizard/BackgroundStudioPanel';
+import { MusicStudioPanel, DEFAULT_CUSTOM_MUSIC } from './wizard/MusicStudioPanel';
 
 const ANIM_CATEGORIES: AnimationCategory[] = ['2d_cinematic', '3d_animation', 'cinematic_hybrid'];
 const CHAR_STYLES: CharacterVisualStyle[] = [
@@ -295,7 +299,16 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
   const [lighting, setLighting] = useState<LightingMood>(currentSettings.lighting);
   const [musicTrack, setMusicTrack] = useState<MusicTrackId>(currentSettings.musicTrack);
   const [musicVolume, setMusicVolume] = useState<number>(currentSettings.musicVolume);
+  const [musicFadeInSec, setMusicFadeInSec] = useState<number>(currentSettings.musicFadeInSec ?? 0.8);
+  const [musicFadeOutSec, setMusicFadeOutSec] = useState<number>(currentSettings.musicFadeOutSec ?? 1.2);
   const [includeSfx, setIncludeSfx] = useState<boolean>(currentSettings.includeSfx);
+  const [sfxVolume, setSfxVolume] = useState<number>(currentSettings.sfxVolume ?? 0.65);
+  const [backgroundConfig, setBackgroundConfig] = useState<CustomBackgroundConfig>(
+    currentSettings.backgroundConfig || DEFAULT_CUSTOM_BACKGROUND
+  );
+  const [musicConfig, setMusicConfig] = useState<CustomMusicConfig>(
+    currentSettings.musicConfig || DEFAULT_CUSTOM_MUSIC
+  );
   const [format, setFormat] = useState<VideoFormat>(currentSettings.format);
   const [quality, setQuality] = useState<VideoQuality>(currentSettings.quality);
   const [durationSeconds, setDurationSeconds] = useState<number>(currentSettings.durationSeconds);
@@ -321,7 +334,12 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
     setLighting(currentSettings.lighting);
     setMusicTrack(currentSettings.musicTrack);
     setMusicVolume(currentSettings.musicVolume);
+    setMusicFadeInSec(currentSettings.musicFadeInSec ?? 0.8);
+    setMusicFadeOutSec(currentSettings.musicFadeOutSec ?? 1.2);
     setIncludeSfx(currentSettings.includeSfx);
+    setSfxVolume(currentSettings.sfxVolume ?? 0.65);
+    setBackgroundConfig(currentSettings.backgroundConfig || DEFAULT_CUSTOM_BACKGROUND);
+    setMusicConfig(currentSettings.musicConfig || DEFAULT_CUSTOM_MUSIC);
     setFormat(currentSettings.format);
     setQuality(currentSettings.quality);
     setDurationSeconds(currentSettings.durationSeconds);
@@ -338,7 +356,11 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
       audioRef.current = new Audio();
       audioRef.current.onended = () => setPlayingPreview(false);
     }
-    audioRef.current.src = getAudioPreviewUrl(musicTrack, musicVolume);
+    audioRef.current.src = getAudioPreviewUrl(musicTrack, musicVolume, {
+      fadeInSec: musicFadeInSec,
+      fadeOutSec: musicFadeOutSec,
+      sfxVolume: includeSfx ? sfxVolume : 0,
+    });
     audioRef.current.play().catch(() => setPlayingPreview(false));
     setPlayingPreview(true);
   };
@@ -346,9 +368,13 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
   const handleMusicOnly = async () => {
     audioRef.current?.pause();
     setPlayingPreview(false);
+    const labelSuffix =
+      musicConfig.mode === 'custom_upload' && musicConfig.fileName
+        ? musicConfig.fileName
+        : t.musicTracks[musicTrack];
     await onApplySelective(
-      { musicTrack, musicVolume, includeSfx },
-      `Music Updated (${t.musicTracks[musicTrack]})`
+      { musicTrack, musicVolume, musicFadeInSec, musicFadeOutSec, includeSfx, sfxVolume, musicConfig },
+      `Music Updated (${labelSuffix})`
     );
   };
 
@@ -380,9 +406,14 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
       animationStyle,
       palette,
       lighting,
+      backgroundConfig,
       musicTrack,
       musicVolume,
+      musicFadeInSec,
+      musicFadeOutSec,
       includeSfx,
+      sfxVolume,
+      musicConfig,
       format,
       quality,
       durationSeconds,
@@ -556,21 +587,23 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         />
       </div>
 
+      <div className="mb-4">
+        <BackgroundStudioPanel
+          uiLanguage={uiLanguage}
+          backgroundConfig={backgroundConfig}
+          onChangeBackgroundConfig={setBackgroundConfig}
+          preferredEnvironment={environment}
+          onChangePreferredEnvironment={(v) => {
+            if (v !== 'auto') setEnvironment(v);
+          }}
+          environmentOptions={ENVIRONMENTS}
+          environmentLabels={t.environments}
+          autoRecommendedLabel="AI Environment"
+          isAuthenticated={true}
+        />
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-xs font-medium text-[#543d78]">{t.workspace.environmentLabel}</label>
-          <select
-            value={environment}
-            onChange={(e) => setEnvironment(e.target.value as VisualEnvironment)}
-            className="w-full rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none focus:border-violet-600"
-          >
-            {ENVIRONMENTS.map((env) => (
-              <option key={env} value={env}>
-                {t.environments[env]}
-              </option>
-            ))}
-          </select>
-        </div>
 
         <div>
           <label className="mb-1 block text-xs font-medium text-[#543d78]">{t.workspace.animationStyleLabel}</label>
@@ -663,62 +696,42 @@ export const SelectiveEditPanel: React.FC<SelectiveEditPanelProps> = ({
         />
       </div>
 
-      {/* Music & Volume selective section */}
+      {/* Music & Volume selective section (Preserves Voice Narration!) */}
       <div className="mt-4 rounded-2xl border border-violet-200 bg-[#f6f0fe]/90 p-4">
-        <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-violet-800">
+        <div className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-violet-800">
           <Music className="h-3.5 w-3.5" />
           <span>{t.workspace.musicTrackLabel}</span>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <select
-            value={musicTrack}
-            onChange={(e) => {
-              audioRef.current?.pause();
-              setPlayingPreview(false);
-              setMusicTrack(e.target.value as MusicTrackId);
-            }}
-            className="w-full min-w-0 flex-1 rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#261642] outline-none"
-          >
-            {MUSIC_TRACKS.map((m) => (
-              <option key={m} value={m}>
-                {t.musicTracks[m]}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            disabled={musicTrack === 'none'}
-            onClick={toggleAudioPreview}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs text-[#432c68] hover:bg-violet-50 disabled:opacity-40"
-          >
-            {playingPreview ? <Square className="h-3 w-3 text-rose-600" /> : <Play className="h-3 w-3 text-violet-700" />}
-            <span>{playingPreview ? t.workspace.stopAudioBtn : t.workspace.testAudioBtn}</span>
-          </button>
-        </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-1 items-center gap-2 text-xs text-[#4a3470]">
-            <Volume2 className="h-3.5 w-3.5 text-violet-700" />
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={Math.round(musicVolume * 100)}
-              onChange={(e) => setMusicVolume(Number(e.target.value) / 100)}
-              className="flex-1 accent-violet-600"
-            />
-            <span className="w-8 text-right font-mono">{Math.round(musicVolume * 100)}%</span>
-          </div>
-          <label className="flex items-center gap-1.5 text-xs text-[#4a3470]">
-            <input
-              type="checkbox"
-              checked={includeSfx}
-              onChange={(e) => setIncludeSfx(e.target.checked)}
-              className="h-3.5 w-3.5 accent-violet-600"
-            />
-            <span>SFX</span>
-          </label>
-        </div>
+        <MusicStudioPanel
+          uiLanguage={uiLanguage}
+          musicConfig={musicConfig}
+          onChangeMusicConfig={setMusicConfig}
+          musicTrack={musicTrack}
+          onChangeMusicTrack={(v) => {
+            audioRef.current?.pause();
+            setPlayingPreview(false);
+            if (v !== 'auto') setMusicTrack(v);
+          }}
+          musicOptions={MUSIC_TRACKS}
+          trackLabels={t.musicTracks}
+          autoLabel={t.musicTracks[currentSettings.musicTrack]}
+          musicVolume={musicVolume}
+          onChangeMusicVolume={setMusicVolume}
+          musicFadeInSec={musicFadeInSec}
+          onChangeMusicFadeInSec={setMusicFadeInSec}
+          musicFadeOutSec={musicFadeOutSec}
+          onChangeMusicFadeOutSec={setMusicFadeOutSec}
+          includeSfx={includeSfx}
+          onChangeIncludeSfx={setIncludeSfx}
+          sfxVolume={sfxVolume}
+          onChangeSfxVolume={setSfxVolume}
+          playingAiPreview={playingPreview}
+          onToggleAiPreview={toggleAudioPreview}
+          videoDurationSec={durationSeconds}
+          narrationEnabled={currentSettings.voiceNarration?.enabled}
+          isAuthenticated={true}
+        />
 
         <button
           type="button"

@@ -118,68 +118,73 @@ interface VioletFloralBackdropProps {
  * Uses `overflow-hidden pointer-events-none` so mobile viewports stay completely zero-overflow.
  */
 export const VioletFloralBackdrop: React.FC<VioletFloralBackdropProps> = ({ subtle = false }) => {
-  const baseOpacity = subtle ? 'opacity-20' : 'opacity-75';
+  const baseOpacity = subtle ? 'opacity-25' : 'opacity-85';
 
   return (
     <div
       className={`pointer-events-none fixed inset-0 z-0 overflow-hidden select-none transition-opacity duration-500 ${baseOpacity}`}
       aria-hidden="true"
     >
-      {/* Dreamy ambient lavender glow clouds */}
-      <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-violet-400/20 blur-3xl" />
-      <div className="animate-shimmer-pulse absolute -right-24 top-1/4 h-[26rem] w-[26rem] rounded-full bg-fuchsia-300/20 blur-3xl" />
-      <div className="absolute -bottom-24 left-1/3 h-96 w-96 rounded-full bg-purple-400/20 blur-3xl" />
+      {/* Multi-layered luminous royal violet & plum depth halos */}
+      <div className="absolute -left-28 -top-24 h-[28rem] w-[28rem] rounded-full bg-violet-500/20 blur-3xl" />
+      <div className="animate-shimmer-pulse absolute -right-24 top-1/5 h-[30rem] w-[30rem] rounded-full bg-fuchsia-400/20 blur-3xl" />
+      <div className="animate-shimmer-pulse absolute left-[22%] top-[52%] h-[22rem] w-[22rem] rounded-full bg-purple-400/15 blur-3xl" />
+      <div className="absolute -bottom-28 left-1/3 h-[26rem] w-[26rem] rounded-full bg-indigo-400/18 blur-3xl" />
+
+      {/* Subtle translucent floral filigree rings behind studio */}
+      <div className="absolute left-1/2 top-24 h-[36rem] w-[36rem] -translate-x-1/2 rounded-full border border-violet-400/15" />
+      <div className="hidden absolute left-1/2 top-16 h-[44rem] w-[44rem] -translate-x-1/2 rounded-full border border-fuchsia-300/15 sm:block" />
 
       {/* Top-left blooming violet blossom cluster */}
-      <div className="animate-float-slow absolute left-1 top-14 -rotate-12 opacity-65 sm:left-4 sm:top-16 sm:opacity-80">
-        <VioletBlossom className="h-24 w-24 sm:h-32 sm:w-32" />
+      <div className="animate-float-slow absolute left-0 top-14 -rotate-12 opacity-70 sm:left-4 sm:top-16 sm:opacity-90">
+        <VioletBlossom className="h-24 w-24 drop-shadow-md sm:h-36 sm:w-36" />
       </div>
-      <div className="absolute left-12 top-28 rotate-12 opacity-45 sm:left-24 sm:top-24 sm:opacity-65">
-        <LavenderSprig className="h-28 w-16 sm:h-36 sm:w-20" />
+      <div className="absolute left-12 top-28 rotate-12 opacity-50 sm:left-28 sm:top-24 sm:opacity-75">
+        <LavenderSprig className="h-28 w-16 sm:h-40 sm:w-20" />
       </div>
 
       {/* Top-right cascading lavender sprigs & blossom */}
-      <div className="animate-float-slow absolute right-1 top-16 rotate-[22deg] opacity-60 sm:right-6 sm:top-20 sm:opacity-80">
-        <VioletBlossom className="h-24 w-24 sm:h-36 sm:w-36" />
+      <div className="animate-float-slow absolute right-0 top-16 rotate-[22deg] opacity-65 sm:right-5 sm:top-20 sm:opacity-90">
+        <VioletBlossom className="h-24 w-24 drop-shadow-md sm:h-40 sm:w-40" />
       </div>
-      <div className="absolute right-14 top-12 -rotate-[24deg] opacity-45 sm:right-28 sm:opacity-65">
-        <LavenderSprig className="h-28 w-14 sm:h-36 sm:w-20" />
+      <div className="absolute right-14 top-12 -rotate-[24deg] opacity-50 sm:right-32 sm:opacity-75">
+        <LavenderSprig className="h-28 w-14 sm:h-40 sm:w-20" />
       </div>
 
       {/* Mid-page scattered flowers & petals */}
-      <div className="animate-float-slow absolute -left-4 top-[43%] rotate-45 opacity-45 sm:left-3 sm:opacity-70">
-        <VioletBlossom className="h-20 w-20 sm:h-28 sm:w-28" />
+      <div className="animate-float-slow absolute -left-4 top-[42%] rotate-45 opacity-50 sm:left-3 sm:opacity-80">
+        <VioletBlossom className="h-20 w-20 sm:h-32 sm:w-32" />
       </div>
-      <div className="animate-float-slow absolute -right-4 top-[54%] -rotate-[32deg] opacity-45 sm:right-4 sm:opacity-70">
-        <VioletBlossom className="h-20 w-20 sm:h-28 sm:w-28" />
+      <div className="animate-float-slow absolute -right-4 top-[53%] -rotate-[32deg] opacity-50 sm:right-3 sm:opacity-80">
+        <VioletBlossom className="h-20 w-20 sm:h-32 sm:w-32" />
       </div>
-      <div className="hidden absolute left-8 top-[68%] -rotate-12 opacity-55 lg:block">
-        <LavenderSprig className="h-32 w-16" />
+      <div className="hidden absolute left-8 top-[68%] -rotate-12 opacity-65 lg:block">
+        <LavenderSprig className="h-36 w-18" />
       </div>
-      <div className="hidden absolute right-10 top-[74%] rotate-15 opacity-55 lg:block">
-        <LavenderSprig className="h-32 w-16" />
+      <div className="hidden absolute right-10 top-[74%] rotate-15 opacity-65 lg:block">
+        <LavenderSprig className="h-36 w-18" />
       </div>
 
       {/* Bottom corners */}
-      <div className="absolute -bottom-4 left-2 rotate-12 opacity-55 sm:bottom-2 sm:left-8 sm:opacity-75">
-        <VioletBlossom className="h-28 w-28 sm:h-36 sm:w-36" />
+      <div className="absolute -bottom-4 left-2 rotate-12 opacity-60 sm:bottom-2 sm:left-8 sm:opacity-85">
+        <VioletBlossom className="h-28 w-28 sm:h-40 sm:w-40" />
       </div>
-      <div className="absolute -bottom-4 right-2 -rotate-18 opacity-55 sm:bottom-3 sm:right-8 sm:opacity-75">
-        <VioletBlossom className="h-28 w-28 sm:h-36 sm:w-36" />
+      <div className="absolute -bottom-4 right-2 -rotate-18 opacity-60 sm:bottom-3 sm:right-8 sm:opacity-85">
+        <VioletBlossom className="h-28 w-28 sm:h-40 sm:w-40" />
       </div>
 
       {/* Scattered individual floating violet petals */}
-      <div className="animate-float-slow absolute left-[18%] top-[24%] rotate-45 opacity-35">
-        <VioletPetal className="h-6 w-6" tone="#9333ea" />
+      <div className="animate-float-slow absolute left-[17%] top-[22%] rotate-45 opacity-45">
+        <VioletPetal className="h-7 w-7" tone="#9333ea" />
       </div>
-      <div className="animate-shimmer-pulse absolute right-[20%] top-[34%] -rotate-25 opacity-35">
-        <VioletPetal className="h-7 w-7" tone="#a855f7" />
+      <div className="animate-shimmer-pulse absolute right-[19%] top-[32%] -rotate-25 opacity-45">
+        <VioletPetal className="h-8 w-8" tone="#a855f7" />
       </div>
-      <div className="animate-float-slow absolute left-[12%] bottom-[22%] rotate-12 opacity-30">
-        <VioletPetal className="h-6 w-6" tone="#7c3aed" />
+      <div className="animate-float-slow absolute left-[11%] bottom-[22%] rotate-12 opacity-40">
+        <VioletPetal className="h-7 w-7" tone="#7c3aed" />
       </div>
-      <div className="animate-shimmer-pulse absolute right-[15%] bottom-[26%] rotate-[60deg] opacity-30">
-        <VioletPetal className="h-7 w-7" tone="#c084fc" />
+      <div className="animate-shimmer-pulse absolute right-[14%] bottom-[25%] rotate-[60deg] opacity-40">
+        <VioletPetal className="h-8 w-8" tone="#c084fc" />
       </div>
     </div>
   );

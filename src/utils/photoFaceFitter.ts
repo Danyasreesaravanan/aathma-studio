@@ -642,7 +642,7 @@ async function createHeadFitterRig(
     },
   };
 
-  const size = 320;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -659,7 +659,7 @@ async function createHeadFitterRig(
   const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 10);
 
   const skinCanvas = document.createElement('canvas');
-  skinCanvas.width = skinCanvas.height = 512;
+  skinCanvas.width = skinCanvas.height = 1024;
   await paintSkinBaseToCanvas(base, skinCanvas, age, gender, skinTone);
   const skinTex = new THREE.CanvasTexture(skinCanvas);
   skinTex.colorSpace = THREE.SRGBColorSpace;
@@ -922,13 +922,14 @@ export async function fitCharacterFromPhoto(params: {
       bestYaw = best.yaw;
       bestPitch = best.pitch;
 
-      // Bounded least squares round fitting MakeHuman's 3D face morph sliders
+      // Bounded multi-round Gauss-Newton fitting MakeHuman's 3D face morph sliders
       const x = SOLVER_MODIFIERS.map((id) => faceModifiers[id] ?? 0);
-      const lo = SOLVER_MODIFIERS.map(() => -0.85);
-      const hi = SOLVER_MODIFIERS.map(() => 0.85);
-      const hStep = 0.25;
+      const lo = SOLVER_MODIFIERS.map(() => -0.95);
+      const hi = SOLVER_MODIFIERS.map(() => 0.95);
+      const dampings = [0.18, 0.10, 0.06];
+      const hStep = 0.2;
 
-      for (let round = 0; round < 1; round++) {
+      for (let round = 0; round < dampings.length; round++) {
         rig.applyMorphs(Object.fromEntries(SOLVER_MODIFIERS.map((id, i) => [id, x[i]])));
         rig.renderLit(bestYaw, bestPitch);
         const cur = detectFacePoints(lm, rig.canvas);
@@ -956,7 +957,7 @@ export async function fitCharacterFromPhoto(params: {
           J.push(col);
           if (i % 3 === 2) await new Promise((r) => setTimeout(r, 0));
         }
-        const delta = solveBounded(J, rVec, x, lo, hi, 0.14, wVec);
+        const delta = solveBounded(J, rVec, x, lo, hi, dampings[round], wVec);
         for (let i = 0; i < x.length; i++) {
           x[i] = Math.round(Math.max(lo[i], Math.min(hi[i], x[i] + delta[i])) * 100) / 100;
         }
@@ -964,7 +965,7 @@ export async function fitCharacterFromPhoto(params: {
       faceModifiers = Object.fromEntries(SOLVER_MODIFIERS.map((id, i) => [id, x[i]]));
     }
 
-    // Bake MakeHuman-UV aligned face skin patch from photo
+    // Bake high-resolution MakeHuman-UV aligned face skin patch from photo
     onStatus?.('Projecting natural facial skin likeness...');
     rig.applyMorphs(faceModifiers);
     rig.renderLit(0, 0);
@@ -973,7 +974,7 @@ export async function fitCharacterFromPhoto(params: {
     const uvPixels = rig.renderUv();
 
     if (mhFrontal) {
-      const PATCH = 384;
+      const PATCH = 1024;
       const W = rig.canvas.width;
       const H = rig.canvas.height;
       const mhUvPts: Array<[number, number]> = [];
@@ -1097,7 +1098,7 @@ export async function fitCharacterFromPhoto(params: {
           );
         }
 
-        // Feather face patch edges smoothly into base UV skin using inner oval mask
+        // Feather face patch edges smoothly into base UV skin using inner oval mask avoiding scalp/forehead harsh rings
         const ovalPts = FACE_OVAL_LOOP.map((i) => mhUvPts[i]).filter(([u]) => u > 0);
         if (ovalPts.length >= 16) {
           const ocx = ovalPts.reduce((s, [u]) => s + u, 0) / ovalPts.length;
@@ -1105,12 +1106,12 @@ export async function fitCharacterFromPhoto(params: {
           const maskC = document.createElement('canvas');
           maskC.width = maskC.height = PATCH;
           const mCtx = maskC.getContext('2d')!;
-          mCtx.filter = 'blur(9px)';
+          mCtx.filter = 'blur(26px)';
           mCtx.fillStyle = '#ffffff';
           mCtx.beginPath();
           ovalPts.forEach(([u, v], idx) => {
-            const su = ocx + (u - ocx) * 0.87;
-            const sv = ocy + (v - ocy) * 0.87;
+            const su = ocx + (u - ocx) * 0.83;
+            const sv = ocy + (v - ocy) * 0.81;
             if (idx === 0) mCtx.moveTo(su, sv);
             else mCtx.lineTo(su, sv);
           });
@@ -1123,7 +1124,7 @@ export async function fitCharacterFromPhoto(params: {
           patchCtx.globalCompositeOperation = 'source-over';
         }
 
-        const webpUrl = patchCanvas.toDataURL('image/webp', 0.84);
+        const webpUrl = patchCanvas.toDataURL('image/webp', 0.94);
         facePhotoPatchUrl = webpUrl.startsWith('data:image/webp')
           ? webpUrl
           : patchCanvas.toDataURL('image/png');

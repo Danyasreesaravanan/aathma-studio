@@ -12,6 +12,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import type {
+  BackgroundMode,
   CameraShotType,
   CharacterActionType,
   EmotionAnalysis,
@@ -529,7 +530,26 @@ export const Step4SceneTimeline: React.FC<Step4SceneTimelineProps> = ({
                     </div>
                   </div>
 
-                  <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <label className="mb-0.5 block text-[10px] font-semibold text-[#6b5392]">
+                        Scene Backdrop
+                      </label>
+                      <select
+                        value={beat.backgroundMode || ''}
+                        onChange={(e) =>
+                          updateBeat(idx, {
+                            backgroundMode: (e.target.value || undefined) as BackgroundMode | undefined,
+                          })
+                        }
+                        className="w-full rounded-lg border border-violet-300/80 bg-white px-2.5 py-1.5 text-xs text-[#261642]"
+                      >
+                        <option value="">Follow Studio Default</option>
+                        <option value="ai_auto">AI Auto Scene</option>
+                        <option value="custom_image">Uploaded Custom Photo</option>
+                      </select>
+                    </div>
+
                     <div>
                       <label className="mb-0.5 block text-[10px] font-semibold text-[#6b5392]">
                         Character Dialogue (Optional)

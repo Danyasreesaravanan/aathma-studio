@@ -286,6 +286,8 @@ const HostStudio: React.FC = () => {
                   preferredTypography: activeVer.settings.typography,
                   customCharacterDNA: activeVer.settings.characterDNA,
                   customStoryboardOverride: activeVer.settings.storyboard,
+                  backgroundConfig: activeVer.settings.backgroundConfig,
+                  musicConfig: activeVer.settings.musicConfig,
                 }
               : {}),
           },

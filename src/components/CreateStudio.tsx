@@ -15,6 +15,8 @@ import type {
   CharacterAppearanceSpec,
   CharacterVisualStyle,
   ColorPaletteId,
+  CustomBackgroundConfig,
+  CustomMusicConfig,
   DurationPreset,
   EmotionAnalysis,
   FacialExpressionType,
@@ -63,6 +65,8 @@ import { Step4SceneTimeline } from './wizard/Step4SceneTimeline';
 import { Step5MediaAudioSettings } from './wizard/Step5MediaAudioSettings';
 import { Step6SummaryPreview } from './wizard/Step6SummaryPreview';
 import { Step7GenerateConfirm } from './wizard/Step7GenerateConfirm';
+import { DEFAULT_CUSTOM_BACKGROUND } from './wizard/BackgroundStudioPanel';
+import { DEFAULT_CUSTOM_MUSIC } from './wizard/MusicStudioPanel';
 import {
   computeSha256Hex,
   normalizeStoryboardFractions,
@@ -467,6 +471,8 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
   const [includeSfx, setIncludeSfx] = useState(true);
   const [sfxVolume, setSfxVolume] = useState(0.65);
   const [voiceNarration, setVoiceNarration] = useState<VoiceNarrationConfig>(DEFAULT_VOICE_CONFIG);
+  const [backgroundConfig, setBackgroundConfig] = useState<CustomBackgroundConfig>(DEFAULT_CUSTOM_BACKGROUND);
+  const [musicConfig, setMusicConfig] = useState<CustomMusicConfig>(DEFAULT_CUSTOM_MUSIC);
 
   // Step 6 & 7 — Confirmation, Security & Validation
   const [sharePassword, setSharePassword] = useState('');
@@ -530,6 +536,8 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setIncludeSfx(true);
     setSfxVolume(0.65);
     setVoiceNarration(DEFAULT_VOICE_CONFIG);
+    setBackgroundConfig(DEFAULT_CUSTOM_BACKGROUND);
+    setMusicConfig(DEFAULT_CUSTOM_MUSIC);
     stopAudioPreview();
   };
 
@@ -648,6 +656,8 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     setIncludeSfx(input.includeSfx !== false);
     setSfxVolume(input.sfxVolume ?? 0.65);
     setVoiceNarration(opt.voiceNarration || DEFAULT_VOICE_CONFIG);
+    setBackgroundConfig(opt.backgroundConfig || DEFAULT_CUSTOM_BACKGROUND);
+    setMusicConfig(opt.musicConfig || DEFAULT_CUSTOM_MUSIC);
 
     if (typeof options?.stepIndex === 'number' && options.stepIndex >= 0 && options.stepIndex <= 6) {
       const targetRestoredStep = options.stepIndex;
@@ -792,6 +802,8 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
         platformPreset,
         durationPreset,
         voiceNarration,
+        backgroundConfig,
+        musicConfig,
         ...(customSenderActive || customRecipientActive
           ? {
               customCharacterDNA: {
@@ -878,6 +890,8 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     format,
     quality,
     musicTrack,
+    backgroundConfig,
+    musicConfig,
     currentStep,
     isAuthenticated,
   ]);
@@ -1105,36 +1119,53 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      {/* Hero Banner */}
-      <div className="relative mb-6 overflow-hidden rounded-3xl border border-violet-300/75 bg-gradient-to-br from-white/90 via-[#f4edfe]/90 to-[#e7d6fa]/90 p-6 shadow-xl shadow-violet-900/10 backdrop-blur-xl sm:p-8">
-        <div className="pointer-events-none absolute -right-5 -bottom-6 rotate-12 opacity-40 sm:right-2 sm:-bottom-4">
-          <VioletBlossom className="h-24 w-24 sm:h-28 sm:w-28" />
+      {/* Extravagant Royal Violet Hero Studio Banner */}
+      <div className="relative mb-6 overflow-hidden rounded-3xl border border-violet-400/50 bg-gradient-to-br from-[#2e1065] via-[#4c1d95] to-[#6d28d9] p-6 text-white shadow-2xl shadow-violet-900/25 sm:p-8">
+        <div className="pointer-events-none absolute -left-16 -top-16 h-60 w-60 rounded-full bg-fuchsia-400/20 blur-3xl" />
+        <div className="pointer-events-none absolute -right-10 -bottom-10 h-64 w-64 rounded-full bg-violet-300/25 blur-3xl" />
+        <div className="pointer-events-none absolute -right-4 -bottom-5 rotate-12 opacity-60 sm:right-3 sm:-bottom-3">
+          <VioletBlossom className="h-28 w-28 drop-shadow-lg sm:h-36 sm:w-36" />
         </div>
-        <div className="pointer-events-none absolute -bottom-6 right-16 -rotate-12 opacity-30 sm:right-24">
-          <LavenderSprig className="h-24 w-14" />
+        <div className="pointer-events-none absolute -bottom-6 right-20 -rotate-12 opacity-45 sm:right-32">
+          <LavenderSprig className="h-28 w-16" />
         </div>
 
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-violet-100/90 px-3 py-1 text-xs font-medium text-violet-900">
-            <Sparkles className="h-3.5 w-3.5 text-violet-700" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-300/40 bg-white/15 px-3.5 py-1 text-xs font-semibold text-violet-100 backdrop-blur-md">
+            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
             {t.create.freshStartBadge}
           </span>
           <button
             type="button"
             onClick={resetFreshForm}
-            className="inline-flex items-center gap-1.5 rounded-full border border-violet-300 bg-white/85 px-3 py-1 text-xs text-[#4a3470] transition hover:bg-white hover:text-[#261642]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-violet-200/40 bg-white/15 px-3.5 py-1 text-xs font-medium text-violet-50 backdrop-blur-md transition hover:bg-white/25"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             {t.create.newFreshBtn}
           </button>
         </div>
 
-        <h1 className="relative z-10 mt-4 font-display text-3xl font-bold leading-tight text-[#261642] sm:text-4xl">
+        <h1 className="relative z-10 mt-4 font-display text-3xl font-bold leading-tight text-white drop-shadow-sm sm:text-4xl">
           {t.create.heroTitle}
         </h1>
-        <p className="relative z-10 mt-2 max-w-3xl text-sm leading-relaxed text-[#523c78]">
+        <p className="relative z-10 mt-2 max-w-3xl text-sm leading-relaxed text-violet-100/90">
           {t.create.heroSubtitle}
         </p>
+
+        <div className="relative z-10 mt-4 flex flex-wrap gap-2 text-[11px] font-medium text-violet-100">
+          <span className="rounded-full border border-violet-300/30 bg-white/10 px-3 py-1 backdrop-blur-sm">
+            Photorealistic 3D Humans
+          </span>
+          <span className="rounded-full border border-violet-300/30 bg-white/10 px-3 py-1 backdrop-blur-sm">
+            AI & Custom Photo Backgrounds
+          </span>
+          <span className="rounded-full border border-violet-300/30 bg-white/10 px-3 py-1 backdrop-blur-sm">
+            Custom MP3/WAV + EN/TA Voice
+          </span>
+          <span className="rounded-full border border-violet-300/30 bg-white/10 px-3 py-1 backdrop-blur-sm">
+            100% Exact Message Lock
+          </span>
+        </div>
       </div>
 
       <WizardProgressBar
@@ -1393,6 +1424,12 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
             onToggleAudioPreview={handleToggleAudioPreview}
             voiceNarration={voiceNarration}
             onChangeVoiceNarration={setVoiceNarration}
+            backgroundConfig={backgroundConfig}
+            onChangeBackgroundConfig={setBackgroundConfig}
+            musicConfig={musicConfig}
+            onChangeMusicConfig={setMusicConfig}
+            isAuthenticated={isAuthenticated}
+            onRequireAuth={onRequireAuth}
             onResetMediaSection={resetMediaSection}
           />
         )}

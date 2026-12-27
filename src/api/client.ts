@@ -266,6 +266,65 @@ export function getAudioPreviewUrl(
   return `/api/audio-preview?${params.toString()}`;
 }
 
+export interface UploadedBackgroundAsset {
+  assetKey: string;
+  previewUrl: string;
+  mimeType: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  fileName: string;
+}
+
+export interface UploadedMusicAsset {
+  assetKey: string;
+  previewUrl: string;
+  mimeType: string;
+  sizeBytes: number;
+  durationSeconds: number;
+  fileName: string;
+}
+
+export function getCustomAssetUrl(assetKey: string): string {
+  return `/api/media/asset?key=${encodeURIComponent(assetKey)}`;
+}
+
+export async function uploadCustomBackground(file: File): Promise<UploadedBackgroundAsset> {
+  const buf = await file.arrayBuffer();
+  const res = await fetch('/api/media/upload-background', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': file.type || 'application/octet-stream',
+      'x-file-name': encodeURIComponent(file.name || 'background.jpg'),
+    },
+    body: buf,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error || `Background upload failed (${res.status})`);
+  }
+  return data as UploadedBackgroundAsset;
+}
+
+export async function uploadCustomMusic(file: File): Promise<UploadedMusicAsset> {
+  const buf = await file.arrayBuffer();
+  const res = await fetch('/api/media/upload-music', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': file.type || 'application/octet-stream',
+      'x-file-name': encodeURIComponent(file.name || 'music.mp3'),
+    },
+    body: buf,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error || `Music upload failed (${res.status})`);
+  }
+  return data as UploadedMusicAsset;
+}
+
 export async function listDrafts(): Promise<{ drafts: VideoDraftDTO[] }> {
   return apiFetch('/api/drafts');
 }

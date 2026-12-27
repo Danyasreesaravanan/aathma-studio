@@ -367,6 +367,45 @@ export interface CharacterIdentityDNA {
   recipient: CharacterAppearanceSpec;
 }
 
+export type MusicSourceMode = 'ai_recommended' | 'custom_upload';
+
+export interface CustomMusicConfig {
+  mode: MusicSourceMode;
+  assetKey?: string;
+  fileName?: string;
+  mimeType?: string;
+  originalDurationSec?: number;
+  fileSizeBytes?: number;
+  trimStartSec: number;
+  trimEndSec?: number;
+  loopIfShorter: boolean;
+  duckingForNarration: boolean;
+}
+
+export type BackgroundMode = 'ai_auto' | 'custom_image';
+export type BackgroundFitMode = 'cover' | 'contain' | 'fill';
+
+export interface CustomBackgroundConfig {
+  mode: BackgroundMode;
+  assetKey?: string;
+  fileName?: string;
+  mimeType?: string;
+  width?: number;
+  height?: number;
+  fitMode: BackgroundFitMode;
+  zoom: number;
+  offsetX: number;
+  offsetY: number;
+  blurAmount?: number;
+  ambientBlend?: number;
+  perSceneOverrides?: Record<number, {
+    fitMode?: BackgroundFitMode;
+    zoom?: number;
+    offsetX?: number;
+    offsetY?: number;
+  }>;
+}
+
 export interface SceneBeat {
   sceneIndex: number;
   phase: 'beginning' | 'middle' | 'climax' | 'ending';
@@ -384,6 +423,7 @@ export interface SceneBeat {
   dialogueSpeaker?: 'sender' | 'recipient';
   dialogueText?: string;
   sourceClause?: string;
+  backgroundMode?: BackgroundMode;
 }
 
 export interface VideoQualityReport {
@@ -448,6 +488,8 @@ export interface OptionalPersonalization {
     recipient?: CharacterAppearanceSpec;
   };
   voiceNarration?: VoiceNarrationConfig;
+  backgroundConfig?: CustomBackgroundConfig;
+  musicConfig?: CustomMusicConfig;
   extraPersonalContext?: string;
 }
 
@@ -545,6 +587,8 @@ export interface SceneVisualSettings {
   storyboard?: SceneBeat[];
   instructionReport?: InstructionFeasibilityReport;
   voiceNarration?: VoiceNarrationConfig;
+  backgroundConfig?: CustomBackgroundConfig;
+  musicConfig?: CustomMusicConfig;
   lipSyncFrames?: number[];
 }
 

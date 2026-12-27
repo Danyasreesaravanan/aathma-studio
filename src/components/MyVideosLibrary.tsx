@@ -226,15 +226,15 @@ export const MyVideosLibrary: React.FC<MyVideosLibraryProps> = ({
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-violet-300/60 bg-gradient-to-r from-[#2e1065] via-[#4c1d95] to-[#6d28d9] p-5 text-white shadow-xl shadow-violet-900/20 sm:p-6">
         <div>
-          <h1 className="font-display text-3xl font-bold text-[#261642]">{t.library.title}</h1>
-          <p className="mt-1 text-xs text-[#6b5392]">{t.library.subtitle}</p>
+          <h1 className="font-display text-3xl font-bold text-white">{t.library.title}</h1>
+          <p className="mt-1 text-xs text-violet-100/90">{t.library.subtitle}</p>
         </div>
         <button
           type="button"
           onClick={onCreateFirst}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#a855f7] px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-violet-500/25 transition hover:brightness-105"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200/40 bg-white/15 px-4 py-2.5 text-xs font-bold text-white shadow-lg backdrop-blur-md transition hover:bg-white/25"
         >
           <PlusCircle className="h-4 w-4" />
           <span>{t.nav.create}</span>

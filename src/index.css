@@ -21,13 +21,35 @@
   }
 
   body {
-    background: linear-gradient(155deg, #f5efff 0%, #eadcfb 50%, #dfcff8 100%);
+    background:
+      radial-gradient(circle at 12% 14%, rgba(168, 85, 247, 0.16), transparent 44%),
+      radial-gradient(circle at 88% 18%, rgba(139, 92, 246, 0.18), transparent 42%),
+      radial-gradient(circle at 52% 88%, rgba(192, 132, 252, 0.22), transparent 48%),
+      linear-gradient(150deg, #f7f2ff 0%, #ede0fd 46%, #e2cffc 82%, #f1e5ff 100%);
     background-attachment: fixed;
-    color: #261642;
+    color: #24133e;
+    -webkit-font-smoothing: antialiased;
   }
 
   .font-display {
     font-family: var(--font-serif);
+  }
+}
+
+@layer utilities {
+  .vidan-glass {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.90) 0%, rgba(247, 239, 255, 0.84) 100%);
+    backdrop-filter: blur(20px);
+    box-shadow:
+      0 20px 45px -16px rgba(76, 29, 149, 0.16),
+      0 0 0 1px rgba(167, 139, 250, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+
+  .vidan-royal-glow {
+    box-shadow:
+      0 12px 30px -8px rgba(109, 40, 217, 0.42),
+      0 0 0 1px rgba(216, 180, 254, 0.35);
   }
 }
 
@@ -36,16 +58,18 @@
     transform: translateY(0px) scale(1);
   }
   50% {
-    transform: translateY(-10px) scale(1.02);
+    transform: translateY(-11px) scale(1.025);
   }
 }
 
 @keyframes shimmerPulse {
   0%, 100% {
-    opacity: 0.45;
+    opacity: 0.42;
+    transform: scale(1);
   }
   50% {
-    opacity: 0.9;
+    opacity: 0.88;
+    transform: scale(1.04);
   }
 }
 

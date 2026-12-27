@@ -26,6 +26,7 @@ export interface RenderScene3DParams {
   dna: CharacterIdentityDNA;
   dynamic: string;
   palette: PaletteColors;
+  transparentBg?: boolean;
 }
 
 interface CharacterRig3D {
@@ -65,6 +66,32 @@ interface ParticleItem {
   sway: number;
 }
 
+const TRACKED_VRM_BONES = [
+  'hips', 'spine', 'chest', 'upperChest', 'neck', 'head',
+  'leftShoulder', 'leftUpperArm', 'leftLowerArm', 'leftHand',
+  'rightShoulder', 'rightUpperArm', 'rightLowerArm', 'rightHand',
+  'leftUpperLeg', 'leftLowerLeg', 'leftFoot',
+  'rightUpperLeg', 'rightLowerLeg', 'rightFoot',
+] as const;
+
+interface ActorPoseSnapshot {
+  pos: THREE.Vector3;
+  rotY: number;
+  hipsY: number;
+  bones: Record<string, THREE.Quaternion>;
+}
+
+interface PairPoseSnapshot {
+  sender: ActorPoseSnapshot;
+  recipient: ActorPoseSnapshot;
+}
+
+interface CameraSnapshot {
+  pos: THREE.Vector3;
+  target: THREE.Vector3;
+  fov: number;
+}
+
 interface WebGLStudioState {
   canvas: HTMLCanvasElement;
   renderer: THREE.WebGLRenderer;
@@ -77,6 +104,9 @@ interface WebGLStudioState {
   ringBoxGroup: THREE.Group;
   ringGlowLight: THREE.PointLight;
   benchGroup: THREE.Group;
+  stageGroup?: THREE.Group;
+  shadowFloor?: THREE.Mesh;
+  envRT?: THREE.WebGLRenderTarget | null;
   waterPlane?: THREE.Mesh;
   senderRig?: CharacterRig3D;
   recipientRig?: CharacterRig3D;
@@ -86,6 +116,13 @@ interface WebGLStudioState {
   recipientLookTarget?: THREE.Object3D;
   vrmSignature?: string;
   lastPoseTime?: number;
+  lastRenderedTime?: number;
+  lastBeatIdx?: number;
+  beatBlendStartSec?: number;
+  prevPoseSnapshot?: PairPoseSnapshot;
+  curPoseSnapshot?: PairPoseSnapshot;
+  prevCamSnapshot?: CameraSnapshot;
+  curCamSnapshot?: CameraSnapshot;
   particles: ParticleItem[];
   fireflyOrbs: THREE.Mesh[];
   lanterns: THREE.Group[];
@@ -126,10 +163,30 @@ function parseColor(hex: string, fallback = '#ffffff'): THREE.Color {
 }
 
 function getWebGLScale(width: number, height: number, isSoftwareGL: boolean): number {
-  if (isSoftwareGL) return 0.54;
-  // At 1080p/4K keep smooth hardware fill-rate while Canvas2D renders razor-sharp vector typography on top
-  if (Math.max(width, height) >= 1800) return 0.72;
+  if (isSoftwareGL) return 0.55;
+  // High fill sharpness on GPU while keeping 4K balanced for browser stability
+  if (Math.max(width, height) >= 3000) return 0.72;
+  if (Math.max(width, height) >= 1800) return 0.88;
   return 1.0;
+}
+
+function disposeObject3DTree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry && typeof mesh.geometry.dispose === 'function') {
+      mesh.geometry.dispose();
+    }
+    const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+    for (const m of mats) {
+      if (!m) continue;
+      const anyM = m as unknown as Record<string, unknown>;
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'emissiveMap']) {
+        const tex = anyM[k] as THREE.Texture | undefined;
+        if (tex && typeof tex.dispose === 'function') tex.dispose();
+      }
+      m.dispose();
+    }
+  });
 }
 
 function ensureStudio(width: number, height: number): WebGLStudioState | null {
@@ -159,8 +216,8 @@ function ensureStudio(width: number, height: number): WebGLStudioState | null {
     const isAutomation = typeof navigator !== 'undefined' && navigator.webdriver === true;
     const renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: !isAutomation,
-      alpha: false,
+      antialias: true,
+      alpha: true,
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
@@ -175,7 +232,8 @@ function ensureStudio(width: number, height: number): WebGLStudioState | null {
     } catch {
       // ignore extension lookup failure
     }
-    const isSoftwareGL = isAutomation || /swiftshader|llvmpipe|software/i.test(rendererStr);
+    // Judge actual software rasterizer rather than penalizing real GPU hardware under automation
+    const isSoftwareGL = /swiftshader|llvmpipe|software/i.test(rendererStr) || (!rendererStr && isAutomation);
     canvas.dataset.sw = isSoftwareGL ? '1' : '0';
 
     const scale = getWebGLScale(width, height, isSoftwareGL);
@@ -187,29 +245,62 @@ function ensureStudio(width: number, height: number): WebGLStudioState | null {
     renderer.shadowMap.enabled = !isSoftwareGL;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.16;
+    renderer.toneMappingExposure = 1.18;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / Math.max(1, height), 0.1, 140);
 
-    const fillLight = new THREE.HemisphereLight('#ffe8dd', '#1e1b2e', 1.15);
+    let envRT: THREE.WebGLRenderTarget | null = null;
+    if (!isSoftwareGL) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envScene = new THREE.Scene();
+        envScene.background = new THREE.Color('#241838');
+        const cardGeo = new THREE.PlaneGeometry(5, 5);
+        const keyMat = new THREE.MeshBasicMaterial({ color: '#fff7ed', side: THREE.DoubleSide });
+        const keyCard = new THREE.Mesh(cardGeo, keyMat);
+        keyCard.position.set(2.5, 3.6, 4.2);
+        keyCard.lookAt(0, 0, 0);
+        envScene.add(keyCard);
+        const fillMat = new THREE.MeshBasicMaterial({ color: '#e9d5ff', side: THREE.DoubleSide });
+        const fillCard = new THREE.Mesh(cardGeo, fillMat);
+        fillCard.position.set(-3.2, 2.2, 1.8);
+        fillCard.lookAt(0, 0, 0);
+        envScene.add(fillCard);
+        envRT = pmrem.fromScene(envScene, 0.04);
+        scene.environment = envRT.texture;
+        cardGeo.dispose();
+        keyMat.dispose();
+        fillMat.dispose();
+        pmrem.dispose();
+      } catch {
+        // ignore PMREM fallback on constrained contexts
+      }
+    }
+
+    const fillLight = new THREE.HemisphereLight('#ffeef2', '#1e1b2e', isSoftwareGL ? 1.48 : 1.24);
     scene.add(fillLight);
 
-    const keyLight = new THREE.DirectionalLight('#fff5e8', 2.25);
-    keyLight.position.set(4.5, 7.5, 5.5);
+    const keyLight = new THREE.DirectionalLight('#fff6ec', 2.25);
+    keyLight.position.set(3.2, 6.4, 5.2);
     keyLight.castShadow = !isSoftwareGL;
-    keyLight.shadow.mapSize.width = 512;
-    keyLight.shadow.mapSize.height = 512;
-    keyLight.shadow.camera.near = 0.5;
-    keyLight.shadow.camera.far = 28;
-    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.mapSize.width = isSoftwareGL ? 512 : 1024;
+    keyLight.shadow.mapSize.height = isSoftwareGL ? 512 : 1024;
+    keyLight.shadow.camera.left = -2.4;
+    keyLight.shadow.camera.right = 2.4;
+    keyLight.shadow.camera.top = 2.6;
+    keyLight.shadow.camera.bottom = -0.35;
+    keyLight.shadow.camera.near = 1.0;
+    keyLight.shadow.camera.far = 16;
+    keyLight.shadow.bias = -0.00025;
+    keyLight.shadow.normalBias = 0.025;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#fb7185', 1.25);
-    rimLight.position.set(-4.5, 5.2, -5.0);
+    const rimLight = new THREE.DirectionalLight('#f9a8d4', 0.86);
+    rimLight.position.set(-4.2, 4.8, -4.6);
     scene.add(rimLight);
 
-    const accentLight = new THREE.PointLight('#fff6eb', 2.1, 16, 1.4);
+    const accentLight = new THREE.PointLight('#fff8f2', 1.85, 16, 1.4);
     accentLight.position.set(0, 1.85, 3.2);
     scene.add(accentLight);
 
@@ -224,6 +315,19 @@ function ensureStudio(width: number, height: number): WebGLStudioState | null {
     benchGroup.visible = false;
     scene.add(benchGroup);
 
+    const stageGroup = new THREE.Group();
+    scene.add(stageGroup);
+
+    const shadowFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 24),
+      new THREE.ShadowMaterial({ opacity: 0.34 })
+    );
+    shadowFloor.rotation.x = -Math.PI / 2;
+    shadowFloor.position.y = 0.002;
+    shadowFloor.receiveShadow = true;
+    shadowFloor.visible = false;
+    scene.add(shadowFloor);
+
     studioState = {
       canvas,
       renderer,
@@ -236,6 +340,9 @@ function ensureStudio(width: number, height: number): WebGLStudioState | null {
       ringBoxGroup,
       ringGlowLight,
       benchGroup,
+      stageGroup,
+      shadowFloor,
+      envRT,
       particles: [],
       fireflyOrbs: [],
       lanterns: [],
@@ -830,36 +937,50 @@ function rebuildWorldStage(
   style: CharacterVisualStyle,
   dna: CharacterIdentityDNA,
   palette: PaletteColors,
-  seed: number
+  seed: number,
+  transparentCustomBg = false
 ) {
-  const { scene, ringBoxGroup, benchGroup } = state;
+  const { scene: rootScene, stageGroup } = state;
+  const stage = stageGroup || rootScene;
 
-  // Keep permanent structural nodes (lights, ringBoxGroup, benchGroup, active VRM humans), remove stage meshes
-  const keepSet = new Set<THREE.Object3D>([
-    state.keyLight,
-    state.rimLight,
-    state.fillLight,
-    state.accentLight,
-    state.ringGlowLight,
-    ringBoxGroup,
-    benchGroup,
-  ]);
-  if (state.senderVRM?.scene) keepSet.add(state.senderVRM.scene);
-  if (state.recipientVRM?.scene) keepSet.add(state.recipientVRM.scene);
-  if (state.senderLookTarget) keepSet.add(state.senderLookTarget);
-  if (state.recipientLookTarget) keepSet.add(state.recipientLookTarget);
-  for (let i = scene.children.length - 1; i >= 0; i--) {
-    const child = scene.children[i];
-    if (!keepSet.has(child)) {
-      scene.remove(child);
-    }
+  if (stageGroup) {
+    disposeObject3DTree(stageGroup);
+    stageGroup.clear();
+  }
+  if (state.shadowFloor) {
+    state.shadowFloor.visible = transparentCustomBg;
   }
 
   state.particles = [];
   state.fireflyOrbs = [];
   state.lanterns = [];
   state.waterPlane = undefined;
+  state.skyMat = undefined;
+  state.skyMesh = undefined;
+  state.sunMoonMesh = undefined;
 
+  // Ensure VRM characters are attached to rootScene when ready; fallback rigs live in stage
+  if (!state.senderVRM || !state.recipientVRM) {
+    state.senderRig = buildCharacterRig3D(dna.sender, style, palette);
+    state.recipientRig = buildCharacterRig3D(dna.recipient, style, palette);
+    stage.add(state.senderRig.root);
+    stage.add(state.recipientRig.root);
+  } else {
+    state.senderRig = undefined;
+    state.recipientRig = undefined;
+    if (!state.senderVRM.scene.parent) rootScene.add(state.senderVRM.scene);
+    if (!state.recipientVRM.scene.parent) rootScene.add(state.recipientVRM.scene);
+  }
+
+  if (transparentCustomBg) {
+    // Transparent canvas with grounded character shadows + subtle atmospheric particles over user's photo!
+    rootScene.fog = null;
+    state.renderer.setClearColor(0x000000, 0);
+    return;
+  }
+
+  state.renderer.setClearColor(0x05030a, 1);
+  const scene = stage;
   const rng = createRng(seed + env.length * 97);
 
   // 1. Atmospheric Sky Gradient Dome
@@ -897,7 +1018,7 @@ function rebuildWorldStage(
   scene.add(skyMesh);
   state.skyMat = skyMat;
   state.skyMesh = skyMesh;
-  scene.fog = new THREE.FogExp2(palette.skyHorizon, 0.022);
+  rootScene.fog = new THREE.FogExp2(palette.skyHorizon, 0.022);
 
   // Sun / Moon orb (warm sunlit disk in daylight/beach/waterfall, soft moon at night)
   const isDawnOrGolden =
@@ -1237,19 +1358,6 @@ function rebuildWorldStage(
       phase: rng() * Math.PI * 2,
       sway: 0.2 + rng() * 0.45,
     });
-  }
-
-  // 6. Build Sender + Recipient Character Rigs (only as fallback when VRM humans are not preloaded)
-  if (!state.senderVRM || !state.recipientVRM) {
-    state.senderRig = buildCharacterRig3D(dna.sender, style, palette);
-    state.recipientRig = buildCharacterRig3D(dna.recipient, style, palette);
-    scene.add(state.senderRig.root);
-    scene.add(state.recipientRig.root);
-  } else {
-    state.senderRig = undefined;
-    state.recipientRig = undefined;
-    if (!state.senderVRM.scene.parent) scene.add(state.senderVRM.scene);
-    if (!state.recipientVRM.scene.parent) scene.add(state.recipientVRM.scene);
   }
 }
 
@@ -1710,52 +1818,54 @@ function positionCamera3D(
   aspect: number,
   localProgress: number,
   tSec: number,
-  action: CharacterActionType
+  action: CharacterActionType,
+  camBlend = 1
 ) {
   const { camera } = state;
   const portraitBoost = aspect < 0.8 ? 1.48 : aspect < 1.15 ? 1.18 : 1.0;
   const ease = smoothstep(localProgress);
 
   const focusY = action === 'sitting_together' ? 1.04 : action === 'kneeling_proposal' ? 1.12 : 1.32;
+  const targetLook = new THREE.Vector3(0, focusY + 0.05, 0);
 
   switch (shot) {
     case 'wide_establishing': {
       camera.fov = 46;
       camera.position.set(Math.sin(tSec * 0.25) * 0.6, 2.25, 6.2 * portraitBoost - ease * 0.5);
-      camera.lookAt(0, focusY, 0);
+      targetLook.set(0, focusY, 0);
       break;
     }
     case 'emotional_closeup': {
       camera.fov = 30;
       const closeZ = (2.42 - ease * 0.2) * (aspect < 0.8 ? 1.35 : 1.0);
       camera.position.set(Math.sin(tSec * 0.3) * 0.1, focusY + 0.18, closeZ);
-      camera.lookAt(0, focusY + 0.15, 0);
+      targetLook.set(0, focusY + 0.15, 0);
       break;
     }
     case 'extreme_closeup': {
       camera.fov = 22;
       const extZ = (1.92 - ease * 0.16) * (aspect < 0.8 ? 1.35 : 1.0);
       camera.position.set(Math.sin(tSec * 0.25) * 0.06, focusY + 0.2, extZ);
-      camera.lookAt(0, focusY + 0.18, 0);
+      targetLook.set(0, focusY + 0.18, 0);
       break;
     }
     case 'follow_character': {
       camera.fov = 40;
       const leadX = (1 - ease) * -1.45;
       camera.position.set(leadX + 0.65, focusY + 0.22, (4.3 - ease * 0.8) * portraitBoost);
-      camera.lookAt(leadX * 0.85, focusY + 0.1, 0);
+      targetLook.set(leadX * 0.85, focusY + 0.1, 0);
       break;
     }
     case 'dolly_push_in': {
       camera.fov = 39;
       camera.position.set(0, focusY + 0.18, (5.2 - ease * 1.45) * portraitBoost);
-      camera.lookAt(0, focusY + 0.1, 0);
+      targetLook.set(0, focusY + 0.1, 0);
       break;
     }
     case 'tracking_side': {
       camera.fov = 40;
       camera.position.set(-1.35 + ease * 2.7, focusY + 0.25, 4.35 * portraitBoost);
-      camera.lookAt(0, focusY + 0.08, 0);
+      targetLook.set(0, focusY + 0.08, 0);
       break;
     }
     case 'gentle_orbit': {
@@ -1763,30 +1873,44 @@ function positionCamera3D(
       const ang = (ease - 0.5) * 0.72;
       const radius = 4.2 * portraitBoost;
       camera.position.set(Math.sin(ang) * radius, focusY + 0.35, Math.cos(ang) * radius);
-      camera.lookAt(0, focusY + 0.06, 0);
+      targetLook.set(0, focusY + 0.06, 0);
       break;
     }
     case 'low_angle_hero': {
       camera.fov = 44;
       camera.position.set(0.25, 0.72, 3.85 * portraitBoost);
-      camera.lookAt(0, focusY + 0.48, -0.5);
+      targetLook.set(0, focusY + 0.48, -0.5);
       break;
     }
     case 'pan_horizon': {
       camera.fov = 44;
       camera.position.set(0, 3.3 - ease * 1.6, 5.2 * portraitBoost);
-      camera.lookAt(0, focusY + (1 - ease) * 1.8, -1.0);
+      targetLook.set(0, focusY + (1 - ease) * 1.8, -1.0);
       break;
     }
     case 'medium_two_shot':
     default: {
       camera.fov = 38;
       camera.position.set(Math.sin(tSec * 0.35) * 0.22, focusY + 0.18, 3.9 * portraitBoost);
-      camera.lookAt(0, focusY + 0.05, 0);
+      targetLook.set(0, focusY + 0.05, 0);
       break;
     }
   }
+
+  if (state.prevCamSnapshot && camBlend < 0.999) {
+    const k = smoothstep(camBlend);
+    camera.position.lerpVectors(state.prevCamSnapshot.pos, camera.position.clone(), k);
+    targetLook.lerpVectors(state.prevCamSnapshot.target, targetLook.clone(), k);
+    camera.fov = THREE.MathUtils.lerp(state.prevCamSnapshot.fov, camera.fov, k);
+  }
+  camera.lookAt(targetLook);
   camera.updateProjectionMatrix();
+
+  state.curCamSnapshot = {
+    pos: camera.position.clone(),
+    target: targetLook.clone(),
+    fov: camera.fov,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1817,27 +1941,28 @@ function aimBoneAxis(
   _vrmU.set(dirX, dirY, dirZ);
   if (_vrmU.lengthSq() < 1e-8) return;
   _vrmU.normalize();
-  _vrmPole.set(poleX, poleY, poleZ).normalize();
+  _vrmPole.set(poleX, poleY, poleZ);
+  if (_vrmPole.lengthSq() < 1e-8) _vrmPole.set(0, 0.25, 1);
+  _vrmPole.normalize();
+
+  // Smooth orthogonal pole safeguard avoids abrupt 180-deg flip near gimbal alignment
+  if (Math.abs(_vrmU.dot(_vrmPole)) > 0.96) {
+    _vrmPole.set(Math.abs(_vrmU.x) < 0.8 ? 1 : 0, Math.abs(_vrmU.y) < 0.8 ? 1 : 0, 0.25).normalize();
+  }
 
   if (axis === '+X') {
     _vrmX.copy(_vrmU);
-    _vrmY.crossVectors(_vrmPole, _vrmX);
-    if (_vrmY.lengthSq() < 1e-6) _vrmY.set(0, 1, 0);
-    _vrmY.normalize();
+    _vrmY.crossVectors(_vrmPole, _vrmX).normalize();
     _vrmZ.crossVectors(_vrmX, _vrmY).normalize();
     _vrmMat.makeBasis(_vrmX, _vrmY, _vrmZ);
   } else if (axis === '-X') {
     _vrmX.copy(_vrmU).negate();
-    _vrmY.crossVectors(_vrmPole, _vrmX);
-    if (_vrmY.lengthSq() < 1e-6) _vrmY.set(0, 1, 0);
-    _vrmY.normalize();
+    _vrmY.crossVectors(_vrmPole, _vrmX).normalize();
     _vrmZ.crossVectors(_vrmX, _vrmY).normalize();
     _vrmMat.makeBasis(_vrmX, _vrmY, _vrmZ);
   } else {
     _vrmY.copy(_vrmU).negate();
-    _vrmX.crossVectors(_vrmY, _vrmPole);
-    if (_vrmX.lengthSq() < 1e-6) _vrmX.set(1, 0, 0);
-    _vrmX.normalize();
+    _vrmX.crossVectors(_vrmY, _vrmPole).normalize();
     _vrmZ.crossVectors(_vrmX, _vrmY).normalize();
     _vrmMat.makeBasis(_vrmX, _vrmY, _vrmZ);
   }
@@ -1849,7 +1974,8 @@ function aimArmChainVRM(
   side: 'left' | 'right',
   upperDir: [number, number, number],
   lowerDir: [number, number, number],
-  pole: [number, number, number] = [0, 0.25, 1]
+  pole: [number, number, number] = [0, 0.25, 1],
+  gripStrength = 1.0
 ): void {
   const upper = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftUpperArm' : 'rightUpperArm');
   const lower = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftLowerArm' : 'rightLowerArm');
@@ -1876,21 +2002,40 @@ function aimArmChainVRM(
   }
 
   if (hand) {
-    hand.rotation.set(0, 0, side === 'left' ? -0.08 : 0.08);
+    hand.rotation.set(0, 0, side === 'left' ? -0.06 : 0.06);
   }
 
-  // Gentle natural relaxed finger curl
+  // Natural curved three-joint finger curl prevents stiff claw hands on hugs/gestures
   const curlSign = side === 'left' ? -1 : 1;
-  const fingerBases =
+  const fingers =
     side === 'left'
-      ? (['leftIndexProximal', 'leftMiddleProximal', 'leftRingProximal', 'leftLittleProximal'] as const)
-      : (['rightIndexProximal', 'rightMiddleProximal', 'rightRingProximal', 'rightLittleProximal'] as const);
-  for (let i = 0; i < fingerBases.length; i++) {
-    const f = vrm.humanoid.getNormalizedBoneNode(fingerBases[i]);
-    if (f) f.rotation.set(0, -curlSign * (0.42 + i * 0.08), curlSign * 0.18);
+      ? ([
+          ['leftIndexProximal', 'leftIndexIntermediate', 'leftIndexDistal'],
+          ['leftMiddleProximal', 'leftMiddleIntermediate', 'leftMiddleDistal'],
+          ['leftRingProximal', 'leftRingIntermediate', 'leftRingDistal'],
+          ['leftLittleProximal', 'leftLittleIntermediate', 'leftLittleDistal'],
+        ] as const)
+      : ([
+          ['rightIndexProximal', 'rightIndexIntermediate', 'rightIndexDistal'],
+          ['rightMiddleProximal', 'rightMiddleIntermediate', 'rightMiddleDistal'],
+          ['rightRingProximal', 'rightRingIntermediate', 'rightRingDistal'],
+          ['rightLittleProximal', 'rightLittleIntermediate', 'rightLittleDistal'],
+        ] as const);
+
+  const g = clamp01(gripStrength);
+  for (let i = 0; i < fingers.length; i++) {
+    const baseAngle = (0.28 + i * 0.06) * g + 0.14;
+    const prox = vrm.humanoid.getNormalizedBoneNode(fingers[i][0]);
+    const inter = vrm.humanoid.getNormalizedBoneNode(fingers[i][1]);
+    const dist = vrm.humanoid.getNormalizedBoneNode(fingers[i][2]);
+    if (prox) prox.rotation.set(0, -curlSign * baseAngle * 0.72, curlSign * 0.18);
+    if (inter) inter.rotation.set(0, -curlSign * baseAngle * 0.92, 0);
+    if (dist) dist.rotation.set(0, -curlSign * baseAngle * 0.65, 0);
   }
-  const thumb = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftThumbProximal' : 'rightThumbProximal');
-  if (thumb) thumb.rotation.set(0, -curlSign * 0.25, curlSign * 0.12);
+  const thumbProx = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftThumbProximal' : 'rightThumbProximal');
+  const thumbDist = vrm.humanoid.getNormalizedBoneNode(side === 'left' ? 'leftThumbDistal' : 'rightThumbDistal');
+  if (thumbProx) thumbProx.rotation.set(0.18, -curlSign * (0.22 * g + 0.1), curlSign * 0.16);
+  if (thumbDist) thumbDist.rotation.set(0, -curlSign * 0.25 * g, 0);
 }
 
 function aimLegChainVRM(
@@ -1951,27 +2096,35 @@ function applyVRMExpression(
   if (!em) return;
   em.resetValues();
 
-  const blinkCycle = (tSec + seedOffset * 0.7) % 3.6;
-  const blinkWeight = forceEyesClosed ? 0.92 : blinkCycle > 3.45 ? Math.sin(((blinkCycle - 3.45) / 0.15) * Math.PI) : 0;
+  // Organic varied blink rhythm (avoids fixed metronomic period)
+  const slot = Math.floor((tSec + seedOffset * 1.1) / 3.2);
+  const pseudoPeriod = 2.5 + ((Math.abs(Math.sin(slot * 12.9898 + seedOffset) * 43758.5453) % 1) * 1.7);
+  const blinkPhase = (tSec + seedOffset * 0.7) % pseudoPeriod;
+  const blinkWeight = forceEyesClosed
+    ? 0.92
+    : blinkPhase > pseudoPeriod - 0.16
+      ? Math.sin(((blinkPhase - (pseudoPeriod - 0.16)) / 0.16) * Math.PI)
+      : 0;
   em.setValue('blink', clamp01(blinkWeight));
 
+  const microSmileLift = Math.sin(tSec * 1.3 + seedOffset) * 0.06;
   switch (expression) {
     case 'smiling':
-      em.setValue('happy', 0.78);
+      em.setValue('happy', clamp01(0.76 + microSmileLift));
       break;
     case 'tender_gaze':
-      em.setValue('happy', 0.48);
-      em.setValue('relaxed', 0.45);
+      em.setValue('happy', clamp01(0.46 + microSmileLift * 0.7));
+      em.setValue('relaxed', 0.44);
       break;
     case 'laughing':
-      em.setValue('happy', 0.98);
+      em.setValue('happy', clamp01(0.92 + Math.abs(microSmileLift)));
       break;
     case 'touched_amazed':
-      em.setValue('surprised', 0.42);
-      em.setValue('happy', 0.52);
+      em.setValue('surprised', 0.36);
+      em.setValue('happy', clamp01(0.50 + microSmileLift));
       break;
     case 'teary_sad':
-      em.setValue('sad', 0.85);
+      em.setValue('sad', 0.82);
       break;
     case 'blissful_closed':
       em.setValue('relaxed', 0.82);
@@ -1980,27 +2133,71 @@ function applyVRMExpression(
       break;
     case 'peaceful_calm':
     default:
-      em.setValue('relaxed', 0.48);
-      em.setValue('happy', 0.25);
+      em.setValue('relaxed', 0.46);
+      em.setValue('happy', clamp01(0.24 + microSmileLift * 0.5));
       break;
   }
 
   if (lipAmplitude !== null && lipAmplitude > 0.03) {
-    // Real audio-envelope driven lip sync from synthesized WAV amplitude
     const amp = clamp01(lipAmplitude);
-    const vowelCycle = Math.sin(tSec * 14.5 + seedOffset);
-    em.setValue('aa', amp * (0.55 + 0.35 * Math.max(0, vowelCycle)));
-    em.setValue('oh', amp * (0.38 + 0.25 * Math.max(0, -vowelCycle)));
-    em.setValue('ee', amp * 0.26 * (0.5 + 0.5 * Math.cos(tSec * 11.2)));
-    em.setValue('ou', amp * 0.22);
+    const syl = Math.sin(tSec * 13.8 + seedOffset * 1.7);
+    const form2 = Math.cos(tSec * 8.9 + seedOffset * 0.6);
+    em.setValue('aa', amp * (0.48 + 0.36 * Math.max(0, syl)));
+    em.setValue('oh', amp * (0.30 + 0.28 * Math.max(0, -syl)));
+    em.setValue('ee', amp * (0.22 * (0.5 + 0.5 * form2)));
+    em.setValue('ih', amp * (0.18 * (0.5 - 0.5 * form2)));
+    em.setValue('ou', amp * 0.16);
   } else if (isSpeaking) {
-    const waveA = Math.max(0, Math.sin(tSec * 12.5)) * 0.62;
-    const waveO = Math.max(0, Math.sin(tSec * 7.8 + 1.1)) * 0.42;
-    const waveE = Math.max(0, Math.cos(tSec * 9.3 + 0.5)) * 0.34;
+    const waveA = Math.max(0, Math.sin(tSec * 11.4 + seedOffset)) * 0.56;
+    const waveO = Math.max(0, Math.sin(tSec * 7.6 + 1.1)) * 0.36;
+    const waveE = Math.max(0, Math.cos(tSec * 9.1 + 0.5)) * 0.28;
     em.setValue('aa', waveA);
     em.setValue('oh', waveO);
     em.setValue('ee', waveE);
+    em.setValue('ih', waveE * 0.6);
   }
+}
+
+function captureActorPose(vrm: VRM): ActorPoseSnapshot {
+  const bones: Record<string, THREE.Quaternion> = {};
+  for (const name of TRACKED_VRM_BONES) {
+    const node = vrm.humanoid.getNormalizedBoneNode(name);
+    if (node) bones[name] = node.quaternion.clone();
+  }
+  const hips = vrm.humanoid.getNormalizedBoneNode('hips');
+  return {
+    pos: vrm.scene.position.clone(),
+    rotY: vrm.scene.rotation.y,
+    hipsY: hips ? hips.position.y : (vrm.scene.userData.baseHipsY as number) || 0.9,
+    bones,
+  };
+}
+
+function blendActorFromSnapshot(vrm: VRM, snap: ActorPoseSnapshot, weight: number): void {
+  const w = clamp01(weight);
+  vrm.scene.position.lerpVectors(snap.pos, vrm.scene.position.clone(), w);
+  vrm.scene.rotation.y = THREE.MathUtils.lerp(snap.rotY, vrm.scene.rotation.y, w);
+  const hips = vrm.humanoid.getNormalizedBoneNode('hips');
+  if (hips) {
+    hips.position.y = THREE.MathUtils.lerp(snap.hipsY, hips.position.y, w);
+  }
+  for (const name of TRACKED_VRM_BONES) {
+    const prevQ = snap.bones[name];
+    const node = vrm.humanoid.getNormalizedBoneNode(name);
+    if (prevQ && node) {
+      node.quaternion.slerpQuaternions(prevQ, node.quaternion.clone(), w);
+    }
+  }
+}
+
+function clonePairSnapshot(snap: PairPoseSnapshot): PairPoseSnapshot {
+  const copyActor = (a: ActorPoseSnapshot): ActorPoseSnapshot => ({
+    pos: a.pos.clone(),
+    rotY: a.rotY,
+    hipsY: a.hipsY,
+    bones: Object.fromEntries(Object.entries(a.bones).map(([k, q]) => [k, q.clone()])),
+  });
+  return { sender: copyActor(snap.sender), recipient: copyActor(snap.recipient) };
 }
 
 function choreographPairVRM(
@@ -2012,6 +2209,7 @@ function choreographPairVRM(
   beat?: SceneBeat,
   settings?: SceneVisualSettings,
   dna?: CharacterIdentityDNA,
+  poseBlend = 1
 ): void {
   const s = state.senderVRM!;
   const r = state.recipientVRM!;
@@ -2134,66 +2332,71 @@ function choreographPairVRM(
     }
 
     case 'hugging': {
-      const arrive = smoothstep(clamp01(localProgress / 0.32));
-      const close = 0.44 - arrive * 0.21;
+      const arrive = smoothstep(clamp01(localProgress / 0.34));
+      const scaleAvg = ((s.scene.scale.y || 1) + (r.scene.scale.y || 1)) * 0.5;
+      const close = (0.49 - arrive * 0.21) * scaleAvg;
       s.scene.position.set(-close, 0, 0);
       r.scene.position.set(close, 0, 0);
-      s.scene.rotation.y = 1.5;
-      r.scene.rotation.y = -1.5;
+      s.scene.rotation.y = 1.46;
+      r.scene.rotation.y = -1.46;
 
-      const sway = Math.sin(tSec * 1.7) * 0.032;
+      const sway = Math.sin(tSec * 1.7) * 0.028;
       if (sSpine) {
-        sSpine.rotation.x = 0.14;
+        sSpine.rotation.x = 0.11;
         sSpine.rotation.z = sway;
       }
       if (rSpine) {
-        rSpine.rotation.x = 0.14;
+        rSpine.rotation.x = 0.11;
         rSpine.rotation.z = -sway;
       }
 
-      // Deep inward wrap behind partner shoulders/waist so hands cup snugly onto back
-      aimArmChainVRM(s, 'left', [0.42, 0.05, 0.9], [-0.78, -0.15, 0.38], [0.4, 0.5, 0.75]);
-      aimArmChainVRM(s, 'right', [-0.42, -0.52, 0.74], [0.82, -0.1, 0.42], [-0.4, 0.2, 0.9]);
-      aimArmChainVRM(r, 'right', [-0.42, 0.05, 0.9], [0.78, -0.15, 0.38], [-0.4, 0.5, 0.75]);
-      aimArmChainVRM(r, 'left', [0.42, -0.52, 0.74], [-0.82, -0.1, 0.42], [0.4, 0.2, 0.9]);
+      // Calibrated embrace keeping elbows curved around upper shoulders & palms cupped onto back without mesh clipping
+      aimArmChainVRM(s, 'left', [0.38, -0.08, 0.88], [-0.72, -0.18, 0.46], [0.4, 0.45, 0.75], 0.88);
+      aimArmChainVRM(s, 'right', [-0.4, -0.48, 0.74], [0.76, -0.12, 0.48], [-0.4, 0.2, 0.9], 0.88);
+      aimArmChainVRM(r, 'right', [-0.38, -0.08, 0.88], [0.72, -0.18, 0.46], [-0.4, 0.45, 0.75], 0.88);
+      aimArmChainVRM(r, 'left', [0.4, -0.48, 0.74], [-0.76, -0.12, 0.48], [0.4, 0.2, 0.9], 0.88);
 
+      // Turn heads to opposite cheeks cleanly so noses/foreheads never intersect
       if (sHead) {
-        sHead.rotation.z = -0.16;
-        sHead.rotation.y = -0.18;
+        sHead.rotation.z = -0.14;
+        sHead.rotation.y = -0.28;
       }
       if (rHead) {
-        rHead.rotation.z = 0.16;
-        rHead.rotation.y = 0.18;
+        rHead.rotation.z = 0.14;
+        rHead.rotation.y = 0.28;
       }
       break;
     }
 
     case 'romantic_kiss': {
-      const arrive = smoothstep(clamp01(localProgress / 0.35));
-      const close = 0.34 - arrive * 0.15;
+      const arrive = smoothstep(clamp01(localProgress / 0.36));
+      const scaleAvg = ((s.scene.scale.y || 1) + (r.scene.scale.y || 1)) * 0.5;
+      const close = (0.37 - arrive * 0.14) * scaleAvg;
       s.scene.position.set(-close, 0, 0);
       r.scene.position.set(close, 0, 0);
-      s.scene.rotation.y = 1.54;
-      r.scene.rotation.y = -1.54;
+      s.scene.rotation.y = 1.50;
+      r.scene.rotation.y = -1.50;
       eyesClosedOnClose = true;
 
-      if (sSpine) sSpine.rotation.x = 0.11;
-      if (rSpine) rSpine.rotation.x = 0.13;
+      if (sSpine) sSpine.rotation.x = 0.09;
+      if (rSpine) rSpine.rotation.x = 0.11;
       if (sHead) {
-        sHead.rotation.x = -0.12;
-        sHead.rotation.z = 0.12;
+        sHead.rotation.x = -0.08;
+        sHead.rotation.z = 0.11;
+        sHead.rotation.y = -0.12;
       }
       if (rHead) {
-        rHead.rotation.x = 0.06;
-        rHead.rotation.z = -0.12;
+        rHead.rotation.x = 0.05;
+        rHead.rotation.z = -0.11;
+        rHead.rotation.y = 0.12;
       }
 
-      // Sender: one hand rests softly over partner upper chest/lapel, other wraps tightly around waist
-      aimArmChainVRM(s, 'left', [0.2, -0.62, 0.75], [-0.52, 0.65, 0.42], [0.35, 0.25, 0.9]);
-      aimArmChainVRM(s, 'right', [-0.36, -0.64, 0.68], [0.76, 0.08, 0.48], [-0.35, 0.2, 0.9]);
-      // Recipient: right hand tenderly cradles cheek/jawline (bent tightly inward), left arm wraps behind shoulder
-      aimArmChainVRM(r, 'right', [-0.24, -0.58, 0.78], [0.58, 0.56, 0.42], [-0.35, 0.25, 0.9]);
-      aimArmChainVRM(r, 'left', [0.38, -0.45, 0.8], [-0.82, -0.05, 0.4], [0.35, 0.2, 0.9]);
+      // Sender: one hand rests softly over partner shoulder/lapel, other wraps smoothly around waist
+      aimArmChainVRM(s, 'left', [0.22, -0.58, 0.76], [-0.48, 0.52, 0.52], [0.35, 0.25, 0.9], 0.85);
+      aimArmChainVRM(s, 'right', [-0.36, -0.62, 0.68], [0.72, 0.06, 0.52], [-0.35, 0.2, 0.9], 0.85);
+      // Recipient: right hand gently touches partner jawline, left wraps around upper back
+      aimArmChainVRM(r, 'right', [-0.24, -0.55, 0.78], [0.54, 0.48, 0.48], [-0.35, 0.25, 0.9], 0.78);
+      aimArmChainVRM(r, 'left', [0.38, -0.45, 0.8], [-0.76, -0.06, 0.46], [0.35, 0.2, 0.9], 0.85);
       break;
     }
 
@@ -2376,6 +2579,17 @@ function choreographPairVRM(
     lipAmplitude = settings.lipSyncFrames[frameIdx] ?? 0;
   }
 
+  // Smooth cross-beat skeletal SLERP prevents jerky pose teleports at scene boundaries
+  if (state.prevPoseSnapshot && poseBlend < 0.999) {
+    const w = smoothstep(poseBlend);
+    blendActorFromSnapshot(s, state.prevPoseSnapshot.sender, w);
+    blendActorFromSnapshot(r, state.prevPoseSnapshot.recipient, w);
+  }
+  state.curPoseSnapshot = {
+    sender: captureActorPose(s),
+    recipient: captureActorPose(r),
+  };
+
   const senderExpression =
     dna?.sender.defaultExpression && dna.sender.defaultExpression !== 'auto'
       ? dna.sender.defaultExpression
@@ -2389,6 +2603,9 @@ function choreographPairVRM(
           ? dna.recipient.defaultExpression
           : expression;
 
+  const senderHasAudioLip = lipAmplitude !== null && lipAmplitude > 0.03 && speakingSide === 'sender';
+  const recipientHasAudioLip = lipAmplitude !== null && lipAmplitude > 0.03 && speakingSide === 'recipient';
+
   applyVRMExpression(
     s,
     senderExpression,
@@ -2396,7 +2613,7 @@ function choreographPairVRM(
     0.3,
     hasSpoken && speakingSide === 'sender',
     eyesClosedOnClose,
-    speakingSide === 'sender' || (lipAmplitude !== null && lipAmplitude > 0.03) ? lipAmplitude : null,
+    senderHasAudioLip ? lipAmplitude : null,
   );
   applyVRMExpression(
     r,
@@ -2405,7 +2622,7 @@ function choreographPairVRM(
     1.9,
     hasSpoken && speakingSide === 'recipient',
     eyesClosedOnClose,
-    speakingSide === 'recipient' ? lipAmplitude : null,
+    recipientHasAudioLip ? lipAmplitude : null,
   );
 
   // Sync eye gaze targets to partner head centers when facing each other
@@ -2423,19 +2640,17 @@ function choreographPairVRM(
   const rawDt = state.lastPoseTime !== undefined ? tSec - state.lastPoseTime : 1 / 30;
   const prevSX = s.scene.userData.prevX as number | undefined;
   const prevRX = r.scene.userData.prevX as number | undefined;
-  const jumped =
+  const seekedOrDisjoint =
     prevSX === undefined ||
     prevRX === undefined ||
-    Math.abs(prevSX - s.scene.position.x) > 0.16 ||
-    Math.abs(prevRX - r.scene.position.x) > 0.16 ||
-    Math.abs(rawDt) > 0.14;
+    Math.abs(rawDt) > 0.25 ||
+    (Math.abs(prevSX - s.scene.position.x) > 0.45 && poseBlend >= 0.999);
 
   s.scene.userData.prevX = s.scene.position.x;
   r.scene.userData.prevX = r.scene.position.x;
   state.lastPoseTime = tSec;
 
-  if (jumped) {
-    // Update bone world matrices first so reset() anchors hair spring tails at the new world pose
+  if (seekedOrDisjoint) {
     s.update(0);
     r.update(0);
     s.springBoneManager?.reset();
@@ -2490,6 +2705,7 @@ export async function preloadHumanScene3D(params: {
     return true;
   }
 
+  const useSwFastPath = state.canvas.dataset.sw === '1';
   try {
     const [{ vrm: senderVRM }, { vrm: recipientVRM }] = await Promise.all([
       loadBuiltHumanVRM({
@@ -2498,6 +2714,7 @@ export async function preloadHumanScene3D(params: {
         isSameGenderPair,
         primaryEmotion: params.analysis.primaryEmotion,
         assetBaseUrl,
+        lightweightShader: useSwFastPath,
       }),
       loadBuiltHumanVRM({
         spec: dna.recipient,
@@ -2505,6 +2722,7 @@ export async function preloadHumanScene3D(params: {
         isSameGenderPair,
         primaryEmotion: params.analysis.primaryEmotion,
         assetBaseUrl,
+        lightweightShader: useSwFastPath,
       }),
     ]);
 
@@ -2535,6 +2753,13 @@ export async function preloadHumanScene3D(params: {
     state.vrmSignature = sig;
     state.scene.add(senderVRM.scene);
     state.scene.add(recipientVRM.scene);
+
+    // Pre-compile WebGL shaders & upload VRM textures before frame 0 loop so rendering stays smooth
+    try {
+      state.renderer.compile(state.scene, state.camera);
+    } catch {
+      // ignore shader compile warm-up failure
+    }
     return true;
   } catch (err) {
     console.warn('[Vidan Human VRM] Falling back to procedural rig:', err);
@@ -2590,7 +2815,7 @@ export function renderScene3DToCanvas(
   const state = ensureStudio(width, height);
   if (!state) return null;
 
-  const { beat, localProgress, settings, dna, palette } = params;
+  const { beat, localProgress, settings, dna, palette, transparentBg } = params;
   const charStyle = settings.characterStyle || 'realistic_cinematic';
   const sceneKey = [
     dna.consistencySeed,
@@ -2600,13 +2825,53 @@ export function renderScene3DToCanvas(
     palette.skyTop,
     palette.skyHorizon,
     palette.accentPrimary,
+    transparentBg ? 'trans' : 'opaque',
   ].join('|');
+
+  const isContiguous =
+    state.lastRenderedTime !== undefined &&
+    tSec >= state.lastRenderedTime &&
+    tSec - state.lastRenderedTime < 0.25;
+  if (!isContiguous) {
+    state.prevPoseSnapshot = undefined;
+    state.prevCamSnapshot = undefined;
+    state.beatBlendStartSec = undefined;
+    state.lastBeatIdx = beat.sceneIndex;
+  } else if (state.lastBeatIdx !== undefined && state.lastBeatIdx !== beat.sceneIndex) {
+    if (state.curPoseSnapshot) {
+      state.prevPoseSnapshot = clonePairSnapshot(state.curPoseSnapshot);
+    }
+    if (state.curCamSnapshot) {
+      state.prevCamSnapshot = {
+        pos: state.curCamSnapshot.pos.clone(),
+        target: state.curCamSnapshot.target.clone(),
+        fov: state.curCamSnapshot.fov,
+      };
+    }
+    state.beatBlendStartSec = tSec;
+    state.lastBeatIdx = beat.sceneIndex;
+  } else {
+    state.lastBeatIdx = beat.sceneIndex;
+  }
+  state.lastRenderedTime = tSec;
+
+  const beatBlend =
+    state.beatBlendStartSec !== undefined ? clamp01((tSec - state.beatBlendStartSec) / 0.45) : 1;
 
   const hasCharacters = Boolean(
     (state.senderVRM && state.recipientVRM) || (state.senderRig && state.recipientRig)
   );
   if (state.sceneKey !== sceneKey || !hasCharacters) {
-    rebuildWorldStage(state, beat.environment, beat.weatherEffect, charStyle, dna, palette, settings.seed || 777);
+    rebuildWorldStage(
+      state,
+      beat.environment,
+      beat.weatherEffect,
+      charStyle,
+      dna,
+      palette,
+      settings.seed || 777,
+      Boolean(transparentBg)
+    );
     state.sceneKey = sceneKey;
   }
 
@@ -2650,11 +2915,11 @@ export function renderScene3DToCanvas(
   }
 
   if (state.senderVRM && state.recipientVRM) {
-    choreographPairVRM(state, beat.characterAction, beat.expression, tSec, localProgress, beat, settings, dna);
+    choreographPairVRM(state, beat.characterAction, beat.expression, tSec, localProgress, beat, settings, dna, beatBlend);
   } else {
     choreographPair3D(state, beat.characterAction, beat.expression, tSec, localProgress, beat);
   }
-  positionCamera3D(state, beat.cameraShot, width / Math.max(1, height), localProgress, tSec, beat.characterAction);
+  positionCamera3D(state, beat.cameraShot, width / Math.max(1, height), localProgress, tSec, beat.characterAction, beatBlend);
 
   state.renderer.render(state.scene, state.camera);
   return state.canvas;

@@ -15,6 +15,7 @@ import type {
 } from '../../../shared/types';
 import type { getI18n } from '../../../shared/i18n';
 import { estimateRenderSeconds } from './wizardConstants';
+import { getCustomAssetUrl } from '../../api/client';
 
 interface Step6SummaryPreviewProps {
   t: ReturnType<typeof getI18n>;
@@ -103,6 +104,25 @@ export const Step6SummaryPreview: React.FC<Step6SummaryPreviewProps> = ({
       : analysis?.recommendedDurationSeconds || 22;
   const estSeconds = estimateRenderSeconds(payload.quality || 'auto', durSeconds, isWebCodecsAvailable);
 
+  const bgCfg = payload.optional.backgroundConfig;
+  const customBgUrl = bgCfg?.mode === 'custom_image' && bgCfg.assetKey ? getCustomAssetUrl(bgCfg.assetKey) : null;
+  const customBgImgRef = useRef<HTMLImageElement | null>(null);
+  const [customBgReady, setCustomBgReady] = useState(false);
+
+  useEffect(() => {
+    setCustomBgReady(false);
+    if (!customBgUrl) {
+      customBgImgRef.current = null;
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      customBgImgRef.current = img;
+      setCustomBgReady(true);
+    };
+    img.src = customBgUrl;
+  }, [customBgUrl]);
+
   // Interactive real-time canvas storyboard preview across scenes
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -118,14 +138,33 @@ export const Step6SummaryPreview: React.FC<Step6SummaryPreviewProps> = ({
       const h = canvas.height;
       const tNorm = (Math.sin(tick * 0.025) + 1) * 0.5;
 
-      // Dynamic lavender/cinema gradient keyed to beat environment
-      const grad = ctx.createLinearGradient(0, 0, w, h);
-      const hueShift = (activeBeatIdx * 28) % 90;
-      grad.addColorStop(0, `hsl(${265 + hueShift}, 52%, 14%)`);
-      grad.addColorStop(0.55, `hsl(${278 + hueShift}, 46%, 24%)`);
-      grad.addColorStop(1, `hsl(${305 + hueShift * 0.4}, 40%, 16%)`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
+      const uploadedImg = customBgImgRef.current;
+      if (customBgReady && uploadedImg && uploadedImg.naturalWidth > 0) {
+        ctx.fillStyle = '#150a26';
+        ctx.fillRect(0, 0, w, h);
+        const iw = uploadedImg.naturalWidth;
+        const ih = uploadedImg.naturalHeight;
+        const fm = bgCfg?.fitMode || 'cover';
+        const zm = bgCfg?.zoom ?? 1;
+        const scale =
+          fm === 'contain' ? Math.min(w / iw, h / ih) * zm : fm === 'fill' ? 1 : Math.max(w / iw, h / ih) * zm;
+        const dw = fm === 'fill' ? w * zm : iw * scale;
+        const dh = fm === 'fill' ? h * zm : ih * scale;
+        const dx = (w - dw) * 0.5 + (bgCfg?.offsetX ?? 0) * Math.max(Math.abs(dw - w) * 0.5, w * 0.2);
+        const dy = (h - dh) * 0.5 + (bgCfg?.offsetY ?? 0) * Math.max(Math.abs(dh - h) * 0.5, h * 0.2);
+        ctx.drawImage(uploadedImg, dx, dy, dw, dh);
+        ctx.fillStyle = 'rgba(12, 6, 24, 0.28)';
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        // Dynamic lavender/cinema gradient keyed to beat environment
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        const hueShift = (activeBeatIdx * 28) % 90;
+        grad.addColorStop(0, `hsl(${265 + hueShift}, 52%, 14%)`);
+        grad.addColorStop(0.55, `hsl(${278 + hueShift}, 46%, 24%)`);
+        grad.addColorStop(1, `hsl(${305 + hueShift * 0.4}, 40%, 16%)`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
 
       // Ambient animated bokeh / stars / petals
       for (let i = 0; i < 22; i++) {
@@ -193,7 +232,7 @@ export const Step6SummaryPreview: React.FC<Step6SummaryPreviewProps> = ({
 
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [activeBeatIdx, beats.length, currentBeat, payload.originalMessage, payload.recipientName, playingPreview, t.environments]);
+  }, [activeBeatIdx, beats.length, bgCfg?.fitMode, bgCfg?.offsetX, bgCfg?.offsetY, bgCfg?.zoom, currentBeat, customBgReady, payload.originalMessage, payload.recipientName, playingPreview, t.environments]);
 
   return (
     <div className="space-y-6">
@@ -291,11 +330,21 @@ export const Step6SummaryPreview: React.FC<Step6SummaryPreviewProps> = ({
                 <dd className="text-right font-semibold">{beats.length} Scenes (~{estSeconds}s render)</dd>
               </div>
               <div className="flex justify-between gap-2 border-b border-violet-200/70 pb-1.5">
+                <dt className="text-[#6b5392]">Background Mode</dt>
+                <dd className="text-right font-semibold">
+                  {bgCfg?.mode === 'custom_image' && bgCfg.fileName
+                    ? `Uploaded (${bgCfg.fileName})`
+                    : `AI (${t.environments[currentBeat.environment] || currentBeat.environment})`}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2 border-b border-violet-200/70 pb-1.5">
                 <dt className="text-[#6b5392]">Music & Voice</dt>
                 <dd className="text-right font-semibold">
-                  {!payload.musicTrack || payload.musicTrack === 'auto'
-                    ? 'AI Auto Score'
-                    : t.musicTracks[payload.musicTrack]}{' '}
+                  {payload.optional.musicConfig?.mode === 'custom_upload' && payload.optional.musicConfig.fileName
+                    ? `Uploaded (${payload.optional.musicConfig.fileName})`
+                    : !payload.musicTrack || payload.musicTrack === 'auto'
+                      ? 'AI Auto Score'
+                      : t.musicTracks[payload.musicTrack]}{' '}
                   · {payload.optional.voiceNarration?.enabled ? 'Voice On' : 'No Voice'}
                 </dd>
               </div>

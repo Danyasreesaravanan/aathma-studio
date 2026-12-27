@@ -217,8 +217,8 @@ export const RecipientExperience: React.FC<RecipientExperienceProps> = ({ shareS
     <div
       className={`relative min-h-screen overflow-hidden transition-colors duration-700 ${
         isCinemaPlaying
-          ? 'bg-gradient-to-b from-[#1e1233] via-[#150c25] to-[#0e071a] text-white'
-          : 'bg-gradient-to-br from-[#f4eefe] via-[#eadcfb] to-[#dfd0f7] text-[#261642]'
+          ? 'bg-[radial-gradient(ellipse_at_top,_#2b1650_0%,_#150c25_55%,_#0b0516_100%)] text-white'
+          : 'bg-[radial-gradient(circle_at_top_left,_#f8f2ff_0%,_#ecddfc_45%,_#decbf8_100%)] text-[#261642]'
       }`}
     >
       {/* Ambient violet botanical flowers */}
@@ -271,7 +271,7 @@ export const RecipientExperience: React.FC<RecipientExperienceProps> = ({ shareS
       {/* STAGE 1: PASSWORD GATE */}
       {stage === 'gate' && (
         <div className="relative z-10 flex min-h-[82vh] items-center justify-center p-4">
-          <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-violet-300 bg-white/85 p-7 shadow-2xl shadow-violet-900/15 backdrop-blur-xl sm:p-9">
+          <div className="vidan-glass vidan-royal-glow relative w-full max-w-md overflow-hidden rounded-3xl border border-violet-300/90 p-7 sm:p-9">
             <div className="pointer-events-none absolute -right-4 -top-4 rotate-12 opacity-65">
               <VioletBlossom className="h-20 w-20" />
             </div>
@@ -311,7 +311,7 @@ export const RecipientExperience: React.FC<RecipientExperienceProps> = ({ shareS
       {/* STAGE 2: PERSONALIZED WELCOME PAGE */}
       {stage === 'welcome' && (
         <div className="relative z-10 flex min-h-[82vh] items-center justify-center p-4">
-          <div className="relative w-full max-w-2xl overflow-hidden rounded-[2rem] border border-violet-300 bg-white/85 p-8 text-center shadow-2xl shadow-violet-900/15 backdrop-blur-2xl sm:p-12">
+          <div className="vidan-glass vidan-royal-glow relative w-full max-w-2xl overflow-hidden rounded-[2rem] border border-violet-300/90 p-8 text-center sm:p-12">
             <div className="pointer-events-none absolute -left-3 -top-3 -rotate-12 opacity-65">
               <VioletBlossom className="h-24 w-24" />
             </div>

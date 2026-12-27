@@ -34,7 +34,11 @@ export function resolveHumanAssetsRoot(): string {
  * so `/human-assets/*` fetches inside headless Chromium resolve synchronously from disk with zero
  * network overhead or CORS/about:blank origin restrictions.
  */
-export async function serveHumanStagePage(page: Page, html: string): Promise<void> {
+export async function serveHumanStagePage(
+  page: Page,
+  html: string,
+  customBg?: { bytes: Buffer; mimeType: string } | null
+): Promise<void> {
   const rootDir = resolveHumanAssetsRoot();
   const safeRoot = path.resolve(rootDir);
   const safePrefix = safeRoot + path.sep;
@@ -47,6 +51,15 @@ export async function serveHumanStagePage(page: Page, html: string): Promise<voi
         status: 200,
         contentType: 'text/html; charset=utf-8',
         body: html,
+      });
+      return;
+    }
+
+    if (customBg && url.startsWith(`${HUMAN_STAGE_ORIGIN}/api/media/asset`)) {
+      void req.respond({
+        status: 200,
+        contentType: customBg.mimeType,
+        body: customBg.bytes,
       });
       return;
     }

@@ -1226,6 +1226,8 @@ interface VrmMeshInput {
   tint?: number[] | null;
   alpha: 'OPAQUE' | 'MASK';
   alphaCutoff?: number;
+  roughness?: number;
+  metallic?: number;
   doubleSided: boolean;
   morphs?: Record<string, Float32Array>;
   targetNames?: string[];
@@ -1422,7 +1424,10 @@ function writeVRM(params: {
       name: m.name,
       doubleSided: m.doubleSided,
       alphaMode: m.alpha,
-      pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.72 },
+      pbrMetallicRoughness: {
+        metallicFactor: m.metallic ?? 0,
+        roughnessFactor: m.roughness ?? 0.68,
+      },
     };
     const pbr = material.pbrMetallicRoughness as Record<string, unknown>;
     if (m.alpha === 'MASK') material.alphaCutoff = m.alphaCutoff ?? 0.5;
@@ -1652,7 +1657,7 @@ export async function paintSkinBaseToCanvas(
 }
 
 async function paintSkinTexture(base: LoadedHumanBase, recipe: HumanRecipe): Promise<{ bytes: Uint8Array; mimeType: string }> {
-  const S = 1024;
+  const S = 2048;
   const canvas = createCanvas(S, S);
   const layer = createCanvas(S, S);
   const ctx = get2dContext(canvas);
@@ -1664,7 +1669,7 @@ async function paintSkinTexture(base: LoadedHumanBase, recipe: HumanRecipe): Pro
     try {
       const faceBitmap = await loadBitmap(recipe.facePhotoPatchUrl);
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 0.92;
+      ctx.globalAlpha = 0.9;
       ctx.drawImage(faceBitmap, 0, 0, S, S);
       ctx.globalAlpha = 1;
     } catch (err) {
@@ -1713,7 +1718,7 @@ async function paintSkinTexture(base: LoadedHumanBase, recipe: HumanRecipe): Pro
 
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
-  const bytes = await canvasToBytes(canvas, 'image/jpeg', 0.88);
+  const bytes = await canvasToBytes(canvas, 'image/jpeg', 0.92);
   return { bytes, mimeType: 'image/jpeg' };
 }
 
@@ -2141,6 +2146,10 @@ export function buildHumanVRMArrayBuffer(
   const cacheKey = `${assetBaseUrl}::${recipe.signature}`;
   const existing = glbBufferCache.get(cacheKey);
   if (existing) return existing;
+  if (glbBufferCache.size >= 8) {
+    const oldestKey = glbBufferCache.keys().next().value;
+    if (oldestKey) glbBufferCache.delete(oldestKey);
+  }
 
   const job = (async () => {
     const base = await loadHumanAssetBase(assetBaseUrl);
@@ -2240,6 +2249,7 @@ export function buildHumanVRMArrayBuffer(
         image: skinImage,
         color: [1, 1, 1, 1],
         alpha: 'OPAQUE',
+        roughness: 0.48,
         doubleSided: false,
       },
     ];
@@ -2305,8 +2315,17 @@ export function buildHumanVRMArrayBuffer(
       }
       const cut = Boolean(item.info.cutout);
       const isMouth = slot === 'teeth_front' || slot === 'tongue01';
+      const isHair = slot === 'hair';
+      const isEye = slot === 'eyes';
+      const meshRoughness = isEye
+        ? 0.05
+        : isMouth
+          ? 0.20
+          : isHair || slot === 'eyebrows' || slot === 'eyelashes01'
+            ? 0.42
+            : 0.72;
       meshes.push({
-        name: slot === 'eyes' ? 'eyes' : item.id,
+        name: isEye ? 'eyes' : item.id,
         positions: pos,
         normals: smoothNormals(pos, item.source, item.indices),
         source: item.source,
@@ -2316,11 +2335,12 @@ export function buildHumanVRMArrayBuffer(
         weights: skin.weights,
         morphs: item.faceShapes,
         image: itemTextures[idx],
-        color: [0.95, 0.94, 0.91, 1],
+        color: isEye ? [1, 1, 1, 1] : [0.95, 0.94, 0.91, 1],
         tint: slot === 'tongue01' ? [...new THREE.Color(TONGUE_TINT).toArray(), 1] : null,
         alpha: cut ? 'MASK' : 'OPAQUE',
-        alphaCutoff: slot === 'eyebrows' || slot === 'eyelashes01' ? 0.12 : 0.5,
-        doubleSided: !isMouth,
+        alphaCutoff: slot === 'eyebrows' || slot === 'eyelashes01' ? 0.09 : isHair ? 0.36 : 0.5,
+        roughness: meshRoughness,
+        doubleSided: !isMouth && !isEye,
       });
     }
 
@@ -2338,6 +2358,162 @@ export function buildHumanVRMArrayBuffer(
   return job;
 }
 
+let cachedSkinMicroNormal: THREE.CanvasTexture | null = null;
+
+function getSkinMicroNormalTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined' && typeof OffscreenCanvas === 'undefined') return null;
+  if (cachedSkinMicroNormal) return cachedSkinMicroNormal;
+  try {
+    const N = 256;
+    const c = createCanvas(N, N);
+    const ctx = get2dContext(c, true);
+    const img = ctx.createImageData(N, N);
+    const h = new Float32Array(N * N);
+    let s = 918273;
+    for (let i = 0; i < N * N; i++) {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      const cellX = i % N;
+      const cellY = (i / N) | 0;
+      const fineNoise = ((s & 255) / 255) - 0.5;
+      const poreGrid =
+        Math.sin(cellX * 0.62 + Math.cos(cellY * 0.41)) *
+        Math.sin(cellY * 0.64 + Math.cos(cellX * 0.39)) *
+        0.45;
+      h[i] = fineNoise * 0.55 + poreGrid;
+    }
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const xm = (x - 1 + N) % N;
+        const xp = (x + 1) % N;
+        const ym = (y - 1 + N) % N;
+        const yp = (y + 1) % N;
+        const dx = (h[y * N + xm] - h[y * N + xp]) * 0.85;
+        const dy = (h[ym * N + x] - h[yp * N + x]) * 0.85;
+        const inv = 1 / Math.hypot(dx, dy, 1);
+        const idx = (y * N + x) * 4;
+        img.data[idx] = Math.round(((dx * inv) * 0.5 + 0.5) * 255);
+        img.data[idx + 1] = Math.round(((dy * inv) * 0.5 + 0.5) * 255);
+        img.data[idx + 2] = Math.round(((inv) * 0.5 + 0.5) * 255);
+        img.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c as unknown as HTMLCanvasElement);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(9, 9);
+    tex.needsUpdate = true;
+    cachedSkinMicroNormal = tex;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
+function upgradePbrMaterialForRealism(
+  meshName: string,
+  mat: THREE.Material,
+  lightweightShader = false
+): THREE.Material {
+  if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+  const lower = meshName.toLowerCase();
+  const isEye = lower === 'eyes';
+  const isBody = lower === 'body';
+  const isMouth = lower.includes('teeth') || lower.includes('tongue');
+  const isHairOrBrow =
+    lower.includes('eyebrow') ||
+    lower.includes('eyelash') ||
+    lower.includes('hair') ||
+    lower.includes('braid') ||
+    lower.includes('ponytail') ||
+    lower.includes('bob') ||
+    lower.includes('short0') ||
+    lower.includes('long0') ||
+    lower.includes('afro') ||
+    lower.includes('beard') ||
+    lower.includes('moustache');
+
+  // Software WebGL (SwiftShader) stays 4-5x faster on single-lobe MeshStandardMaterial without anisotropy/PMREM overhead
+  if (lightweightShader) {
+    if (mat.map) mat.map.anisotropy = 1;
+    if (isEye) {
+      mat.roughness = 0.08;
+      mat.metalness = 0.0;
+    } else if (isBody) {
+      mat.roughness = 0.56;
+    } else if (isMouth) {
+      mat.roughness = 0.28;
+    } else if (isHairOrBrow) {
+      mat.roughness = 0.48;
+    } else {
+      mat.roughness = 0.72;
+    }
+    return mat;
+  }
+
+  const phys = new THREE.MeshPhysicalMaterial({
+    name: mat.name,
+    color: mat.color.clone(),
+    map: mat.map,
+    alphaTest: mat.alphaTest,
+    transparent: mat.transparent,
+    opacity: mat.opacity,
+    side: mat.side,
+    depthWrite: mat.depthWrite,
+    alphaToCoverage: mat.alphaTest > 0 && isHairOrBrow,
+    roughness: mat.roughness,
+    metalness: mat.metalness,
+  });
+
+  if (phys.map) {
+    phys.map.anisotropy = 4;
+  }
+
+  if (isEye) {
+    phys.roughness = 0.04;
+    phys.metalness = 0.0;
+    phys.clearcoat = 1.0;
+    phys.clearcoatRoughness = 0.03;
+    phys.ior = 1.42;
+    phys.reflectivity = 0.95;
+    phys.envMapIntensity = 1.45;
+  } else if (isBody) {
+    const dermalNormal = getSkinMicroNormalTexture();
+    if (dermalNormal) {
+      phys.normalMap = dermalNormal;
+      phys.normalScale = new THREE.Vector2(0.16, 0.16);
+    }
+    phys.roughness = 0.48;
+    phys.sheen = 0.34;
+    phys.sheenRoughness = 0.68;
+    phys.sheenColor = new THREE.Color('#fda4af');
+    phys.clearcoat = 0.07;
+    phys.clearcoatRoughness = 0.42;
+    phys.envMapIntensity = 0.62;
+  } else if (isMouth) {
+    phys.roughness = 0.19;
+    phys.clearcoat = 0.65;
+    phys.clearcoatRoughness = 0.14;
+    phys.envMapIntensity = 0.9;
+  } else if (isHairOrBrow) {
+    phys.roughness = 0.44;
+    phys.sheen = 0.48;
+    phys.sheenRoughness = 0.46;
+    phys.sheenColor = new THREE.Color('#e2e8f0');
+    phys.clearcoat = 0.14;
+    phys.clearcoatRoughness = 0.38;
+    phys.envMapIntensity = 0.72;
+  } else {
+    phys.roughness = 0.72;
+    phys.sheen = 0.25;
+    phys.sheenRoughness = 0.76;
+    phys.envMapIntensity = 0.55;
+  }
+
+  mat.dispose();
+  return phys;
+}
+
 export async function loadBuiltHumanVRM(
   params: {
     spec: CharacterAppearanceSpec;
@@ -2345,6 +2521,7 @@ export async function loadBuiltHumanVRM(
     isSameGenderPair: boolean;
     primaryEmotion: EmotionCategory;
     assetBaseUrl?: string;
+    lightweightShader?: boolean;
   }
 ): Promise<{ vrm: VRM; recipe: HumanRecipe }> {
   const recipe = buildHumanRecipeFromSpec(params);
@@ -2362,8 +2539,19 @@ export async function loadBuiltHumanVRM(
     const mesh = obj as THREE.Mesh;
     if (mesh.isMesh) {
       mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = !mesh.name.toLowerCase().includes('hair');
       mesh.frustumCulled = false;
+      if (Array.isArray(mesh.material)) {
+        mesh.material = mesh.material.map((m) =>
+          upgradePbrMaterialForRealism(mesh.name, m, Boolean(params.lightweightShader))
+        );
+      } else if (mesh.material) {
+        mesh.material = upgradePbrMaterialForRealism(
+          mesh.name,
+          mesh.material,
+          Boolean(params.lightweightShader)
+        );
+      }
     }
   });
 

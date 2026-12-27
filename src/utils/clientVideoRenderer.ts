@@ -6,6 +6,7 @@ import {
 } from '../../shared/qualityValidator';
 import {
   getDimensionsForFormatAndQuality,
+  preloadCustomBackground,
   preloadHumanScene3D,
   renderSceneFrame,
   type SceneRenderContext,
@@ -85,6 +86,9 @@ export async function renderSceneInBrowser(params: {
       height,
       assetBaseUrl: '/human-assets/',
     }),
+    settings.backgroundConfig?.mode === 'custom_image' && settings.backgroundConfig.assetKey
+      ? preloadCustomBackground(settings.backgroundConfig.assetKey)
+      : Promise.resolve(false),
     (async () => {
       try {
         const textSample = `${input.originalMessage} ${input.recipientName} ${analysis.closingLineEn} ${analysis.closingLineTa} ✨💌🥹🫶❤️💍🌹🫂🎂🥳`;
@@ -111,7 +115,7 @@ export async function renderSceneInBrowser(params: {
               await Promise.allSettled(pending.map((f) => f.loaded));
             }
           })(),
-          new Promise((r) => setTimeout(r, 8000)),
+          new Promise((r) => setTimeout(r, 2500)),
         ]);
         probe.remove();
       } catch {
@@ -125,10 +129,17 @@ export async function renderSceneInBrowser(params: {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  // Omit willReadFrequently so Skia keeps the fullscreen 2D+WebGL compositor GPU-accelerated
+  const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) {
     throw new Error('Failed to initialize 2D animation canvas context.');
   }
+
+  // Tiny offscreen 48x48 probe canvas verifies genuine frame motion without stalling full-res GPU pipeline
+  const probeCanvas = document.createElement('canvas');
+  probeCanvas.width = 48;
+  probeCanvas.height = 48;
+  const probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
 
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
@@ -194,9 +205,10 @@ export async function renderSceneInBrowser(params: {
     if (report.animationEngineUsed === '3d_webgl_composite') {
       engineUsed = '3d_webgl_composite';
     }
-    if (sampleFrames.includes(frameIdx)) {
+    if (sampleFrames.includes(frameIdx) && probeCtx) {
       try {
-        capturedSamples.push(ctx.getImageData(0, 0, Math.min(180, width), Math.min(180, height)).data);
+        probeCtx.drawImage(canvas, 0, 0, 48, 48);
+        capturedSamples.push(probeCtx.getImageData(0, 0, 48, 48).data);
       } catch {
         // Ignore readback restriction if canvas becomes tainted
       }

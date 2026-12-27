@@ -270,15 +270,41 @@ const LiveHumanPreviewCanvas: React.FC<{
         renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
         renderer.setSize(w, h, false);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.15;
+        renderer.toneMappingExposure = 1.18;
 
         const scene = new THREE.Scene();
         scene.background = new THREE.Color('#3b2260');
+        let envRT: THREE.WebGLRenderTarget | null = null;
+        // Soft procedural studio environment reflection for realistic eye catchlights in live preview
+        try {
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          const envScene = new THREE.Scene();
+          envScene.background = new THREE.Color('#2a1845');
+          const keyGeo = new THREE.PlaneGeometry(4, 4);
+          const keyMat = new THREE.MeshBasicMaterial({ color: '#fff7ed', side: THREE.DoubleSide });
+          const keyCard = new THREE.Mesh(keyGeo, keyMat);
+          keyCard.position.set(2, 3, 4);
+          keyCard.lookAt(0, 0, 0);
+          envScene.add(keyCard);
+          const rimMat = new THREE.MeshBasicMaterial({ color: '#f3e8ff', side: THREE.DoubleSide });
+          const rimCard = new THREE.Mesh(keyGeo, rimMat);
+          rimCard.position.set(-3, 2, -2);
+          rimCard.lookAt(0, 0, 0);
+          envScene.add(rimCard);
+          envRT = pmrem.fromScene(envScene, 0.04);
+          scene.environment = envRT.texture;
+          keyGeo.dispose();
+          keyMat.dispose();
+          rimMat.dispose();
+          pmrem.dispose();
+        } catch {
+          // ignore PMREM fallback
+        }
         scene.add(new THREE.HemisphereLight('#fff0f7', '#2b1b47', 1.32));
         const key = new THREE.DirectionalLight('#fff7f2', 2.25);
         key.position.set(1.8, 3.2, 3.0);
         scene.add(key);
-        const rim = new THREE.DirectionalLight('#e879f9', 1.05);
+        const rim = new THREE.DirectionalLight('#e879f9', 0.85);
         rim.position.set(-2.2, 2.4, -2.5);
         scene.add(rim);
 
@@ -341,6 +367,13 @@ const LiveHumanPreviewCanvas: React.FC<{
     spec.outfitAccentHex,
     spec.eyeColorHex,
     spec.hasGlasses,
+    spec.eyewearStyle,
+    spec.hatStyle,
+    spec.beardStyle,
+    spec.eyebrowHeight,
+    spec.poseStyle,
+    spec.defaultExpression,
+    spec.animationPreference,
     spec.stubbleAmount,
     spec.ageYears,
     spec.ageScale,

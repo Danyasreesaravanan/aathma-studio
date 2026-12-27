@@ -2183,6 +2183,8 @@ export function buildDefaultVisualSettings(
         ? normalizeBeatTiming(input.optional.customStoryboardOverride)
         : analysis.storyboard,
     voiceNarration: input.optional.voiceNarration,
+    backgroundConfig: input.optional.backgroundConfig,
+    musicConfig: input.optional.musicConfig,
   };
 }
 

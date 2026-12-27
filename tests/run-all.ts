@@ -7,7 +7,8 @@ import puppeteer from 'puppeteer-core';
 import { config as srvConfig, detectChromiumExecutable } from '../server/config';
 import { segmentOriginalMessage, verifySegmentsLossless } from '../shared/messageIntegrity';
 import { analyzeEmotionalContext, buildDefaultVisualSettings, regenerateSingleSceneBeat } from '../server/ai/emotionAnalyzer';
-import { synthesizeSoundtrackWav } from '../server/audio/synthesizer';
+import { synthesizeSoundtrackWav, synthesizeSoundtrackWavAsync } from '../server/audio/synthesizer';
+import { validateAndProbeMusicBuffer, validateBackgroundImageBuffer } from '../server/media/customMediaService';
 import { detectVoiceCapabilities, extractLipSyncEnvelopeFromWav, synthesizeNarrationWav } from '../server/audio/voiceSynthesizer';
 import { sha256Text } from '../server/auth/security';
 import { buildVideoQualityReport, hasValidMp4Header, measureFrameMotionDelta } from '../shared/qualityValidator';
@@ -855,6 +856,172 @@ async function testFullEndToEndServerWorkflow() {
     assert.equal(updatedVid.activeVersion.settings.storyboard?.[0]?.transitionIn, 'rain_to_blossoms');
     assert.ok(updatedVid.versions.length >= 3, 'Version history must preserve initial + music + character/scene versions');
 
+    // Verify Custom Background & Custom Music Upload + Visual Frame & Audio Verification in Exported MP4
+    let uploadedBgKey = '';
+    if (srvConfig.ffmpegPath) {
+      const bgPngPath = path.join(testDataDir, 'custom-bg-pink.png');
+      const customWavPath = path.join(testDataDir, 'custom-music-tone.wav');
+      spawnSync(
+        srvConfig.ffmpegPath,
+        ['-y', '-f', 'lavfi', '-i', 'color=c=#ec4899:s=256x256:d=1', '-frames:v', '1', bgPngPath],
+        { stdio: 'ignore' }
+      );
+      spawnSync(
+        srvConfig.ffmpegPath,
+        ['-y', '-f', 'lavfi', '-i', 'sine=frequency=523.25:duration=2.0:sample_rate=44100', '-ac', '2', customWavPath],
+        { stdio: 'ignore' }
+      );
+
+      const bgUpRes = await fetch(`${baseUrl}/api/media/upload-background`, {
+        method: 'POST',
+        headers: {
+          Cookie: hostCookie,
+          'Content-Type': 'image/png',
+          'x-file-name': encodeURIComponent('pink-garden.png'),
+        },
+        body: fs.readFileSync(bgPngPath),
+      });
+      assert.equal(bgUpRes.status, 201, 'Custom background PNG upload must succeed');
+      const bgUpJson = (await bgUpRes.json()) as { assetKey: string; width?: number; height?: number };
+      assert.equal(bgUpJson.width, 256);
+      assert.equal(bgUpJson.height, 256);
+      uploadedBgKey = bgUpJson.assetKey;
+
+      const unauthAsset = await fetch(`${baseUrl}/api/media/asset?key=${encodeURIComponent(uploadedBgKey)}`);
+      assert.equal(unauthAsset.status, 401, 'Unauthenticated access to custom asset must fail with HTTP 401');
+
+      const ownerAsset = await fetch(`${baseUrl}/api/media/asset?key=${encodeURIComponent(uploadedBgKey)}`, {
+        headers: { Cookie: hostCookie },
+      });
+      assert.equal(ownerAsset.status, 200, 'Owner must be able to stream uploaded custom asset');
+
+      const audUpRes = await fetch(`${baseUrl}/api/media/upload-music`, {
+        method: 'POST',
+        headers: {
+          Cookie: hostCookie,
+          'Content-Type': 'audio/wav',
+          'x-file-name': encodeURIComponent('custom-love.wav'),
+        },
+        body: fs.readFileSync(customWavPath),
+      });
+      assert.equal(audUpRes.status, 201, 'Custom WAV music upload must succeed');
+      const audUpJson = (await audUpRes.json()) as { assetKey: string; durationSeconds: number };
+      assert.ok(audUpJson.durationSeconds >= 1.5 && audUpJson.durationSeconds <= 2.5);
+
+      const customRegenRes = await fetch(`${baseUrl}/api/videos/${videoId}/regenerate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+        body: JSON.stringify({
+          mode: 'selective',
+          settingsPatch: {
+            backgroundConfig: {
+              mode: 'custom_image',
+              assetKey: uploadedBgKey,
+              fileName: 'pink-garden.png',
+              mimeType: 'image/png',
+              fitMode: 'cover',
+              zoom: 1.12,
+              offsetX: 0,
+              offsetY: 0,
+              blurAmount: 0,
+              ambientBlend: 0.08,
+            },
+            musicConfig: {
+              mode: 'custom_upload',
+              assetKey: audUpJson.assetKey,
+              fileName: 'custom-love.wav',
+              mimeType: 'audio/wav',
+              originalDurationSec: audUpJson.durationSeconds,
+              trimStartSec: 0.2,
+              trimEndSec: 1.6,
+              loopIfShorter: true,
+              duckingForNarration: true,
+            },
+            musicVolume: 0.65,
+            voiceNarration: {
+              enabled: true,
+              language: 'en',
+              voiceGender: 'female',
+              speed: 1,
+              volume: 0.9,
+              mode: 'message_narration',
+            },
+          },
+        }),
+      });
+      assert.equal(customRegenRes.status, 202);
+      const customJobJson = (await customRegenRes.json()) as { jobId: string };
+      let customJob: { status: string; error?: string } | null = null;
+      for (let i = 0; i < 900; i++) {
+        const jr = await fetch(`${baseUrl}/api/jobs/${customJobJson.jobId}`, { headers: { Cookie: hostCookie } });
+        customJob = (await jr.json()) as { status: string; error?: string };
+        if (customJob.status === 'completed' || customJob.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      assert.equal(customJob?.status, 'completed', `Custom BG + Custom Music render failed: ${customJob?.error}`);
+
+      const customLibRes = await fetch(`${baseUrl}/api/library`, { headers: { Cookie: hostCookie } });
+      const customLibJson = (await customLibRes.json()) as {
+        videos: Array<{
+          activeVersion: {
+            id: string;
+            settings: { backgroundConfig?: { mode: string }; musicConfig?: { mode: string }; voiceNarration?: { enabled: boolean } };
+          };
+        }>;
+      };
+      const vCustom = customLibJson.videos[0].activeVersion;
+      assert.equal(vCustom.settings.backgroundConfig?.mode, 'custom_image');
+      assert.equal(vCustom.settings.musicConfig?.mode, 'custom_upload');
+
+      // Download exported MP4 & inspect corner pixels to verify uploaded #ec4899 background actually rendered!
+      const customMp4Res = await fetch(`${baseUrl}/api/videos/${videoId}/versions/${vCustom.id}/download`, {
+        headers: { Cookie: hostCookie },
+      });
+      assert.equal(customMp4Res.status, 200);
+      const customMp4Path = path.join(testDataDir, 'custom-bg-mus.mp4');
+      fs.writeFileSync(customMp4Path, Buffer.from(await customMp4Res.arrayBuffer()));
+      const rgbOut = spawnSync(
+        srvConfig.ffmpegPath,
+        ['-ss', '2.0', '-i', customMp4Path, '-frames:v', '1', '-vf', 'scale=16:16', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+        { encoding: null }
+      );
+      const rgb = rgbOut.stdout;
+      assert.ok(rgb && rgb.length >= 16 * 16 * 3, 'Must extract frame RGB bytes from custom-background MP4');
+      // Top-left corner pixel [0,0] comes straight from uploaded #ec4899 (R>>G)
+      const r0 = rgb[0];
+      const g0 = rgb[1];
+      const b0 = rgb[2];
+      assert.ok(r0 > g0 + 35 && b0 > g0 + 15, `Corner pixel (${r0},${g0},${b0}) must match uploaded pink photo`);
+
+      // Switch Music-Only back to AI track & verify custom_image background & narration flag remain preserved
+      const musSwitchRes = await fetch(`${baseUrl}/api/videos/${videoId}/regenerate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: hostCookie },
+        body: JSON.stringify({
+          mode: 'selective',
+          settingsPatch: {
+            musicTrack: 'velvet_romance',
+            musicConfig: { mode: 'ai_recommended', trimStartSec: 0, loopIfShorter: true, duckingForNarration: true },
+          },
+        }),
+      });
+      assert.equal(musSwitchRes.status, 202);
+      const musSwitchData = (await musSwitchRes.json()) as { jobId: string };
+      let musSwitchJob: { status: string } | null = null;
+      for (let i = 0; i < 60; i++) {
+        const jr = await fetch(`${baseUrl}/api/jobs/${musSwitchData.jobId}`, { headers: { Cookie: hostCookie } });
+        musSwitchJob = (await jr.json()) as { status: string };
+        if (musSwitchJob.status === 'completed' || musSwitchJob.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      assert.equal(musSwitchJob?.status, 'completed', 'Music-only remux from custom upload back to AI track must succeed');
+      const afterSwitchLib = (await (await fetch(`${baseUrl}/api/library`, { headers: { Cookie: hostCookie } })).json()) as {
+        videos: Array<{ activeVersion: { settings: { backgroundConfig?: { mode: string }; voiceNarration?: { enabled: boolean } } } }>;
+      };
+      assert.equal(afterSwitchLib.videos[0].activeVersion.settings.backgroundConfig?.mode, 'custom_image');
+      assert.equal(afterSwitchLib.videos[0].activeVersion.settings.voiceNarration?.enabled, true);
+    }
+
     // Verify Recipient Password Protection Gate (no host cookie!)
     const lockedMeta = await fetch(`${baseUrl}/api/share/${shareSlug}/meta`);
     const lockedJson = (await lockedMeta.json()) as { authenticated: boolean; recipientName?: string };
@@ -1143,6 +1310,13 @@ async function testFullEndToEndServerWorkflow() {
       headers: { Cookie: otherCookie },
     });
     assert.equal(crossVideoReadRes.status, 404, 'Cross-user video read must return HTTP 404');
+
+    if (uploadedBgKey) {
+      const crossAssetRes = await fetch(`${baseUrl}/api/media/asset?key=${encodeURIComponent(uploadedBgKey)}`, {
+        headers: { Cookie: otherCookie },
+      });
+      assert.equal(crossAssetRes.status, 403, 'Cross-user custom asset fetch must return HTTP 403');
+    }
 
     const delDraftRes = await fetch(`${baseUrl}/api/drafts/${draftJson.draft.id}`, {
       method: 'DELETE',
@@ -1517,12 +1691,91 @@ async function testUpgradePrimitives() {
   console.log('   ✓ Passed 4:5 dimension check, 7-step wizard validation rules, optional memories support, single-scene regen & voice capability honesty check');
 }
 
+async function testCustomMediaAndAsyncAudio() {
+  console.log('7) Testing custom background/music buffer validators & non-blocking async soundtrack synthesis...');
+
+  // Valid PNG IHDR buffer (160x90)
+  const pngBuf = Buffer.alloc(32, 0);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(pngBuf, 0);
+  pngBuf.writeUInt32BE(13, 8);
+  pngBuf.write('IHDR', 12, 'ascii');
+  pngBuf.writeUInt32BE(160, 16);
+  pngBuf.writeUInt32BE(90, 20);
+  const pngInfo = validateBackgroundImageBuffer(pngBuf);
+  assert.equal(pngInfo.ext, 'png');
+  assert.equal(pngInfo.mimeType, 'image/png');
+  assert.equal(pngInfo.width, 160);
+  assert.equal(pngInfo.height, 90);
+
+  // Valid JPEG SOF0 header (320x240)
+  const jpgBuf = Buffer.from([
+    0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0xf0, 0x01, 0x40, 0x03, 0x01, 0x11, 0x00,
+  ]);
+  const jpgInfo = validateBackgroundImageBuffer(jpgBuf);
+  assert.equal(jpgInfo.ext, 'jpg');
+  assert.equal(jpgInfo.width, 320);
+  assert.equal(jpgInfo.height, 240);
+
+  // Valid WEBP VP8X header (400x300)
+  const webpBuf = Buffer.alloc(30, 0);
+  webpBuf.write('RIFF', 0, 'ascii');
+  webpBuf.write('WEBPVP8X', 8, 'ascii');
+  webpBuf[24] = 399 & 0xff;
+  webpBuf[25] = (399 >> 8) & 0xff;
+  webpBuf[26] = (399 >> 16) & 0xff;
+  webpBuf[27] = 299 & 0xff;
+  webpBuf[28] = (299 >> 8) & 0xff;
+  webpBuf[29] = (299 >> 16) & 0xff;
+  const webpInfo = validateBackgroundImageBuffer(webpBuf);
+  assert.equal(webpInfo.ext, 'webp');
+  assert.equal(webpInfo.width, 400);
+  assert.equal(webpInfo.height, 300);
+
+  assert.throws(() => validateBackgroundImageBuffer(Buffer.from('not an image at all!')));
+
+  // Non-blocking async soundtrack synthesis & audio buffer validator
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vidan-async-aud-'));
+  try {
+    const wavPath = path.join(tmpDir, 'async-track.wav');
+    let timerFiredDuringAsyncSynth = false;
+    const t = setTimeout(() => {
+      timerFiredDuringAsyncSynth = true;
+    }, 10);
+    await synthesizeSoundtrackWavAsync({
+      outputPath: wavPath,
+      trackId: 'velvet_romance',
+      durationSeconds: 3,
+      volume: 0.75,
+      includeSfx: true,
+      fadeInSec: 0.5,
+      fadeOutSec: 0.8,
+      cueTimesSeconds: [1.0],
+      endingStartSeconds: 2.0,
+      seed: 101,
+    });
+    clearTimeout(t);
+    assert.equal(timerFiredDuringAsyncSynth, true, 'Async synthesizer must yield cleanly to the Node event loop');
+    const wavBuf = fs.readFileSync(wavPath);
+    if (srvConfig.ffmpegPath) {
+      const audInfo = validateAndProbeMusicBuffer(wavBuf, 'velvet.wav');
+      assert.equal(audInfo.ext, 'wav');
+      assert.ok(audInfo.durationSeconds >= 2.8 && audInfo.durationSeconds <= 3.2);
+      assert.throws(() => validateAndProbeMusicBuffer(Buffer.alloc(2048, 0), 'bad.mp3'));
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  console.log('   ✓ Passed PNG/JPG/WEBP validators, MP3/WAV probe validation & non-blocking async soundtrack test');
+}
+
 async function main() {
   await testOriginalMessagePreservation();
   await testContextualEmotionAnalysis();
   await testCustomIncidentAndScenePlan();
   await testAudioSynthesis();
   await testUpgradePrimitives();
+  await testCustomMediaAndAsyncAudio();
   await testFullEndToEndServerWorkflow();
   console.log('\nALL TESTS PASSED SUCCESSFULLY.');
 }

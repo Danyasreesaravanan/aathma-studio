@@ -7,6 +7,7 @@ import type {
   CharacterIdentityDNA,
   CharacterVisualStyle,
   ColorPaletteId,
+  CustomBackgroundConfig,
   EmotionAnalysis,
   FacialExpressionType,
   LightingMood,
@@ -32,6 +33,168 @@ import {
 
 export { PALETTES, type PaletteColors } from './palettes';
 export { preloadHumanScene3D } from './scene3dRenderer';
+
+const customBgCache = new Map<string, HTMLImageElement | ImageBitmap>();
+
+export async function preloadCustomBackground(assetKey?: string): Promise<boolean> {
+  if (!assetKey || typeof window === 'undefined') return false;
+  if (customBgCache.has(assetKey)) return true;
+  const url = assetKey.startsWith('data:') || assetKey.startsWith('http') || assetKey.startsWith('/')
+    ? assetKey
+    : `/api/media/asset?key=${encodeURIComponent(assetKey)}`;
+  try {
+    const res = await fetch(url, { credentials: 'include' });
+    if (!res.ok) return false;
+    const blob = await res.blob();
+    if (typeof createImageBitmap === 'function') {
+      const bmp = await createImageBitmap(blob);
+      customBgCache.set(assetKey, bmp);
+      return true;
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(new Error('Image read failed'));
+      r.readAsDataURL(blob);
+    });
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    customBgCache.set(assetKey, img);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearCustomBackgroundCache(): void {
+  for (const v of customBgCache.values()) {
+    if ('close' in v && typeof v.close === 'function') v.close();
+  }
+  customBgCache.clear();
+}
+
+function getCachedCustomBg(settings: SceneVisualSettings, beat?: SceneBeat): { img: HTMLImageElement | ImageBitmap; cfg: CustomBackgroundConfig } | null {
+  const cfg = settings.backgroundConfig;
+  if (!cfg || cfg.mode !== 'custom_image' || !cfg.assetKey) return null;
+  if (beat?.backgroundMode === 'ai_auto') return null;
+  const img = customBgCache.get(cfg.assetKey);
+  if (!img) return null;
+  return { img, cfg };
+}
+
+function drawCustomBackgroundLayer(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | ImageBitmap,
+  width: number,
+  height: number,
+  cfg: CustomBackgroundConfig,
+  beat: SceneBeat,
+  palette: PaletteColors,
+  scaleUnit: number
+): void {
+  const iw = 'naturalWidth' in img ? img.naturalWidth : img.width;
+  const ih = 'naturalHeight' in img ? img.naturalHeight : img.height;
+  if (!iw || !ih) return;
+
+  const sceneOver = cfg.perSceneOverrides?.[beat.sceneIndex];
+  const fitMode = sceneOver?.fitMode || cfg.fitMode || 'cover';
+  const zoom = Math.max(0.5, Math.min(3.0, sceneOver?.zoom ?? cfg.zoom ?? 1));
+  const ox = Math.max(-1, Math.min(1, sceneOver?.offsetX ?? cfg.offsetX ?? 0));
+  const oy = Math.max(-1, Math.min(1, sceneOver?.offsetY ?? cfg.offsetY ?? 0));
+  const blurPx = Math.max(0, Math.min(18, (cfg.blurAmount ?? 0) * 14 * scaleUnit));
+
+  ctx.save();
+  ctx.fillStyle = palette.skyTop;
+  ctx.fillRect(0, 0, width, height);
+
+  const drawFitted = (mode: 'cover' | 'contain' | 'fill', z: number, panX: number, panY: number) => {
+    let dw = width;
+    let dh = height;
+    if (mode === 'cover') {
+      const s = Math.max(width / iw, height / ih) * z;
+      dw = iw * s;
+      dh = ih * s;
+    } else if (mode === 'contain') {
+      const s = Math.min(width / iw, height / ih) * z;
+      dw = iw * s;
+      dh = ih * s;
+    } else {
+      dw = width * z;
+      dh = height * z;
+    }
+    const maxShiftX = Math.max(Math.abs(dw - width) * 0.5, width * 0.25);
+    const maxShiftY = Math.max(Math.abs(dh - height) * 0.5, height * 0.25);
+    const dx = (width - dw) * 0.5 + panX * maxShiftX;
+    const dy = (height - dh) * 0.5 + panY * maxShiftY;
+    ctx.drawImage(img, dx, dy, dw, dh);
+  };
+
+  if (fitMode === 'contain') {
+    // Draw soft ambient blurred photo bleed behind centered uncropped image
+    ctx.save();
+    ctx.filter = `blur(${Math.round(24 * scaleUnit)}px) brightness(0.62)`;
+    drawFitted('cover', 1.12, 0, 0);
+    ctx.restore();
+  }
+
+  if (blurPx > 0.3) {
+    ctx.save();
+    ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
+    drawFitted(fitMode, zoom, ox, oy);
+    ctx.restore();
+  } else {
+    drawFitted(fitMode, zoom, ox, oy);
+  }
+
+  // Subtle ambient lighting tint & grounded floor vignette so 3D characters sit naturally in foreground
+  const amb = clamp01(cfg.ambientBlend ?? 0.22);
+  if (amb > 0.01) {
+    const groundShadow = ctx.createLinearGradient(0, height * 0.56, 0, height);
+    groundShadow.addColorStop(0, 'rgba(0,0,0,0)');
+    groundShadow.addColorStop(1, `rgba(10, 6, 20, ${(0.38 * amb + 0.14).toFixed(2)})`);
+    ctx.fillStyle = groundShadow;
+    ctx.fillRect(0, height * 0.56, width, height * 0.44);
+  }
+  ctx.restore();
+}
+
+interface CrossfadeBufferState {
+  prevCanvas?: HTMLCanvasElement | OffscreenCanvas;
+  prevBeatIdx?: number;
+  lastBeatIdx?: number;
+  lastTSec?: number;
+  fadeStartSec?: number;
+  snapCanvas?: HTMLCanvasElement | OffscreenCanvas;
+}
+const crossfadeState: CrossfadeBufferState = {};
+
+function makeOffscreenFrame(w: number, h: number): HTMLCanvasElement | OffscreenCanvas | null {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+  if (typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+  return null;
+}
+
+function captureSnapshot(srcCanvas: HTMLCanvasElement, slot: 'prev' | 'snap', w: number, h: number): void {
+  const existing = slot === 'prev' ? crossfadeState.prevCanvas : crossfadeState.snapCanvas;
+  let buf = existing;
+  if (!buf || buf.width !== w || buf.height !== h) {
+    buf = makeOffscreenFrame(w, h) ?? undefined;
+    if (slot === 'prev') crossfadeState.prevCanvas = buf;
+    else crossfadeState.snapCanvas = buf;
+  }
+  if (!buf) return;
+  const bCtx = buf.getContext('2d') as CanvasRenderingContext2D | null;
+  if (bCtx) {
+    bCtx.clearRect(0, 0, w, h);
+    bCtx.drawImage(srcCanvas, 0, 0, w, h);
+  }
+}
 export {
   computeTimeline,
   getDimensionsForFormatAndQuality,
@@ -2527,6 +2690,31 @@ export function renderSceneFrame(
   const { beat, localProgress, boundaryAlpha } = resolveActiveBeat(scene, progress);
   const activeEnv = beat.environment || settings.environment;
   const activeLighting = beat.lighting || settings.lighting;
+  const customBg = getCachedCustomBg(settings, beat);
+
+  // Maintain A-to-B visual scene crossfade continuity across beat boundaries
+  const isSequential =
+    crossfadeState.lastTSec !== undefined &&
+    tSec >= crossfadeState.lastTSec &&
+    tSec - crossfadeState.lastTSec < 0.25;
+  if (!isSequential) {
+    crossfadeState.prevCanvas = undefined;
+    crossfadeState.fadeStartSec = undefined;
+    crossfadeState.lastBeatIdx = beat.sceneIndex;
+  } else if (crossfadeState.lastBeatIdx !== undefined && crossfadeState.lastBeatIdx !== beat.sceneIndex) {
+    if (crossfadeState.snapCanvas) {
+      captureSnapshot(crossfadeState.snapCanvas as unknown as HTMLCanvasElement, 'prev', width, height);
+      crossfadeState.fadeStartSec = tSec;
+    }
+    crossfadeState.lastBeatIdx = beat.sceneIndex;
+  } else {
+    crossfadeState.lastBeatIdx = beat.sceneIndex;
+  }
+  crossfadeState.lastTSec = tSec;
+  const crossfadeRemain =
+    crossfadeState.fadeStartSec !== undefined && crossfadeState.prevCanvas
+      ? 1 - smoothstep(0, 0.36, tSec - crossfadeState.fadeStartSec)
+      : 0;
 
   const shouldUse3D = effectiveCategory === '3d_animation' || effectiveCategory === 'cinematic_hybrid';
 
@@ -2539,11 +2727,25 @@ export function renderSceneFrame(
       dna,
       dynamic: analysis.relationshipDynamic,
       palette: basePalette,
+      transparentBg: Boolean(customBg),
     });
     if (canvas3d) {
       ctx.save();
       ctx.clearRect(0, 0, width, height);
+      if (customBg) {
+        drawCustomBackgroundLayer(ctx, customBg.img, width, height, customBg.cfg, beat, basePalette, scaleUnit);
+      }
       ctx.drawImage(canvas3d, 0, 0, width, height);
+
+      // Blend previous beat frame cleanly behind text for seamless crossfade cuts
+      if (crossfadeRemain > 0.01 && crossfadeState.prevCanvas) {
+        ctx.save();
+        ctx.globalAlpha = crossfadeRemain;
+        ctx.drawImage(crossfadeState.prevCanvas as unknown as HTMLCanvasElement, 0, 0, width, height);
+        ctx.restore();
+      }
+      captureSnapshot(ctx.canvas, 'snap', width, height);
+
       drawStyleOverlay(ctx, width, height, tSec, settings.animationStyle, basePalette, scaleUnit);
       const vig3d = ctx.createRadialGradient(
         width / 2,
@@ -2554,7 +2756,7 @@ export function renderSceneFrame(
         Math.max(width, height) * 0.84
       );
       vig3d.addColorStop(0, 'rgba(0,0,0,0)');
-      vig3d.addColorStop(1, 'rgba(4,2,10,0.58)');
+      vig3d.addColorStop(1, 'rgba(4,2,10,0.52)');
       ctx.fillStyle = vig3d;
       ctx.fillRect(0, 0, width, height);
 
@@ -2655,237 +2857,246 @@ export function renderSceneFrame(
   ctx.save();
   ctx.clearRect(0, 0, width, height);
 
-  // 1. Multi-stop Painterly Sky Gradient
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-  skyGrad.addColorStop(0, skyTop);
-  skyGrad.addColorStop(0.38, skyMid);
-  skyGrad.addColorStop(0.74, skyHorizon);
-  skyGrad.addColorStop(1, basePalette.silhouetteMid);
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, width, height);
-
-  ctx.save();
-  ctx.translate(width / 2 + camPanX, focusY + camPanY);
-  ctx.scale(camZoom, camZoom);
-  ctx.translate(-width / 2, -focusY);
-
-  // 2. Milky Way Cosmic Nebula Veil
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  ctx.translate(width * 0.5, height * 0.24);
-  ctx.rotate(-0.26);
-  const nebulaGrad = ctx.createLinearGradient(-width * 0.6, -120 * scaleUnit, width * 0.6, 120 * scaleUnit);
-  nebulaGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  nebulaGrad.addColorStop(0.35, basePalette.glowSoft);
-  nebulaGrad.addColorStop(0.65, basePalette.accentSecondary);
-  nebulaGrad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.globalAlpha = settings.lighting === 'soft_rain_overcast' ? 0.07 : 0.17;
-  ctx.fillStyle = nebulaGrad;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, width * 0.72, 130 * scaleUnit, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
   const horizonY = height * (isPortrait ? 0.68 : 0.72);
-  const orbX = width * (0.5 + Math.sin(tSec * 0.05) * 0.035);
-  const orbY =
-    settings.lighting === 'golden_hour' || settings.lighting === 'festive_radiant'
-      ? horizonY - height * 0.12
-      : height * 0.2;
 
-  const orbRadius = Math.min(width, height) * (settings.lighting === 'moonlit_silver' ? 0.085 : 0.24);
-  const glowGrad = ctx.createRadialGradient(orbX, orbY, orbRadius * 0.08, orbX, orbY, orbRadius * 3.3);
-  glowGrad.addColorStop(0, basePalette.accentPrimary);
-  glowGrad.addColorStop(0.24, basePalette.glowSoft);
-  glowGrad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  ctx.globalAlpha = settings.lighting === 'soft_rain_overcast' ? 0.34 + warmthBoost * 0.5 : 0.85;
-  ctx.fillStyle = glowGrad;
-  ctx.beginPath();
-  ctx.arc(orbX, orbY, orbRadius * 3.3, 0, Math.PI * 2);
-  ctx.fill();
-
-  for (let r = -2; r <= 2; r++) {
-    const beamAlpha = (0.045 + 0.022 * Math.sin(tSec * 0.9 + r)) * (settings.lighting === 'soft_rain_overcast' ? 0.45 : 1);
-    ctx.globalAlpha = beamAlpha;
-    ctx.fillStyle = basePalette.accentPrimary;
-    ctx.beginPath();
-    ctx.moveTo(orbX, orbY);
-    const spreadX = r * 145 * scaleUnit + Math.sin(tSec * 0.25 + r) * 28 * scaleUnit;
-    ctx.lineTo(orbX + spreadX - 65 * scaleUnit, horizonY + 80 * scaleUnit);
-    ctx.lineTo(orbX + spreadX + 65 * scaleUnit, horizonY + 80 * scaleUnit);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-
-  if (settings.lighting === 'moonlit_silver' || settings.environment === 'starry_shoreline' || settings.environment === 'cosmic_nebula_dream') {
+  if (customBg) {
+    drawCustomBackgroundLayer(ctx, customBg.img, width, height, customBg.cfg, beat, basePalette, scaleUnit);
     ctx.save();
-    ctx.fillStyle = '#fefce8';
-    ctx.shadowColor = basePalette.accentPrimary;
-    ctx.shadowBlur = 42 * scaleUnit;
-    ctx.beginPath();
-    ctx.arc(orbX, orbY, Math.min(width, height) * 0.056, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
+    ctx.translate(width / 2 + camPanX * 0.35, focusY + camPanY * 0.35);
+    ctx.scale(Math.max(1, camZoom * 0.96), Math.max(1, camZoom * 0.96));
+    ctx.translate(-width / 2, -focusY);
+  } else {
+    // 1. Multi-stop Painterly Sky Gradient
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+    skyGrad.addColorStop(0, skyTop);
+    skyGrad.addColorStop(0.38, skyMid);
+    skyGrad.addColorStop(0.74, skyHorizon);
+    skyGrad.addColorStop(1, basePalette.silhouetteMid);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, height);
 
-  // Additional Lighting Effects (Anamorphic Flare, Prism Rainbow Mist, Spotlight, Firefly Ambient)
-  if (settings.lighting === 'neon_twilight_flare') {
+    ctx.save();
+    ctx.translate(width / 2 + camPanX, focusY + camPanY);
+    ctx.scale(camZoom, camZoom);
+    ctx.translate(-width / 2, -focusY);
+
+    // 2. Milky Way Cosmic Nebula Veil
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    const flareW = width * 0.92;
-    const fg = ctx.createLinearGradient(orbX - flareW * 0.5, orbY, orbX + flareW * 0.5, orbY);
-    fg.addColorStop(0, 'rgba(0,0,0,0)');
-    fg.addColorStop(0.5, basePalette.accentPrimary);
-    fg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = 0.28 + 0.1 * Math.sin(tSec * 1.4);
-    ctx.fillStyle = fg;
+    ctx.translate(width * 0.5, height * 0.24);
+    ctx.rotate(-0.26);
+    const nebulaGrad = ctx.createLinearGradient(-width * 0.6, -120 * scaleUnit, width * 0.6, 120 * scaleUnit);
+    nebulaGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    nebulaGrad.addColorStop(0.35, basePalette.glowSoft);
+    nebulaGrad.addColorStop(0.65, basePalette.accentSecondary);
+    nebulaGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = settings.lighting === 'soft_rain_overcast' ? 0.07 : 0.17;
+    ctx.fillStyle = nebulaGrad;
     ctx.beginPath();
-    ctx.ellipse(orbX, orbY, flareW * 0.5, 6 * scaleUnit, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, width * 0.72, 130 * scaleUnit, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-  } else if (settings.lighting === 'prism_rainbow_mist') {
+
+    const orbX = width * (0.5 + Math.sin(tSec * 0.05) * 0.035);
+    const orbY =
+      settings.lighting === 'golden_hour' || settings.lighting === 'festive_radiant'
+        ? horizonY - height * 0.12
+        : height * 0.2;
+
+    const orbRadius = Math.min(width, height) * (settings.lighting === 'moonlit_silver' ? 0.085 : 0.24);
+    const glowGrad = ctx.createRadialGradient(orbX, orbY, orbRadius * 0.08, orbX, orbY, orbRadius * 3.3);
+    glowGrad.addColorStop(0, basePalette.accentPrimary);
+    glowGrad.addColorStop(0.24, basePalette.glowSoft);
+    glowGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    const pColors = ['#fda4af', '#fde68a', '#99f6e4', '#c4b5fd'];
-    pColors.forEach((col, idx) => {
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.12 + 0.04 * Math.sin(tSec * 1.2 + idx);
-      ctx.lineWidth = 6 * scaleUnit;
+    ctx.globalAlpha = settings.lighting === 'soft_rain_overcast' ? 0.34 + warmthBoost * 0.5 : 0.85;
+    ctx.fillStyle = glowGrad;
+    ctx.beginPath();
+    ctx.arc(orbX, orbY, orbRadius * 3.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (let r = -2; r <= 2; r++) {
+      const beamAlpha = (0.045 + 0.022 * Math.sin(tSec * 0.9 + r)) * (settings.lighting === 'soft_rain_overcast' ? 0.45 : 1);
+      ctx.globalAlpha = beamAlpha;
+      ctx.fillStyle = basePalette.accentPrimary;
       ctx.beginPath();
-      ctx.arc(orbX, orbY, Math.min(width, height) * (0.14 + idx * 0.018), 0, Math.PI * 2);
-      ctx.stroke();
-    });
-    ctx.restore();
-  } else if (settings.lighting === 'dramatic_spotlight') {
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    const spotGrad = ctx.createLinearGradient(width * 0.5, 0, width * 0.5, height * 0.92);
-    spotGrad.addColorStop(0, basePalette.accentPrimary);
-    spotGrad.addColorStop(0.7, basePalette.glowSoft);
-    spotGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = 0.16 + 0.04 * Math.sin(tSec * 1.5);
-    ctx.fillStyle = spotGrad;
-    ctx.beginPath();
-    ctx.moveTo(width * 0.42, 0);
-    ctx.lineTo(width * 0.58, 0);
-    ctx.lineTo(width * 0.78, height * 0.94);
-    ctx.lineTo(width * 0.22, height * 0.94);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // Drifting translucent twilight clouds
-  const clouds = createSceneParticles(settings.seed + 19, 6);
-  ctx.save();
-  for (const c of clouds) {
-    const cx = ((c.x * width + tSec * (8 + c.speed * 10)) % (width + 420 * scaleUnit)) - 210 * scaleUnit;
-    const cy = height * (0.14 + c.y * 0.34);
-    const cw = (140 + c.size * 115) * scaleUnit;
-    const ch = (26 + c.size * 14) * scaleUnit;
-    const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, cw);
-    cg.addColorStop(0, basePalette.glowSoft);
-    cg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = 0.22;
-    ctx.fillStyle = cg;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, cw, ch, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-
-  if (settings.environment === 'aurora_summit' || settings.animationStyle === 'celestial_glow') {
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    for (let band = 0; band < 3; band++) {
-      const grad = ctx.createLinearGradient(0, height * 0.06, 0, height * 0.5);
-      grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.5, band % 2 === 0 ? basePalette.accentPrimary : basePalette.accentSecondary);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalAlpha = 0.18 + band * 0.05;
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(0, height * 0.46);
-      for (let px = 0; px <= width; px += width / 16) {
-        const wave =
-          Math.sin(px * 0.005 + tSec * (0.45 + band * 0.15) + band) * 55 * scaleUnit +
-          Math.cos(px * 0.009 - tSec * 0.3) * 28 * scaleUnit;
-        ctx.lineTo(px, height * (0.19 + band * 0.05) + wave);
-      }
-      ctx.lineTo(width, height * 0.56);
-      ctx.lineTo(0, height * 0.56);
+      ctx.moveTo(orbX, orbY);
+      const spreadX = r * 145 * scaleUnit + Math.sin(tSec * 0.25 + r) * 28 * scaleUnit;
+      ctx.lineTo(orbX + spreadX - 65 * scaleUnit, horizonY + 80 * scaleUnit);
+      ctx.lineTo(orbX + spreadX + 65 * scaleUnit, horizonY + 80 * scaleUnit);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
-  }
 
-  // Starfield + Shooting star (ONLY on night/cosmic skies — omitted on daylight, sunny beach, waterfalls, neon city & indoor!)
-  const showStars2D =
-    !basePalette.isDaylight &&
-    activeEnv !== 'sunlit_beach' &&
-    activeEnv !== 'emerald_waterfall' &&
-    activeEnv !== 'cozy_indoor_window' &&
-    activeEnv !== 'rainy_neon_street';
-  if (showStars2D) {
-    const stars = createSceneParticles(settings.seed, 95);
-    ctx.save();
-    for (const s of stars) {
-      if (s.y > 0.68) continue;
-      const twinkle = 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(tSec * (1.5 + s.speed * 2.1) + s.phase));
-      ctx.globalAlpha = twinkle * (activeLighting === 'golden_hour' ? 0.5 : 0.94);
-      ctx.fillStyle = s.layer > 0.8 ? '#ffffff' : basePalette.particleColor;
+    if (settings.lighting === 'moonlit_silver' || settings.environment === 'starry_shoreline' || settings.environment === 'cosmic_nebula_dream') {
+      ctx.save();
+      ctx.fillStyle = '#fefce8';
+      ctx.shadowColor = basePalette.accentPrimary;
+      ctx.shadowBlur = 42 * scaleUnit;
       ctx.beginPath();
-      ctx.arc(s.x * width, s.y * height, s.size * 1.9 * scaleUnit, 0, Math.PI * 2);
+      ctx.arc(orbX, orbY, Math.min(width, height) * 0.056, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Additional Lighting Effects (Anamorphic Flare, Prism Rainbow Mist, Spotlight, Firefly Ambient)
+    if (settings.lighting === 'neon_twilight_flare') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const flareW = width * 0.92;
+      const fg = ctx.createLinearGradient(orbX - flareW * 0.5, orbY, orbX + flareW * 0.5, orbY);
+      fg.addColorStop(0, 'rgba(0,0,0,0)');
+      fg.addColorStop(0.5, basePalette.accentPrimary);
+      fg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.28 + 0.1 * Math.sin(tSec * 1.4);
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.ellipse(orbX, orbY, flareW * 0.5, 6 * scaleUnit, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (settings.lighting === 'prism_rainbow_mist') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const pColors = ['#fda4af', '#fde68a', '#99f6e4', '#c4b5fd'];
+      pColors.forEach((col, idx) => {
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.12 + 0.04 * Math.sin(tSec * 1.2 + idx);
+        ctx.lineWidth = 6 * scaleUnit;
+        ctx.beginPath();
+        ctx.arc(orbX, orbY, Math.min(width, height) * (0.14 + idx * 0.018), 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.restore();
+    } else if (settings.lighting === 'dramatic_spotlight') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const spotGrad = ctx.createLinearGradient(width * 0.5, 0, width * 0.5, height * 0.92);
+      spotGrad.addColorStop(0, basePalette.accentPrimary);
+      spotGrad.addColorStop(0.7, basePalette.glowSoft);
+      spotGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.16 + 0.04 * Math.sin(tSec * 1.5);
+      ctx.fillStyle = spotGrad;
+      ctx.beginPath();
+      ctx.moveTo(width * 0.42, 0);
+      ctx.lineTo(width * 0.58, 0);
+      ctx.lineTo(width * 0.78, height * 0.94);
+      ctx.lineTo(width * 0.22, height * 0.94);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Drifting translucent twilight clouds
+    const clouds = createSceneParticles(settings.seed + 19, 6);
+    ctx.save();
+    for (const c of clouds) {
+      const cx = ((c.x * width + tSec * (8 + c.speed * 10)) % (width + 420 * scaleUnit)) - 210 * scaleUnit;
+      const cy = height * (0.14 + c.y * 0.34);
+      const cw = (140 + c.size * 115) * scaleUnit;
+      const ch = (26 + c.size * 14) * scaleUnit;
+      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, cw);
+      cg.addColorStop(0, basePalette.glowSoft);
+      cg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, cw, ch, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    const shootMod = (tSec + (settings.seed % 7)) % 7;
-    if (shootMod < 1.35) {
-      const sp = shootMod / 1.35;
-      const sx = width * (0.16 + sp * 0.6);
-      const sy = height * (0.1 + sp * 0.22);
-      const grad = ctx.createLinearGradient(sx, sy, sx - 150 * scaleUnit, sy - 58 * scaleUnit);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.globalAlpha = Math.sin(sp * Math.PI);
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2.6 * scaleUnit;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx - 150 * scaleUnit, sy - 58 * scaleUnit);
-      ctx.stroke();
+    ctx.restore();
+
+    if (settings.environment === 'aurora_summit' || settings.animationStyle === 'celestial_glow') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let band = 0; band < 3; band++) {
+        const grad = ctx.createLinearGradient(0, height * 0.06, 0, height * 0.5);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(0.5, band % 2 === 0 ? basePalette.accentPrimary : basePalette.accentSecondary);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.18 + band * 0.05;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(0, height * 0.46);
+        for (let px = 0; px <= width; px += width / 16) {
+          const wave =
+            Math.sin(px * 0.005 + tSec * (0.45 + band * 0.15) + band) * 55 * scaleUnit +
+            Math.cos(px * 0.009 - tSec * 0.3) * 28 * scaleUnit;
+          ctx.lineTo(px, height * (0.19 + band * 0.05) + wave);
+        }
+        ctx.lineTo(width, height * 0.56);
+        ctx.lineTo(0, height * 0.56);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
+
+    // Starfield + Shooting star (ONLY on night/cosmic skies — omitted on daylight, sunny beach, waterfalls, neon city & indoor!)
+    const showStars2D =
+      !basePalette.isDaylight &&
+      activeEnv !== 'sunlit_beach' &&
+      activeEnv !== 'emerald_waterfall' &&
+      activeEnv !== 'cozy_indoor_window' &&
+      activeEnv !== 'rainy_neon_street';
+    if (showStars2D) {
+      const stars = createSceneParticles(settings.seed, 95);
+      ctx.save();
+      for (const s of stars) {
+        if (s.y > 0.68) continue;
+        const twinkle = 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(tSec * (1.5 + s.speed * 2.1) + s.phase));
+        ctx.globalAlpha = twinkle * (activeLighting === 'golden_hour' ? 0.5 : 0.94);
+        ctx.fillStyle = s.layer > 0.8 ? '#ffffff' : basePalette.particleColor;
+        ctx.beginPath();
+        ctx.arc(s.x * width, s.y * height, s.size * 1.9 * scaleUnit, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const shootMod = (tSec + (settings.seed % 7)) % 7;
+      if (shootMod < 1.35) {
+        const sp = shootMod / 1.35;
+        const sx = width * (0.16 + sp * 0.6);
+        const sy = height * (0.1 + sp * 0.22);
+        const grad = ctx.createLinearGradient(sx, sy, sx - 150 * scaleUnit, sy - 58 * scaleUnit);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.globalAlpha = Math.sin(sp * Math.PI);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2.6 * scaleUnit;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - 150 * scaleUnit, sy - 58 * scaleUnit);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 3. Environment Background & Scenery
+    drawEnvironmentLayer(
+      ctx,
+      width,
+      height,
+      horizonY,
+      tSec,
+      progress,
+      activeEnv,
+      motif,
+      settings.seed,
+      basePalette,
+      scaleUnit
+    );
+
+    // Horizon atmospheric mist veil
+    const mistGrad = ctx.createLinearGradient(0, horizonY - 58 * scaleUnit, 0, horizonY + 42 * scaleUnit);
+    mistGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    mistGrad.addColorStop(0.5, basePalette.glowSoft);
+    mistGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    ctx.globalAlpha = 0.28 + Math.sin(tSec * 0.5) * 0.06;
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, horizonY - 58 * scaleUnit, width, 100 * scaleUnit);
     ctx.restore();
   }
-
-  // 3. Environment Background & Scenery
-  drawEnvironmentLayer(
-    ctx,
-    width,
-    height,
-    horizonY,
-    tSec,
-    progress,
-    activeEnv,
-    motif,
-    settings.seed,
-    basePalette,
-    scaleUnit
-  );
-
-  // Horizon atmospheric mist veil
-  const mistGrad = ctx.createLinearGradient(0, horizonY - 58 * scaleUnit, 0, horizonY + 42 * scaleUnit);
-  mistGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  mistGrad.addColorStop(0.5, basePalette.glowSoft);
-  mistGrad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.save();
-  ctx.globalAlpha = 0.28 + Math.sin(tSec * 0.5) * 0.06;
-  ctx.fillStyle = mistGrad;
-  ctx.fillRect(0, horizonY - 58 * scaleUnit, width, 100 * scaleUnit);
-  ctx.restore();
 
   // 4. Expressive Animated Pair Storytelling (Kiss / Hug / Proposal Kneel / Bench Sit / Dance)
   drawRelationshipCharacters(
@@ -2924,6 +3135,14 @@ export function renderSceneFrame(
 
   drawStyleOverlay(ctx, width, height, tSec, settings.animationStyle, basePalette, scaleUnit);
   ctx.restore();
+
+  if (crossfadeRemain > 0.01 && crossfadeState.prevCanvas) {
+    ctx.save();
+    ctx.globalAlpha = crossfadeRemain;
+    ctx.drawImage(crossfadeState.prevCanvas as unknown as HTMLCanvasElement, 0, 0, width, height);
+    ctx.restore();
+  }
+  captureSnapshot(ctx.canvas, 'snap', width, height);
 
   drawCreativeTransitionEffect(
     ctx,
@@ -4097,10 +4316,10 @@ function drawKineticMessageLayer(
     if (tSec >= timing.startSec && tSec < timing.endSec) {
       const segDur = timing.endSec - timing.startSec;
       const localT = tSec - timing.startSec;
-      const fadeIn = smoothstep(0, Math.min(0.6, segDur * 0.22), localT);
-      const fadeOut = 1 - smoothstep(Math.max(0, segDur - Math.min(0.6, segDur * 0.22)), segDur, localT);
+      const fadeIn = smoothstep(0, Math.min(0.42, segDur * 0.16), localT);
+      const fadeOut = 1 - smoothstep(Math.max(0, segDur - Math.min(0.45, segDur * 0.16)), segDur, localT);
       const alpha = clamp01(fadeIn * fadeOut);
-      const glideY = (1 - fadeIn) * 20 * scaleUnit;
+      const glideY = (1 - fadeIn) * 16 * scaleUnit;
 
       const rawText = timing.segment.raw;
       const charLen = splitGraphemes(rawText).length;
@@ -4128,15 +4347,15 @@ function drawKineticMessageLayer(
         textCenterY + glideY,
         scrimRadius
       );
-      scrimGrad.addColorStop(0, 'rgba(6, 3, 14, 0.68)');
-      scrimGrad.addColorStop(0.55, 'rgba(6, 3, 14, 0.36)');
-      scrimGrad.addColorStop(1, 'rgba(6, 3, 14, 0)');
+      scrimGrad.addColorStop(0, 'rgba(6, 3, 16, 0.78)');
+      scrimGrad.addColorStop(0.55, 'rgba(6, 3, 16, 0.44)');
+      scrimGrad.addColorStop(1, 'rgba(6, 3, 16, 0)');
       ctx.fillStyle = scrimGrad;
       ctx.fillRect(0, Math.max(0, textCenterY - scrimRadius + glideY), width, scrimRadius * 2);
 
       ctx.save();
       ctx.strokeStyle = palette.accentPrimary;
-      ctx.globalAlpha = alpha * 0.5;
+      ctx.globalAlpha = alpha * 0.55;
       ctx.lineWidth = 1.3 * scaleUnit;
       const topRuleY = textCenterY - totalH / 2 - 24 * scaleUnit + glideY;
       ctx.beginPath();
@@ -4153,8 +4372,11 @@ function drawKineticMessageLayer(
 
       const textFill = getTextFillStyle(ctx, width / 2, maxTextW, palette, typo.colorTheme);
       ctx.fillStyle = textFill;
+      ctx.strokeStyle = 'rgba(7, 4, 16, 0.78)';
+      ctx.lineWidth = Math.max(2, fontSize * 0.085);
+      ctx.lineJoin = 'round';
       ctx.shadowColor = typo.textAnimation === 'soft_glow_bloom' ? palette.accentPrimary : 'rgba(0,0,0,0.95)';
-      ctx.shadowBlur = typo.textAnimation === 'soft_glow_bloom' ? (16 + Math.sin(localT * 3) * 8) * scaleUnit : 24 * scaleUnit;
+      ctx.shadowBlur = typo.textAnimation === 'soft_glow_bloom' ? (16 + Math.sin(localT * 3) * 8) * scaleUnit : 22 * scaleUnit;
 
       if (typo.textAnimation === 'letter_by_letter') {
         const lineGraphemes = lines.map((ln) => splitGraphemes(ln));
@@ -4172,23 +4394,26 @@ function drawKineticMessageLayer(
           const partial = gList.slice(0, take).join('');
           const fullW = ctx.measureText(line).width;
           const y = textCenterY - totalH / 2 + lineHeight * (idx + 0.5) + glideY;
+          ctx.strokeText(partial, width / 2 - fullW / 2, y);
           ctx.fillText(partial, width / 2 - fullW / 2, y);
         });
         ctx.restore();
       } else if (typo.textAnimation === 'line_slide_reveal') {
         lines.forEach((line, idx) => {
           const delay = idx * 0.14;
-          const lineFade = smoothstep(delay, delay + Math.min(0.45, segDur * 0.2), localT);
-          const lineSlide = (1 - lineFade) * 22 * scaleUnit;
+          const lineFade = smoothstep(delay, delay + Math.min(0.4, segDur * 0.18), localT);
+          const lineSlide = (1 - lineFade) * 18 * scaleUnit;
           ctx.save();
           ctx.globalAlpha = alpha * lineFade;
           const y = textCenterY - totalH / 2 + lineHeight * (idx + 0.5) + lineSlide;
+          ctx.strokeText(line, width / 2, y);
           ctx.fillText(line, width / 2, y);
           ctx.restore();
         });
       } else {
         lines.forEach((line, idx) => {
           const y = textCenterY - totalH / 2 + lineHeight * (idx + 0.5) + glideY;
+          ctx.strokeText(line, width / 2, y);
           ctx.fillText(line, width / 2, y);
         });
       }
@@ -4292,13 +4517,15 @@ function drawKineticMessageLayer(
   ctx.stroke();
   ctx.restore();
 
-  const closingFade = smoothstep(0.6, 1.5, endLocalT);
+  const closingFade = smoothstep(0.25, 0.95, endLocalT);
   ctx.save();
   ctx.globalAlpha = fadeIn * closingFade;
-  ctx.font = `italic 500 ${Math.round(23 * scaleUnit)}px ${displayFont}`;
-  ctx.fillStyle = palette.textSubtle;
+  ctx.font = `italic 600 ${Math.round(24 * scaleUnit)}px ${displayFont}`;
+  ctx.fillStyle = '#f3e8ff';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+  ctx.shadowBlur = 12 * scaleUnit;
   const closingLines = wrapTextLossless(ctx, closingLine, msgAreaW);
-  const cLineH = 28 * scaleUnit;
+  const cLineH = 29 * scaleUnit;
   closingLines.slice(0, 2).forEach((cl, i) => {
     ctx.fillText(cl, width / 2, dividerY + 30 * scaleUnit + i * cLineH);
   });

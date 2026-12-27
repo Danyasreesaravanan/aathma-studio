@@ -48,20 +48,32 @@ export function buildHeadlessRenderHtml(params: {
     const __CTX = __CANVAS.getContext('2d', { alpha: false });
 
     window.__prepareSceneAssets = async function() {
+      const tasks = [];
       if (window.VidanSceneEngine && typeof window.VidanSceneEngine.preloadHumanScene3D === 'function') {
-        try {
-          await window.VidanSceneEngine.preloadHumanScene3D({
+        tasks.push(
+          window.VidanSceneEngine.preloadHumanScene3D({
             input: __SCENE.input,
             analysis: __SCENE.analysis,
             settings: __SCENE.settings,
             width: ${params.width},
             height: ${params.height},
             assetBaseUrl: '/human-assets/'
-          });
-        } catch (e) {
-          console.warn('preloadHumanScene3D warning:', e);
-        }
+          }).catch(function(e) { console.warn('preloadHumanScene3D warning:', e); })
+        );
       }
+      if (
+        window.VidanSceneEngine &&
+        typeof window.VidanSceneEngine.preloadCustomBackground === 'function' &&
+        __SCENE.settings &&
+        __SCENE.settings.backgroundConfig &&
+        __SCENE.settings.backgroundConfig.mode === 'custom_image' &&
+        __SCENE.settings.backgroundConfig.assetKey
+      ) {
+        tasks.push(
+          window.VidanSceneEngine.preloadCustomBackground(__SCENE.settings.backgroundConfig.assetKey).catch(function() {})
+        );
+      }
+      await Promise.allSettled(tasks);
       return true;
     };
 
@@ -96,7 +108,7 @@ export function buildHeadlessRenderHtml(params: {
                 await Promise.allSettled(pending.map(function(f) { return f.loaded; }));
               }
             })(),
-            new Promise(function(resolve) { setTimeout(resolve, 8000); })
+            new Promise(function(resolve) { setTimeout(resolve, 2600); })
           ])
         ]);
         if (probe.parentNode) probe.parentNode.removeChild(probe);

@@ -23,15 +23,15 @@ export const WizardProgressBar: React.FC<WizardProgressBarProps> = ({
   const pct = Math.round(((currentStep + 1) / WIZARD_STEPS.length) * 100);
 
   return (
-    <div className="mb-6 rounded-3xl border border-violet-300/75 bg-white/85 p-4 shadow-md shadow-violet-900/5 backdrop-blur-xl sm:p-5">
+    <div className="vidan-glass mb-6 rounded-3xl p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="rounded-full bg-violet-700 px-2.5 py-0.5 text-[11px] font-bold text-white">
+          <span className="rounded-full bg-gradient-to-r from-[#5b21b6] to-[#7c3aed] px-3 py-0.5 text-[11px] font-bold text-white shadow-sm">
             {uiLanguage === 'ta'
               ? `படி ${currentStep + 1} / ${WIZARD_STEPS.length}`
               : `Step ${currentStep + 1} of ${WIZARD_STEPS.length}`}
           </span>
-          <h2 className="text-sm font-bold text-[#261642] sm:text-base">
+          <h2 className="font-display text-base font-bold text-[#24133e] sm:text-lg">
             {uiLanguage === 'ta'
               ? WIZARD_STEPS[currentStep]?.taTitle
               : WIZARD_STEPS[currentStep]?.enTitle}
@@ -50,7 +50,7 @@ export const WizardProgressBar: React.FC<WizardProgressBarProps> = ({
               type="button"
               disabled={savingDraft}
               onClick={onSaveDraftNow}
-              className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-900 transition hover:bg-violet-100 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-violet-900 shadow-sm transition hover:bg-violet-50 disabled:opacity-50"
             >
               <Save className="h-3 w-3" />
               <span>{savingDraft ? 'Saving…' : uiLanguage === 'ta' ? 'வரைவு சேமி' : 'Save Draft'}</span>
@@ -60,9 +60,9 @@ export const WizardProgressBar: React.FC<WizardProgressBarProps> = ({
       </div>
 
       {/* Linear Progress Track */}
-      <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-violet-100">
+      <div className="mb-3 h-2 w-full overflow-hidden rounded-full bg-violet-100/90 p-0.5">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#a855f7] transition-all duration-300"
+          className="h-full rounded-full bg-gradient-to-r from-[#5b21b6] via-[#8b5cf6] to-[#d946ef] shadow-sm transition-all duration-300"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -79,12 +79,12 @@ export const WizardProgressBar: React.FC<WizardProgressBarProps> = ({
               type="button"
               data-step-index={step.index}
               onClick={() => onSelectStep(step.index)}
-              className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-medium transition ${
+              className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold transition ${
                 isCurrent
-                  ? 'border-violet-600 bg-violet-700 text-white shadow-sm'
+                  ? 'border-violet-500 bg-gradient-to-r from-[#6d28d9] to-[#9333ea] text-white shadow-md shadow-violet-500/25'
                   : isCompleted
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
-                    : 'border-violet-200 bg-white/70 text-[#4c3770] hover:border-violet-400 hover:bg-violet-50'
+                    ? 'border-emerald-300 bg-emerald-50/90 text-emerald-900 hover:bg-emerald-100'
+                    : 'border-violet-200/90 bg-white/75 text-[#4c3770] hover:border-violet-400 hover:bg-violet-50'
               }`}
               title={uiLanguage === 'ta' ? step.taTitle : step.enTitle}
             >

@@ -89,13 +89,20 @@ export const Step7GenerateConfirm: React.FC<Step7GenerateConfirmProps> = ({
           </div>
 
           <div>
-            <span className="block text-[10px] font-semibold uppercase text-[#6b5392]">Video Format & Audio</span>
+            <span className="block text-[10px] font-semibold uppercase text-[#6b5392]">Background, Format & Audio</span>
             <span className="font-bold text-[#261642]">
               {payload.format === 'auto' ? 'Auto (9:16)' : payload.format} ·{' '}
               {payload.quality === 'auto' ? 'Auto HD' : payload.quality} · {durSeconds}s
             </span>
             <div className="text-[11px] text-[#523c78]">
-              Music: {!payload.musicTrack || payload.musicTrack === 'auto' ? 'AI Auto Score' : t.musicTracks[payload.musicTrack]}
+              Bg: {payload.optional.backgroundConfig?.mode === 'custom_image' && payload.optional.backgroundConfig.fileName
+                ? payload.optional.backgroundConfig.fileName
+                : 'AI Auto'} · Music:{' '}
+              {payload.optional.musicConfig?.mode === 'custom_upload' && payload.optional.musicConfig.fileName
+                ? payload.optional.musicConfig.fileName
+                : !payload.musicTrack || payload.musicTrack === 'auto'
+                  ? 'AI Auto Score'
+                  : t.musicTracks[payload.musicTrack]}
             </div>
           </div>
 

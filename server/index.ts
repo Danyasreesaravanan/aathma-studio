@@ -24,6 +24,13 @@ import {
 import { analyzeEmotionalContext, buildDefaultVisualSettings, regenerateSingleSceneBeat } from './ai/emotionAnalyzer';
 import { synthesizeSoundtrackWav } from './audio/synthesizer';
 import {
+  buildCustomAssetKey,
+  guessCustomAssetMimeType,
+  isOwnedCustomAssetKey,
+  validateAndProbeMusicBuffer,
+  validateBackgroundImageBuffer,
+} from './media/customMediaService';
+import {
   detectVoiceCapabilities,
   NARRATION_MUX_DELAY_SECONDS,
   resolveNarrationScript,
@@ -332,6 +339,108 @@ app.post('/api/auth/login', async (req, res) => {
 app.post('/api/auth/logout', (_req, res) => {
   res.clearCookie(HOST_COOKIE_NAME, { path: '/' });
   res.json({ ok: true });
+});
+
+// ---------------- USER CUSTOM BACKGROUND & MUSIC UPLOADS ----------------
+
+app.post(
+  '/api/media/upload-background',
+  requireHostAuth,
+  express.raw({ type: ['image/*', 'application/octet-stream'], limit: '16mb' }),
+  async (req: AuthenticatedRequest, res) => {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      res.status(400).json({ error: 'Empty image upload.' });
+      return;
+    }
+    try {
+      const info = validateBackgroundImageBuffer(req.body);
+      const assetKey = buildCustomAssetKey(req.hostUserId!, 'bg', info.ext);
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vidan-bg-up-'));
+      const tmpPath = path.join(tmpDir, `bg.${info.ext}`);
+      try {
+        fs.writeFileSync(tmpPath, req.body);
+        await storageProvider.putFile(assetKey, tmpPath, info.mimeType);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+      const rawName = decodeURIComponent(req.get('x-file-name') || '').slice(0, 120) || `background.${info.ext}`;
+      res.status(201).json({
+        assetKey,
+        previewUrl: `/api/media/asset?key=${encodeURIComponent(assetKey)}`,
+        mimeType: info.mimeType,
+        sizeBytes: req.body.length,
+        width: info.width,
+        height: info.height,
+        fileName: rawName,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid background image.' });
+    }
+  }
+);
+
+app.post(
+  '/api/media/upload-music',
+  requireHostAuth,
+  express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '26mb' }),
+  async (req: AuthenticatedRequest, res) => {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      res.status(400).json({ error: 'Empty audio upload.' });
+      return;
+    }
+    try {
+      const rawName = decodeURIComponent(req.get('x-file-name') || '').slice(0, 120) || 'custom-music.mp3';
+      const info = validateAndProbeMusicBuffer(req.body, rawName);
+      const assetKey = buildCustomAssetKey(req.hostUserId!, 'aud', info.ext);
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vidan-aud-up-'));
+      const tmpPath = path.join(tmpDir, `aud.${info.ext}`);
+      try {
+        fs.writeFileSync(tmpPath, req.body);
+        await storageProvider.putFile(assetKey, tmpPath, info.mimeType);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+      res.status(201).json({
+        assetKey,
+        previewUrl: `/api/media/asset?key=${encodeURIComponent(assetKey)}`,
+        mimeType: info.mimeType,
+        sizeBytes: req.body.length,
+        durationSeconds: info.durationSeconds,
+        fileName: rawName,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid audio upload.' });
+    }
+  }
+);
+
+app.get('/api/media/asset', requireHostAuth, async (req: AuthenticatedRequest, res) => {
+  const key = String(req.query.key || '');
+  if (!isOwnedCustomAssetKey(key, req.hostUserId!)) {
+    res.status(403).json({ error: 'Forbidden asset key.' });
+    return;
+  }
+  if (!(await storageProvider.exists(key))) {
+    res.status(404).json({ error: 'Asset not found.' });
+    return;
+  }
+  const obj = await storageProvider.getStream(key, req.headers.range);
+  res.setHeader('Content-Type', guessCustomAssetMimeType(key));
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  if (obj.isRange) {
+    res.setHeader('Content-Range', `bytes ${obj.start}-${obj.end}/${obj.totalSize}`);
+    res.setHeader('Content-Length', String(obj.contentLength));
+    res.status(206);
+  } else {
+    res.setHeader('Content-Length', String(obj.totalSize));
+    res.status(200);
+  }
+  obj.stream.on('error', () => {
+    if (!res.headersSent) res.status(500).end();
+    else res.end();
+  });
+  obj.stream.pipe(res);
 });
 
 // ---------------- AUDIO PREVIEW & EMOTION ANALYSIS ----------------
@@ -800,7 +909,8 @@ function mergeRegeneratedSettings(
     newSettings.storyStructure !== baseSettings.storyStructure ||
     JSON.stringify(newSettings.characterDNA) !== JSON.stringify(baseSettings.characterDNA) ||
     JSON.stringify(newSettings.typography) !== JSON.stringify(baseSettings.typography) ||
-    JSON.stringify(newSettings.storyboard) !== JSON.stringify(baseSettings.storyboard);
+    JSON.stringify(newSettings.storyboard) !== JSON.stringify(baseSettings.storyboard) ||
+    JSON.stringify(newSettings.backgroundConfig || null) !== JSON.stringify(baseSettings.backgroundConfig || null);
 
   return { newSettings, visualsChanged };
 }

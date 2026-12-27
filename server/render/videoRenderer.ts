@@ -8,9 +8,14 @@ import { config } from '../config';
 import { sha256Text } from '../auth/security';
 import { segmentOriginalMessage, verifySegmentsLossless } from '../../shared/messageIntegrity';
 import { buildVideoQualityReport } from '../../shared/qualityValidator';
-import { computeTimeline, getDimensionsForFormatAndQuality } from '../../shared/videoTiming';
+import { computeTimeline, getDimensionsForFormatAndQuality, type ComputedTimeline } from '../../shared/videoTiming';
 import type { FrameDrawReport, SceneRenderContext } from '../../shared/sceneRenderer';
-import { synthesizeSoundtrackWav } from '../audio/synthesizer';
+import { synthesizeSoundtrackWavAsync } from '../audio/synthesizer';
+import {
+  guessCustomAssetMimeType,
+  renderCustomMusicToWav,
+} from '../media/customMediaService';
+import { storageProvider } from '../storage/storageProvider';
 import {
   NARRATION_MUX_DELAY_SECONDS,
   resolveNarrationScript,
@@ -84,19 +89,22 @@ export async function renderFullAnimatedVideo(params: {
     });
 
     const cueTimes = timeline.segmentTimings.map((st) => st.startSec);
-    synthesizeSoundtrackWav({
-      outputPath: wavPath,
-      trackId: settings.musicTrack,
-      durationSeconds: settings.durationSeconds,
-      volume: settings.musicVolume,
-      includeSfx: settings.includeSfx,
-      sfxVolume: settings.sfxVolume,
-      fadeInSec: settings.musicFadeInSec,
-      fadeOutSec: settings.musicFadeOutSec,
-      cueTimesSeconds: cueTimes,
-      endingStartSeconds: timeline.endingStartSec,
-      seed: settings.seed,
-    });
+    await composeBackgroundAudioWav({ wavPath, settings, timeline });
+
+    let customBgAsset: { bytes: Buffer; mimeType: string } | null = null;
+    if (settings.backgroundConfig?.mode === 'custom_image' && settings.backgroundConfig.assetKey) {
+      try {
+        if (await storageProvider.exists(settings.backgroundConfig.assetKey)) {
+          const bytes = await storageProvider.getBuffer(settings.backgroundConfig.assetKey);
+          customBgAsset = {
+            bytes,
+            mimeType: guessCustomAssetMimeType(settings.backgroundConfig.assetKey),
+          };
+        }
+      } catch {
+        customBgAsset = null;
+      }
+    }
 
     const voiceWavPath = path.join(tempDir, 'narration.wav');
     let hasVoiceTrack = false;
@@ -164,7 +172,7 @@ export async function renderFullAnimatedVideo(params: {
         scenePayloadJson: JSON.stringify(sceneCtx),
       });
 
-      await serveHumanStagePage(page, html);
+      await serveHumanStagePage(page, html, customBgAsset);
       await page.evaluate(() => (window as unknown as { __waitForFonts: () => Promise<boolean> }).__waitForFonts());
 
       // Spawn FFmpeg stdin image2pipe consumer encoding H.264 lossless-quality intermediate
@@ -284,6 +292,7 @@ export async function renderFullAnimatedVideo(params: {
       musicWavPath: wavPath,
       voiceWavPath: hasVoiceTrack ? voiceWavPath : undefined,
       voiceVolume: settings.voiceNarration?.volume ?? 1.0,
+      duckMusicForVoice: settings.musicConfig?.duckingForNarration !== false,
       outputMp4Path: finalMp4Path,
     });
 
@@ -403,18 +412,10 @@ export async function remuxMusicOnlyVideo(params: {
       stageLabel: 'Composing new stereo soundtrack without touching animated visuals...',
     });
 
-    synthesizeSoundtrackWav({
-      outputPath: wavPath,
-      trackId: params.settings.musicTrack,
-      durationSeconds: params.settings.durationSeconds,
-      volume: params.settings.musicVolume,
-      includeSfx: params.settings.includeSfx,
-      sfxVolume: params.settings.sfxVolume,
-      fadeInSec: params.settings.musicFadeInSec,
-      fadeOutSec: params.settings.musicFadeOutSec,
-      cueTimesSeconds: timeline.segmentTimings.map((s) => s.startSec),
-      endingStartSeconds: timeline.endingStartSec,
-      seed: params.settings.seed,
+    await composeBackgroundAudioWav({
+      wavPath,
+      settings: params.settings,
+      timeline,
     });
 
     const voiceWavPath = path.join(tempDir, 'narration.wav');
@@ -445,6 +446,7 @@ export async function remuxMusicOnlyVideo(params: {
       musicWavPath: wavPath,
       voiceWavPath: hasVoiceTrack ? voiceWavPath : undefined,
       voiceVolume: params.settings.voiceNarration?.volume ?? 1.0,
+      duckMusicForVoice: params.settings.musicConfig?.duckingForNarration !== false,
       outputMp4Path: finalMp4Path,
     });
 
@@ -486,16 +488,57 @@ function runFfmpegCommand(args: string[]): Promise<void> {
   });
 }
 
+async function composeBackgroundAudioWav(params: {
+  wavPath: string;
+  settings: SceneVisualSettings;
+  timeline: ComputedTimeline;
+}): Promise<void> {
+  const { settings, timeline, wavPath } = params;
+  if (settings.musicConfig?.mode === 'custom_upload' && settings.musicConfig.assetKey) {
+    const ok = await renderCustomMusicToWav({
+      musicConfig: settings.musicConfig,
+      outputWavPath: wavPath,
+      durationSeconds: settings.durationSeconds,
+      musicVolume: settings.musicVolume,
+      fadeInSec: settings.musicFadeInSec,
+      fadeOutSec: settings.musicFadeOutSec,
+    });
+    if (ok) return;
+  }
+
+  await synthesizeSoundtrackWavAsync({
+    outputPath: wavPath,
+    trackId: settings.musicTrack,
+    durationSeconds: settings.durationSeconds,
+    volume: settings.musicVolume,
+    includeSfx: settings.includeSfx,
+    sfxVolume: settings.sfxVolume,
+    fadeInSec: settings.musicFadeInSec,
+    fadeOutSec: settings.musicFadeOutSec,
+    cueTimesSeconds: timeline.segmentTimings.map((st) => st.startSec),
+    endingStartSeconds: timeline.endingStartSec,
+    seed: settings.seed,
+  });
+}
+
 async function muxAudioWithVideo(params: {
   videoInputPath: string;
   musicWavPath: string;
   voiceWavPath?: string;
   voiceVolume?: number;
+  duckMusicForVoice?: boolean;
   outputMp4Path: string;
 }): Promise<void> {
   if (params.voiceWavPath && fs.existsSync(params.voiceWavPath)) {
     const vVol = Math.max(0.2, Math.min(1.5, params.voiceVolume ?? 1.0));
     const delayMs = Math.round(NARRATION_MUX_DELAY_SECONDS * 1000);
+    const fmt = 'aresample=44100,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo';
+    const boostVoice = Math.min(2.2, vVol * 1.45);
+    const filterGraph =
+      params.duckMusicForVoice !== false
+        ? `[1:a]${fmt},volume=0.68[bg];[2:a]${fmt},adelay=${delayMs}|${delayMs},volume=${boostVoice.toFixed(2)},apad,asplit=2[vo][vsc];[bg][vsc]sidechaincompress=threshold=0.04:ratio=4.5:attack=30:release=280:makeup=1[bgd];[bgd][vo]amix=inputs=2:duration=first:dropout_transition=2,alimiter=limit=0.95:attack=5:release=60[aout]`
+        : `[1:a]${fmt},volume=0.52[bg];[2:a]${fmt},adelay=${delayMs}|${delayMs},volume=${boostVoice.toFixed(2)}[vo];[bg][vo]amix=inputs=2:duration=first:dropout_transition=2,alimiter=limit=0.95:attack=5:release=60[aout]`;
+
     await runFfmpegCommand([
       '-y',
       '-i',
@@ -505,7 +548,7 @@ async function muxAudioWithVideo(params: {
       '-i',
       params.voiceWavPath,
       '-filter_complex',
-      `[1:a]volume=0.45[bg];[2:a]aformat=channel_layouts=stereo,adelay=${delayMs}|${delayMs},volume=${vVol.toFixed(2)}[vo];[bg][vo]amix=inputs=2:duration=first:dropout_transition=2[aout]`,
+      filterGraph,
       '-map',
       '0:v:0',
       '-map',
@@ -598,18 +641,10 @@ export async function muxClientVideoWithAudio(params: {
     fs.writeFileSync(inputVideoPath, params.videoOnlyMp4Buffer);
     fs.writeFileSync(thumbPath, params.thumbJpegBuffer);
 
-    synthesizeSoundtrackWav({
-      outputPath: wavPath,
-      trackId: params.settings.musicTrack,
-      durationSeconds: params.settings.durationSeconds,
-      volume: params.settings.musicVolume,
-      includeSfx: params.settings.includeSfx,
-      sfxVolume: params.settings.sfxVolume,
-      fadeInSec: params.settings.musicFadeInSec,
-      fadeOutSec: params.settings.musicFadeOutSec,
-      cueTimesSeconds: timeline.segmentTimings.map((s) => s.startSec),
-      endingStartSeconds: timeline.endingStartSec,
-      seed: params.settings.seed,
+    await composeBackgroundAudioWav({
+      wavPath,
+      settings: params.settings,
+      timeline,
     });
 
     const voiceWavPath = path.join(tempDir, 'narration.wav');
@@ -637,6 +672,7 @@ export async function muxClientVideoWithAudio(params: {
       musicWavPath: wavPath,
       voiceWavPath: hasVoiceTrack ? voiceWavPath : undefined,
       voiceVolume: params.settings.voiceNarration?.volume ?? 1.0,
+      duckMusicForVoice: params.settings.musicConfig?.duckingForNarration !== false,
       outputMp4Path: finalMp4Path,
     });
 

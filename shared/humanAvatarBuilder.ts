@@ -1624,7 +1624,8 @@ export async function paintSkinBaseToCanvas(
   canvas: OffscreenCanvas | HTMLCanvasElement,
   age: number,
   gender: number,
-  skinTone: number
+  skinTone: number,
+  targetSkinHex?: string | null
 ): Promise<void> {
   const S = canvas.width;
   const ctx = get2dContext(canvas);
@@ -1653,6 +1654,14 @@ export async function paintSkinBaseToCanvas(
     ctx.fillRect(0, 0, S, S);
     ctx.globalCompositeOperation = 'source-over';
   }
+  if (targetSkinHex) {
+    // Gently align neck, ears & body undertone to the uploaded portrait complexion
+    ctx.globalAlpha = 0.28;
+    ctx.globalCompositeOperation = 'color';
+    ctx.fillStyle = targetSkinHex;
+    ctx.fillRect(0, 0, S, S);
+    ctx.globalCompositeOperation = 'source-over';
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -1663,13 +1672,20 @@ async function paintSkinTexture(base: LoadedHumanBase, recipe: HumanRecipe): Pro
   const ctx = get2dContext(canvas);
   const lctx = get2dContext(layer);
 
-  await paintSkinBaseToCanvas(base, canvas, recipe.body.age, recipe.body.gender, recipe.skin.tone);
+  await paintSkinBaseToCanvas(
+    base,
+    canvas,
+    recipe.body.age,
+    recipe.body.gender,
+    recipe.skin.tone,
+    recipe.skin.color
+  );
 
   if (recipe.facePhotoPatchUrl) {
     try {
       const faceBitmap = await loadBitmap(recipe.facePhotoPatchUrl);
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 0.9;
+      ctx.globalAlpha = 0.96;
       ctx.drawImage(faceBitmap, 0, 0, S, S);
       ctx.globalAlpha = 1;
     } catch (err) {
@@ -1753,7 +1769,8 @@ async function encodeItemTexture(
     }
     const mean = sum / Math.max(count, 1) || 1;
     for (let i = 0; i < src.length; i += 4) {
-      const l = Math.pow((0.3 * src[i] + 0.59 * src[i + 1] + 0.11 * src[i + 2]) / mean, 0.85);
+      const lum = (0.3 * src[i] + 0.59 * src[i + 1] + 0.11 * src[i + 2]) / mean;
+      const l = Math.max(0.32, Math.min(1.18, Math.pow(lum, 0.85)));
       src[i] = Math.min(255, tr * l);
       src[i + 1] = Math.min(255, tg * l);
       src[i + 2] = Math.min(255, tb * l);
@@ -2112,7 +2129,7 @@ export function buildHumanRecipeFromSpec(params: {
       weight: isParentRole ? 0.56 : 0.48,
       race,
     },
-    skin: { tone: skinTone, color: null },
+    skin: { tone: skinTone, color: spec.lockedFromPhoto ? spec.skinToneHex : null },
     face,
     eyes: eyeKey,
     hair: { style: hairStyle, color: hairColor },
@@ -2265,7 +2282,7 @@ export function buildHumanVRMArrayBuffer(
           return encodeItemTexture(base.assetBaseUrl, texFile, {
             cutout: cut,
             recolorHex: recipe.hair.color,
-            hairScale: slot === 'eyebrows' ? 0.58 : 1.0,
+            hairScale: slot === 'eyebrows' ? 0.58 : 0.72,
           });
         }
         if (slot === 'shoes') {

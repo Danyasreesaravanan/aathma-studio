@@ -300,7 +300,7 @@ export async function renderCustomMusicToWav(params: {
 
     const filterParts: string[] = ['[0:a]aformat=sample_rates=44100:channel_layouts=stereo'];
     if (!params.musicConfig.loopIfShorter) {
-      filterParts.push(`apad=whole_dur=${totalDur.toFixed(3)}`);
+      filterParts.push('apad');
     }
     filterParts.push(`atrim=0:${totalDur.toFixed(3)}`, 'asetpts=PTS-STARTPTS');
     filterParts.push(`volume=${vol.toFixed(3)}`);

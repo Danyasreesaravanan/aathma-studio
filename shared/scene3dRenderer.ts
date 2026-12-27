@@ -106,6 +106,8 @@ interface WebGLStudioState {
   benchGroup: THREE.Group;
   stageGroup?: THREE.Group;
   shadowFloor?: THREE.Mesh;
+  contactShadowSender?: THREE.Mesh;
+  contactShadowRecipient?: THREE.Mesh;
   envRT?: THREE.WebGLRenderTarget | null;
   waterPlane?: THREE.Mesh;
   senderRig?: CharacterRig3D;
@@ -328,6 +330,37 @@ function ensureStudio(width: number, height: number): WebGLStudioState | null {
     shadowFloor.visible = false;
     scene.add(shadowFloor);
 
+    // Soft radial contact shadows under both actors so custom-background composites stay grounded even under software WebGL
+    const makeContactShadow = (): THREE.Mesh => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const g = c.getContext('2d');
+      if (g) {
+        const grad = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+        grad.addColorStop(0, 'rgba(8, 4, 18, 0.56)');
+        grad.addColorStop(0.55, 'rgba(10, 6, 22, 0.24)');
+        grad.addColorStop(1, 'rgba(10, 6, 22, 0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 128, 128);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.85,
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.62), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.006;
+      mesh.visible = false;
+      scene.add(mesh);
+      return mesh;
+    };
+    const contactShadowSender = makeContactShadow();
+    const contactShadowRecipient = makeContactShadow();
+
     studioState = {
       canvas,
       renderer,
@@ -342,6 +375,8 @@ function ensureStudio(width: number, height: number): WebGLStudioState | null {
       benchGroup,
       stageGroup,
       shadowFloor,
+      contactShadowSender,
+      contactShadowRecipient,
       envRT,
       particles: [],
       fireflyOrbs: [],
@@ -949,6 +984,12 @@ function rebuildWorldStage(
   }
   if (state.shadowFloor) {
     state.shadowFloor.visible = transparentCustomBg;
+  }
+  if (state.contactShadowSender) {
+    state.contactShadowSender.visible = transparentCustomBg;
+  }
+  if (state.contactShadowRecipient) {
+    state.contactShadowRecipient.visible = transparentCustomBg;
   }
 
   state.particles = [];
@@ -2916,8 +2957,20 @@ export function renderScene3DToCanvas(
 
   if (state.senderVRM && state.recipientVRM) {
     choreographPairVRM(state, beat.characterAction, beat.expression, tSec, localProgress, beat, settings, dna, beatBlend);
+    if (state.contactShadowSender && state.contactShadowSender.visible) {
+      state.contactShadowSender.position.set(state.senderVRM.scene.position.x, 0.006, state.senderVRM.scene.position.z);
+    }
+    if (state.contactShadowRecipient && state.contactShadowRecipient.visible) {
+      state.contactShadowRecipient.position.set(state.recipientVRM.scene.position.x, 0.006, state.recipientVRM.scene.position.z);
+    }
   } else {
     choreographPair3D(state, beat.characterAction, beat.expression, tSec, localProgress, beat);
+    if (state.contactShadowSender && state.contactShadowSender.visible && state.senderRig) {
+      state.contactShadowSender.position.set(state.senderRig.root.position.x, 0.006, state.senderRig.root.position.z);
+    }
+    if (state.contactShadowRecipient && state.contactShadowRecipient.visible && state.recipientRig) {
+      state.contactShadowRecipient.position.set(state.recipientRig.root.position.x, 0.006, state.recipientRig.root.position.z);
+    }
   }
   positionCamera3D(state, beat.cameraShot, width / Math.max(1, height), localProgress, tSec, beat.characterAction, beatBlend);
 

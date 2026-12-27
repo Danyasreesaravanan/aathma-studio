@@ -299,7 +299,7 @@ export const MusicStudioPanel: React.FC<MusicStudioPanelProps> = ({
           <input
             ref={fileRef}
             type="file"
-            accept=".mp3,.wav,audio/mpeg,audio/wav"
+            accept=".mp3,.wav,audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/wave"
             onChange={handleFileUpload}
             className="hidden"
           />
@@ -354,6 +354,12 @@ export const MusicStudioPanel: React.FC<MusicStudioPanelProps> = ({
           {uploadError && (
             <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800">
               {uploadError}
+            </div>
+          )}
+
+          {!customUrl && !uploadError && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Upload an MP3 or WAV file from your device before generating. Vidan Studio will never silently swap in an AI track while Upload My Own Music is selected.
             </div>
           )}
 

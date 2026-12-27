@@ -77,7 +77,12 @@ export async function renderSceneInBrowser(params: {
   });
 
   // Ensure Display, Handwritten, Cinema, Tamil, Noto Color Emoji, and MakeHuman 3D human actors finish loading before frame 0
-  await Promise.allSettled([
+  const needsCustomBg =
+    settings.backgroundConfig?.mode === 'custom_image' && Boolean(settings.backgroundConfig.assetKey);
+  if (settings.backgroundConfig?.mode === 'custom_image' && !settings.backgroundConfig.assetKey) {
+    throw new Error('Selected custom background image is missing. Please upload an image or choose Generate with AI.');
+  }
+  const [, bgOk] = await Promise.all([
     preloadHumanScene3D({
       input,
       analysis,
@@ -85,10 +90,10 @@ export async function renderSceneInBrowser(params: {
       width,
       height,
       assetBaseUrl: '/human-assets/',
-    }),
-    settings.backgroundConfig?.mode === 'custom_image' && settings.backgroundConfig.assetKey
-      ? preloadCustomBackground(settings.backgroundConfig.assetKey)
-      : Promise.resolve(false),
+    }).catch(() => false),
+    needsCustomBg
+      ? preloadCustomBackground(settings.backgroundConfig!.assetKey!)
+      : Promise.resolve(true),
     (async () => {
       try {
         const textSample = `${input.originalMessage} ${input.recipientName} ${analysis.closingLineEn} ${analysis.closingLineTa} ✨💌🥹🫶❤️💍🌹🫂🎂🥳`;
@@ -123,6 +128,12 @@ export async function renderSceneInBrowser(params: {
       }
     })(),
   ]);
+
+  if (needsCustomBg && !bgOk) {
+    throw new Error(
+      'Unable to load your uploaded background image. Please re-upload it or switch to Generate with AI.'
+    );
+  }
 
   const codec = await pickSupportedH264Codec(width, height, bitrate, fps);
 

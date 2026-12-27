@@ -114,7 +114,7 @@ export const BackgroundStudioPanel: React.FC<BackgroundStudioPanelProps> = ({
             }`}
           >
             <Sparkles className="h-3 w-3" />
-            <span>{uiLanguage === 'ta' ? 'AI பின்னணி' : 'AI Automatic Background'}</span>
+            <span>{uiLanguage === 'ta' ? 'AI பின்னணி உருவாக்கு' : 'Generate with AI'}</span>
           </button>
           <button
             type="button"
@@ -204,6 +204,12 @@ export const BackgroundStudioPanel: React.FC<BackgroundStudioPanelProps> = ({
             </div>
           )}
 
+          {!previewSrc && !uploadError && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Upload a background image above before generating. Vidan Studio will never silently replace your choice with an AI background.
+            </div>
+          )}
+
           {previewSrc && (
             <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
               {/* Live framing & fit preview */}
@@ -219,7 +225,7 @@ export const BackgroundStudioPanel: React.FC<BackgroundStudioPanelProps> = ({
                         : backgroundConfig.fitMode === 'fill'
                           ? 'fill'
                           : 'cover',
-                    transform: `translate(${backgroundConfig.offsetX * 22}%, ${backgroundConfig.offsetY * 22}%) scale(${backgroundConfig.zoom})`,
+                    transform: `translate(${backgroundConfig.offsetX * 25}%, ${backgroundConfig.offsetY * 25}%) scale(${backgroundConfig.zoom})`,
                     filter: backgroundConfig.blurAmount ? `blur(${(backgroundConfig.blurAmount * 8).toFixed(1)}px)` : undefined,
                   }}
                 />

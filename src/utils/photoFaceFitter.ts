@@ -26,6 +26,9 @@ const SOLVER_MODIFIERS = [
   'noseWidth',
   'noseLength',
   'noseSize',
+  'noseDepth',
+  'noseTip',
+  'noseNostrils',
   'lips',
   'mouthWidth',
   'eyeSize',
@@ -290,15 +293,15 @@ function samplePhotoAttributes(
   let hair: [number, number, number] | null = null;
   for (const f of [0.18, 0.23, 0.28, 0.34]) {
     const [cxTop, cyTop] = up(10, f);
-    const c = medianColor(
-      [
-        [cxTop, cyTop],
-        [cxTop - faceH * 0.11, cyTop + faceH * 0.02],
-        [cxTop + faceH * 0.11, cyTop + faceH * 0.02],
-      ].flatMap(([x, y]) => disc(x, y, faceH * 0.028))
-    );
-    if (c && unlikeSkin(c)) {
-      hair = c;
+    const samples = [
+      [cxTop, cyTop],
+      [cxTop - faceH * 0.11, cyTop + faceH * 0.02],
+      [cxTop + faceH * 0.11, cyTop + faceH * 0.02],
+    ].flatMap(([x, y]) => disc(x, y, faceH * 0.028)).filter((p) => unlikeSkin(p));
+    if (samples.length >= 6) {
+      // Take darker 30th percentile of hair pixels so studio sheen/highlights never wash dark hair into grey
+      samples.sort((a, b) => luminance(a) - luminance(b));
+      hair = samples[Math.floor(samples.length * 0.3)];
       break;
     }
   }
@@ -1044,9 +1047,9 @@ export async function fitCharacterFromPhoto(params: {
             const px = (k / 4) % pw;
             const normX = Math.max(-1, Math.min(1, (px / pw - noseCenterX) * 4));
             const shadeLift = 1 + normX * sideTilt * 0.55;
-            d[k] = Math.min(255, d[k] * (0.1 + 0.9 * rG) * shadeLift);
-            d[k + 1] = Math.min(255, d[k + 1] * (0.1 + 0.9 * gG) * shadeLift);
-            d[k + 2] = Math.min(255, d[k + 2] * (0.1 + 0.9 * bG) * shadeLift);
+            d[k] = Math.min(255, d[k] * (0.32 + 0.68 * rG) * shadeLift);
+            d[k + 1] = Math.min(255, d[k + 1] * (0.32 + 0.68 * gG) * shadeLift);
+            d[k + 2] = Math.min(255, d[k + 2] * (0.32 + 0.68 * bG) * shadeLift);
           }
           pCtx.putImageData(img, 0, 0);
         }
@@ -1106,12 +1109,12 @@ export async function fitCharacterFromPhoto(params: {
           const maskC = document.createElement('canvas');
           maskC.width = maskC.height = PATCH;
           const mCtx = maskC.getContext('2d')!;
-          mCtx.filter = 'blur(26px)';
+          mCtx.filter = 'blur(20px)';
           mCtx.fillStyle = '#ffffff';
           mCtx.beginPath();
           ovalPts.forEach(([u, v], idx) => {
-            const su = ocx + (u - ocx) * 0.83;
-            const sv = ocy + (v - ocy) * 0.81;
+            const su = ocx + (u - ocx) * 0.86;
+            const sv = ocy + (v - ocy) * 0.84;
             if (idx === 0) mCtx.moveTo(su, sv);
             else mCtx.lineTo(su, sv);
           });
@@ -1148,6 +1151,21 @@ export async function fitCharacterFromPhoto(params: {
     hairStyle = pc.hairBesideNeck ? 'long_flowing' : hairStyle;
   }
 
+  let referencePhotoUrl: string | undefined;
+  try {
+    const thumbMax = 224;
+    const scale = Math.min(1, thumbMax / Math.max(photo.width, photo.height));
+    const tw = Math.max(48, Math.round(photo.width * scale));
+    const th = Math.max(48, Math.round(photo.height * scale));
+    const tCanvas = document.createElement('canvas');
+    tCanvas.width = tw;
+    tCanvas.height = th;
+    tCanvas.getContext('2d')!.drawImage(photo, 0, 0, tw, th);
+    referencePhotoUrl = tCanvas.toDataURL('image/jpeg', 0.82);
+  } catch {
+    referencePhotoUrl = undefined;
+  }
+
   const specPatch: Partial<CharacterAppearanceSpec> = {
     skinToneHex,
     skinShadowHex,
@@ -1157,6 +1175,7 @@ export async function fitCharacterFromPhoto(params: {
     ...(pc.inferredStubble !== undefined ? { stubbleAmount: pc.inferredStubble } : {}),
     faceModifiers,
     ...(facePhotoPatchUrl ? { facePhotoPatchUrl } : {}),
+    ...(referencePhotoUrl ? { referencePhotoUrl } : {}),
     lockedFromPhoto: true,
   };
 

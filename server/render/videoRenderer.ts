@@ -92,18 +92,18 @@ export async function renderFullAnimatedVideo(params: {
     await composeBackgroundAudioWav({ wavPath, settings, timeline });
 
     let customBgAsset: { bytes: Buffer; mimeType: string } | null = null;
-    if (settings.backgroundConfig?.mode === 'custom_image' && settings.backgroundConfig.assetKey) {
-      try {
-        if (await storageProvider.exists(settings.backgroundConfig.assetKey)) {
-          const bytes = await storageProvider.getBuffer(settings.backgroundConfig.assetKey);
-          customBgAsset = {
-            bytes,
-            mimeType: guessCustomAssetMimeType(settings.backgroundConfig.assetKey),
-          };
-        }
-      } catch {
-        customBgAsset = null;
+    if (settings.backgroundConfig?.mode === 'custom_image') {
+      const bgKey = settings.backgroundConfig.assetKey;
+      if (!bgKey || !(await storageProvider.exists(bgKey))) {
+        throw new Error(
+          'Selected custom background image is missing from storage. Please re-upload your background image or switch to Generate with AI.'
+        );
       }
+      const bytes = await storageProvider.getBuffer(bgKey);
+      customBgAsset = {
+        bytes,
+        mimeType: guessCustomAssetMimeType(bgKey),
+      };
     }
 
     const voiceWavPath = path.join(tempDir, 'narration.wav');
@@ -494,7 +494,12 @@ async function composeBackgroundAudioWav(params: {
   timeline: ComputedTimeline;
 }): Promise<void> {
   const { settings, timeline, wavPath } = params;
-  if (settings.musicConfig?.mode === 'custom_upload' && settings.musicConfig.assetKey) {
+  if (settings.musicConfig?.mode === 'custom_upload') {
+    if (!settings.musicConfig.assetKey) {
+      throw new Error(
+        'Selected custom music file is missing. Please upload an MP3/WAV file or switch to AI Recommended Music.'
+      );
+    }
     const ok = await renderCustomMusicToWav({
       musicConfig: settings.musicConfig,
       outputWavPath: wavPath,
@@ -503,7 +508,12 @@ async function composeBackgroundAudioWav(params: {
       fadeInSec: settings.musicFadeInSec,
       fadeOutSec: settings.musicFadeOutSec,
     });
-    if (ok) return;
+    if (!ok) {
+      throw new Error(
+        'Uploaded custom music file could not be found in storage. Please re-upload the MP3/WAV file or switch to AI Recommended Music.'
+      );
+    }
+    return;
   }
 
   await synthesizeSoundtrackWavAsync({

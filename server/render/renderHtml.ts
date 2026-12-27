@@ -70,27 +70,38 @@ export function buildHeadlessRenderHtml(params: {
         __SCENE.settings.backgroundConfig.assetKey
       ) {
         tasks.push(
-          window.VidanSceneEngine.preloadCustomBackground(__SCENE.settings.backgroundConfig.assetKey).catch(function() {})
+          window.VidanSceneEngine.preloadCustomBackground(__SCENE.settings.backgroundConfig.assetKey).then(function(ok) {
+            if (!ok) {
+              throw new Error('Failed to decode custom uploaded background image in render stage.');
+            }
+            return ok;
+          })
         );
       }
-      await Promise.allSettled(tasks);
+      const results = await Promise.allSettled(tasks);
+      for (const r of results) {
+        if (r.status === 'rejected') throw r.reason;
+      }
       return true;
     };
 
     window.__waitForFonts = async function() {
+      var assetErr = null;
+      var probe = null;
       try {
         var sample = String((__SCENE && __SCENE.input && __SCENE.input.originalMessage) || '') +
           ' ' + String((__SCENE && __SCENE.input && __SCENE.input.recipientName) || '') +
           ' ' + String((__SCENE && __SCENE.analysis && __SCENE.analysis.closingLineEn) || '') +
           ' ' + String((__SCENE && __SCENE.analysis && __SCENE.analysis.closingLineTa) || '') +
           ' ✨💌🥹🫶❤️💍🌹🫂🎂🥳';
-        var probe = document.createElement('div');
+        probe = document.createElement('div');
         probe.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-size:48px;font-family:"Cormorant Garamond","Playfair Display","Cinzel","Caveat","Plus Jakarta Sans","Noto Sans Tamil","Noto Color Emoji",sans-serif;';
         probe.textContent = sample;
         document.body.appendChild(probe);
 
+        var assetPromise = window.__prepareSceneAssets().catch(function(e) { assetErr = e; });
         await Promise.allSettled([
-          window.__prepareSceneAssets(),
+          assetPromise,
           Promise.race([
             (async function() {
               await Promise.allSettled([
@@ -111,8 +122,11 @@ export function buildHeadlessRenderHtml(params: {
             new Promise(function(resolve) { setTimeout(resolve, 2600); })
           ])
         ]);
-        if (probe.parentNode) probe.parentNode.removeChild(probe);
-      } catch (e) {}
+        if (probe && probe.parentNode) probe.parentNode.removeChild(probe);
+      } catch (e) {
+        if (probe && probe.parentNode) probe.parentNode.removeChild(probe);
+      }
+      if (assetErr) throw assetErr;
       return true;
     };
 

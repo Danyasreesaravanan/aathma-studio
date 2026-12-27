@@ -620,10 +620,20 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     if (opt.customCharacterDNA?.sender) {
       setSenderSpec(opt.customCharacterDNA.sender);
       setCustomSenderActive(true);
+      setSenderPhotoUrl(opt.customCharacterDNA.sender.referencePhotoUrl || null);
+    } else {
+      setSenderSpec(createDefaultCharacterSpec('sender', 'feminine'));
+      setCustomSenderActive(false);
+      setSenderPhotoUrl(null);
     }
     if (opt.customCharacterDNA?.recipient) {
       setRecipientSpec(opt.customCharacterDNA.recipient);
       setCustomRecipientActive(true);
+      setRecipientPhotoUrl(opt.customCharacterDNA.recipient.referencePhotoUrl || null);
+    } else {
+      setRecipientSpec(createDefaultCharacterSpec('recipient', 'masculine'));
+      setCustomRecipientActive(false);
+      setRecipientPhotoUrl(null);
     }
 
     setPlatformPreset(opt.platformPreset || 'custom');
@@ -859,10 +869,15 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     recipientName,
     videoTitle,
     relationshipCategory,
+    customRelationship,
     purposeCategory,
+    customPurpose,
     occasionCategory,
+    customOccasion,
+    recipientAge,
     senderGender,
     recipientGender,
+    appearanceOrCharacter,
     personalMemories,
     specialMoments,
     favouritePlaces,
@@ -870,11 +885,37 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     personalNicknames,
     sharedExperiences,
     recipientSpecialDetails,
+    extraPersonalContext,
     customActionInstructions,
     editableStoryboard,
+    senderSpec,
+    recipientSpec,
+    customSenderActive,
+    customRecipientActive,
+    platformPreset,
+    preferredVisualStyle,
+    preferredEnvironment,
+    preferredPalette,
+    preferredLighting,
+    preferredAnimationCategory,
+    preferredCharacterStyle,
+    preferredStoryStructure,
+    preferredFontStyle,
+    preferredFontSizeScale,
+    preferredTextColor,
+    preferredTextAnimation,
     format,
     quality,
+    durationMode,
+    manualDuration,
+    durationPreset,
     musicTrack,
+    musicVolume,
+    musicFadeInSec,
+    musicFadeOutSec,
+    includeSfx,
+    sfxVolume,
+    voiceNarration,
     backgroundConfig,
     musicConfig,
     currentStep,
@@ -1073,6 +1114,15 @@ export const CreateStudio: React.FC<CreateStudioProps> = ({
     if (!finalValidation.valid) {
       setError(finalValidation.message);
       setMissingFields(finalValidation.missingFields);
+      return;
+    }
+
+    if (backgroundConfig.mode === 'custom_image' && !backgroundConfig.assetKey) {
+      setError('You selected "Upload My Background" but no image is uploaded yet. Please upload a JPG/PNG/WEBP image in Step 5 or switch to "Generate with AI".');
+      return;
+    }
+    if (musicConfig.mode === 'custom_upload' && !musicConfig.assetKey) {
+      setError('You selected "Upload My Own Music" but no audio file is uploaded yet. Please upload an MP3/WAV file in Step 5 or switch to "AI Recommended Music".');
       return;
     }
 

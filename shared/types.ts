@@ -358,6 +358,7 @@ export interface CharacterAppearanceSpec {
   presetId?: string;
   faceModifiers?: Record<string, number>;
   facePhotoPatchUrl?: string;
+  referencePhotoUrl?: string;
   lockedFromPhoto?: boolean;
 }
 

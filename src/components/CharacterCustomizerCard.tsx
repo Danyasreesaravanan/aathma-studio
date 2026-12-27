@@ -500,6 +500,7 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
     setFitError(null);
     patch({
       facePhotoPatchUrl: undefined,
+      referencePhotoUrl: undefined,
       faceModifiers: undefined,
       lockedFromPhoto: false,
     });
@@ -554,7 +555,7 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
                 <Camera className="h-3.5 w-3.5" />
                 <span>Photo Face Match (Optional)</span>
               </div>
-              {photoPreviewUrl || spec.facePhotoPatchUrl ? (
+              {photoPreviewUrl || spec.referencePhotoUrl || spec.facePhotoPatchUrl ? (
                 <button
                   type="button"
                   onClick={clearPhotoMatch}
@@ -575,10 +576,10 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
             />
 
             <div className="flex items-center gap-3">
-              {photoPreviewUrl ? (
+              {photoPreviewUrl || spec.referencePhotoUrl ? (
                 <img
-                  src={photoPreviewUrl}
-                  alt={title}
+                  src={photoPreviewUrl || spec.referencePhotoUrl}
+                  alt={`${title} reference`}
                   className="h-12 w-12 shrink-0 rounded-lg border border-violet-300 object-cover"
                 />
               ) : spec.facePhotoPatchUrl ? (
@@ -608,7 +609,7 @@ const SingleCharacterCard: React.FC<SingleCharacterCardProps> = ({
             )}
             {!fitStatus && !fitError && (
               <p className="mt-1.5 text-[10px] leading-relaxed text-[#6b5392]">
-                Runs 100% locally in your browser (₹0). Matches face structure, skin tone, eyes, hair color & projects natural likeness onto the 3D human.
+                Runs locally in your browser (₹0): locks the same fitted 3D VRM face shape, skin tone, eyes, hair color & UV face projection across every scene. Side-profile/hair/neural likeness limits apply without paid GPU diffusion APIs.
               </p>
             )}
           </div>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vidan-studio-shell-v3';
+const CACHE_NAME = 'vidan-studio-shell-v4';
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {

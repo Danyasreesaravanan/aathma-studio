@@ -37,11 +37,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => onTabChange('create')}
           className="group flex items-center gap-3 text-left transition hover:opacity-95"
         >
-          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-violet-400/70 bg-[#efe7fb] shadow-lg shadow-violet-600/25 ring-2 ring-purple-300/40 transition group-hover:scale-105">
+          <div className="h-11 w-11 shrink-0 transition duration-200 group-hover:scale-105">
             <img
               src="/icon-192.png"
               alt={t.appName}
-              className="h-full w-full object-cover"
+              className="h-full w-full rounded-[10px] object-contain drop-shadow-[0_4px_12px_rgba(76,29,149,0.28)]"
             />
           </div>
           <div>
